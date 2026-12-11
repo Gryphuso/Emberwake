@@ -1,0 +1,30 @@
+## Interface: 16001
+## Title: Emberwake
+## Notes: Quest markers and quest list (QuestReady), extra graphics switches (/egs), the game's minimap ring and measured drop rates (/fdrops), for WoW Forever.
+## Author: Sven
+## Version: 1.1
+## X-QuestReady-Version: 2.85
+## X-License: GPL-3.0-or-later
+## RequiredDeps: Questie
+## OptionalDeps: Completao, ForeverQuestPins, OpenMap, OpenMap_MiniMap, QuestieDB, TomTom
+## SavedVariables: QuestReadyDB, ExtraGraphicSettingsDB, MinimapGameRingDB, ForeverDropsDB
+## AddonCompartmentFunc: QuestReady_Toggle
+## IconTexture: Interface\AddOns\Emberwake\Media\available.tga
+
+Main.lua
+QuestReady\Debug.lua
+QuestReady\Core.lua
+QuestReady\Rewards.lua
+QuestReady\Handy.lua
+QuestReady\Learn.lua
+QuestReady\Pins.lua
+QuestReady\Highlight.lua
+QuestReady\Integrations.lua
+QuestReady\Tracker.lua
+QuestReady\ActiveMap.lua
+QuestReady\NPCTooltip.lua
+QuestReady\UI.lua
+ExtraGraphicSettings\ExtraGraphicSettings.lua
+MinimapGameRing\MinimapGameRing.lua
+ForeverDrops\Shared.lua
+ForeverDrops\Core.lua

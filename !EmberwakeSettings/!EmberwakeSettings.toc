@@ -1,0 +1,24 @@
+## Interface: 16001
+## Title: Emberwake (starting settings)
+## Notes: Gives the addons that come with Emberwake starting settings once. Your own settings are kept.
+## Author: Sven
+## Version: 1.1
+## X-License: GPL-3.0-or-later
+## SavedVariables: EmberwakeSettingsDone
+
+Settings\BetterVendorPrice.lua
+Settings\Completao.lua
+Settings\Completao_character.lua
+Settings\ExtraGraphicSettings.lua
+Settings\ForeverAuras.lua
+Settings\Leatrix_Maps.lua
+Settings\Leatrix_Plus.lua
+Settings\MovableWindowsForever.lua
+Settings\OpenMap.lua
+Settings\OpenMap_MiniMap.lua
+Settings\QuestReady.lua
+Settings\Questie.lua
+Settings\TomTom.lua
+Settings\WhatsTraining.lua
+Settings\WhatsTraining_character.lua
+Settings.lua
