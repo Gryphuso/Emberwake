@@ -7,11 +7,13 @@ do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
 -- time from before that can't be recovered.
 local ADDON = ...
 local ns = {}
-local VERSION = "1.0"
+local VERSION = "1.1"
 local DB_NAME = "EmberwakePlayTimeDB"
 EmberwakePlayTime = ns   -- public: EmberwakePlayTime.Report(period), .ShowReport(period)
 
 local IDLE_AFTER = 60          -- seconds without any input before the time counts as idle (setting)
+local WANDER_AFTER = 180       -- seconds of moving around a small area without doing anything = idle (setting)
+local WANDER_RADIUS = 50       -- yards: "a small area" is within this distance of where it started
 local GAP_MIN = 120            -- idle breaks at least this long are listed
 local KEEP_DONE, KEEP_DEATHS, KEEP_GAPS, KEEP_SESSIONS, KEEP_RUNS, KEEP_DAYS = 400, 150, 150, 40, 60, 90
 
@@ -88,11 +90,12 @@ local S = {
     pending = {}, pendingSecs = 0, idleRun = false, gap = nil,
     open = {}, eatUntil = 0, gatherUntil = 0, castUntil = 0, inCombat = false, fightStart = nil,
     zone = nil, lastXP = nil, lastMax = nil, lastMoney = nil, wasResting = nil, death = nil, run = nil,
-    removed = {}, ticks = 0,
+    removed = {}, ticks = 0, lastAct = 0, wAnchor = nil, wStart = 0, wLedger = {}, wanderRun = false, wgap = nil,
 }
 ns.S = S
 
 local function idleAfter() return (db and num(db.idleAfter)) or IDLE_AFTER end
+local function wanderAfter() return (db and num(db.wanderAfter)) or WANDER_AFTER end
 
 local function newBucket() return { secs = 0, cats = {}, xp = 0, xpq = 0, deaths = 0, q = 0, gin = 0, gout = 0, fights = 0, fsecs = 0, hearth = 0, towns = 0 } end
 
@@ -135,7 +138,10 @@ end
 
 -- seconds of one activity: counted in every bucket, the zone and each quest in the log
 local function add(cat, secs)
-    if not char or secs <= 0 then return end
+    if not char or secs == 0 then return end
+    if S.wAnchor and not S.wanderRun and not S.rebooking and secs > 0 and cat ~= "idle" and cat ~= "afk" then
+        S.wLedger[cat] = (S.wLedger[cat] or 0) + secs
+    end
     for _, b in ipairs({ char.total, getDay(), sess }) do
         b.secs = b.secs + secs
         b.cats[cat] = (b.cats[cat] or 0) + secs
@@ -418,6 +424,59 @@ end
 ns.initDB = initDB
 
 ---------------------------------------------------------------------------------------------------
+-- wandering: moving around a small area for a long time without doing anything is idle too.
+-- "Doing something" = fighting, casting, looting, a window with an NPC, quest events, own chat, the map.
+local NO_WANDER = { combat = true, flight = true, dead = true, gather = true, craft = true, loading = true, afk = true,
+    loot = true, vendor = true, bank = true, mail = true, ah = true, trainer = true, npc = true, map = true }
+
+local function position()
+    local y, x, _, inst = try(UnitPosition, "player")
+    y, x = num(y), num(x)
+    if x and y then return x, y, num(inst) or 0 end
+end
+
+local function endWander()
+    if S.wanderRun and S.wgap and S.wgap.secs >= GAP_MIN then
+        char.gaps[#char.gaps + 1] = S.wgap
+        cap(char.gaps, KEEP_GAPS)
+    end
+    S.wanderRun = false; S.wgap = nil
+end
+
+local function resetWander(x, y, inst, t)
+    endWander()
+    if x then S.wAnchor = { x, y, inst }; S.wStart = t else S.wAnchor = nil end
+    S.wLedger = {}
+end
+ns.resetWander = resetWander
+
+-- true when this second is wandering idle
+local function checkWander(t, cat)
+    if NO_WANDER[cat] or S.lastAct > t - 1.5 then resetWander(nil); return false end
+    local x, y, inst = position()
+    if not x then resetWander(nil); return false end
+    local a = S.wAnchor
+    if not a or a[3] ~= inst or math.sqrt((x - a[1]) ^ 2 + (y - a[2]) ^ 2) > WANDER_RADIUS then
+        resetWander(x, y, inst, t); return false
+    end
+    if S.wanderRun then return true end
+    if t - S.wStart < wanderAfter() then return false end
+    -- book the time since it started as idle
+    S.rebooking = true
+    local moved = 0
+    for c, secs in pairs(S.wLedger) do add(c, -secs); add("idle", secs); moved = moved + secs end
+    S.rebooking = false
+    S.wLedger = {}
+    if S.idleRun then endIdle() end
+    local pend = S.pendingSecs
+    flushPending(true)
+    bump("wander", moved + pend)
+    S.wanderRun = true
+    S.wgap = { w = wall() - (moved + pend), secs = moved + pend, z = S.zone, l = playerLevel(), wander = true }
+    return true
+end
+
+---------------------------------------------------------------------------------------------------
 -- the one-second step
 local function tick()
     if not char then return end
@@ -438,7 +497,14 @@ local function tick()
     end
     local cat = classify(t)
     if cat == "recover" and S.eatUntil > t then input = true end   -- eating/drinking needs no keys
-    count(cat, dt, input)
+    if checkWander(t, cat) then
+        flushPending(true)
+        add("idle", dt)
+        bump("wander", dt)
+        S.wgap.secs = S.wgap.secs + dt
+    else
+        count(cat, dt, input)
+    end
     if cat ~= "idle" then S.lastCat = cat end
     sess.last = wall()
     S.ticks = S.ticks + 1
@@ -525,9 +591,12 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
         return
     end
     if not char then return end
-    if isInput(event, a1, a12) then S.lastInput = now() end
+    if isInput(event, a1, a12) then
+        S.lastInput = now()
+        if event ~= "PLAYER_TARGET_CHANGED" then S.lastAct = now() end   -- doing something (not just looking around)
+    end
     if event == "PLAYER_LOGOUT" then
-        flushPending(S.pendingSecs >= idleAfter()); endIdle()
+        flushPending(S.pendingSecs >= idleAfter()); endIdle(); endWander()
         sess.last = wall()
         pcall(function() db.lastReport = ns.PlainReport() end)
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
@@ -659,6 +728,7 @@ local function insights(b, from)
     local idle = cat(b, "idle")
     local gaps = since(char.gaps, from)
     if S.idleRun and S.gap and S.gap.secs >= GAP_MIN and (S.gap.w or 0) >= from then gaps[#gaps + 1] = S.gap end
+    if S.wanderRun and S.wgap and S.wgap.secs >= GAP_MIN and (S.wgap.w or 0) >= from then gaps[#gaps + 1] = S.wgap end
     if idle > 0 then
         local longest
         for _, g in ipairs(gaps) do if not longest or g.secs > longest.secs then longest = g end end
@@ -666,8 +736,13 @@ local function insights(b, from)
             col(WHITE, fmt(idle)), pct(idle, total), idleAfter())
         if #gaps > 0 then
             t = t .. string.format(" %d breaks of %s or longer", #gaps, fmt(GAP_MIN))
-            if longest then t = t .. string.format("; the longest was %s in %s (%s)", fmt(longest.secs), longest.z or "?", clock(longest.w)) end
+            if longest then t = t .. string.format("; the longest was %s in %s (%s)%s", fmt(longest.secs), longest.z or "?", clock(longest.w), longest.wander and ", walking around" or "") end
             t = t .. "."
+        end
+        local wander = b.wander or 0
+        if wander > 0 then
+            t = t .. string.format(" %s of it was walking around a small area (within %d yards) for %s or longer without fighting, looting, casting or talking to anyone.",
+                fmt(wander), WANDER_RADIUS, fmt(wanderAfter()))
         end
         note(idle, t)
     end
@@ -902,7 +977,7 @@ function ns.Report(p)
         end
     end
     line("")
-    line(col(GREY, "Idle = no movement, mouse or keys for " .. idleAfter() .. " s (taxi, fights, casting and loading never count). Change with /playtime idle <seconds>."))
+    line(col(GREY, "Idle = no movement, mouse or keys for " .. idleAfter() .. " s, or walking around within " .. WANDER_RADIUS .. " yards for " .. wanderAfter() .. " s without doing anything (taxi, fights, casting and loading never count). Change with /playtime idle <seconds> and /playtime wander <seconds>."))
     return L
 end
 
@@ -1012,6 +1087,11 @@ SlashCmdList.EMBERWAKEPLAYTIME = function(msg)
         say("time without input counts as idle after " .. v .. " seconds.")
     elseif cmd == "idle" then
         idleLine()
+    elseif cmd == "wander" and tonumber(arg) then
+        local v = math.floor(tonumber(arg))
+        if v < 60 or v > 1800 then say("wander time must be 60 to 1800 seconds.") return end
+        db.wanderAfter = v
+        say("walking around a small area without doing anything counts as idle after " .. v .. " seconds.")
     elseif cmd == "chat" then
         for _, l in ipairs(ns.Report("session")) do if l ~= "" then print(l) end end
     elseif cmd == "save" or cmd == "report" then
@@ -1022,13 +1102,14 @@ SlashCmdList.EMBERWAKEPLAYTIME = function(msg)
             db.chars[charKey()] = nil
             sess, day, char = nil, nil, nil
             S.pending, S.pendingSecs, S.idleRun, S.gap, S.death, S.run = {}, 0, false, nil, nil, nil
+            S.wAnchor, S.wLedger, S.wanderRun, S.wgap = nil, {}, false, nil
             initDB(); scanLog()
             say("all play time data of this character was wiped.")
         else
             say("type /playtime reset confirm to wipe all play time data of this character.")
         end
     elseif cmd == "help" then
-        say("/playtime opens the report. /idle: idle time in chat. /playtime chat: report in chat. /playtime idle <seconds>: when standing still counts as idle (now " .. idleAfter() .. "). /playtime report: save for sharing. /playtime reset confirm.")
+        say("/playtime opens the report. /idle: idle time in chat. /playtime chat: report in chat. /playtime idle <seconds>: when standing still counts as idle (now " .. idleAfter() .. "). /playtime wander <seconds>: when walking around a small area counts as idle (now " .. wanderAfter() .. "). /playtime report: save for sharing. /playtime reset confirm.")
     else
         showReport(cmd ~= "" and cmd or nil)
     end
