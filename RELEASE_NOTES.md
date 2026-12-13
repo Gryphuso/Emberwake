@@ -1,3 +1,2 @@
-- PlayTime (`/playtime`, `/idle`): tracks where your play time goes and what makes things take longer.
-- Walking around a small area for 3 minutes without doing anything also counts as idle.
-- After updating, restart the game fully (not just /reload) the first time.
+- Completao's waypoints are no longer removed by Emberwake (QuestReady 2.86). Clicking an empty spot on the map, or picking another quest, now only clears a waypoint Emberwake set itself (by clicking one of its markers).
+- A /reload is enough after updating from 1.3.
