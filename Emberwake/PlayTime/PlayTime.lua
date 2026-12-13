@@ -1,0 +1,1037 @@
+-- (PlayTime: part of Emberwake. Skipped if the old stand-alone PlayTime addon is loaded too.)
+do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+  if type(f) == "function" then local ok, a = pcall(f, "PlayTime") if ok and a then return end end end
+-- PlayTime: tracks where your play time goes (fighting, travelling, idle, dead, errands, quests ...)
+-- and explains in a report what makes things take longer. /playtime opens the report, /idle prints idle time.
+-- Data is kept per character in EmberwakePlayTimeDB. Tracking starts when the addon is installed:
+-- time from before that can't be recovered.
+local ADDON = ...
+local ns = {}
+local VERSION = "1.0"
+local DB_NAME = "EmberwakePlayTimeDB"
+EmberwakePlayTime = ns   -- public: EmberwakePlayTime.Report(period), .ShowReport(period)
+
+local IDLE_AFTER = 60          -- seconds without any input before the time counts as idle (setting)
+local GAP_MIN = 120            -- idle breaks at least this long are listed
+local KEEP_DONE, KEEP_DEATHS, KEEP_GAPS, KEEP_SESSIONS, KEEP_RUNS, KEEP_DAYS = 400, 150, 150, 40, 60, 90
+
+---------------------------------------------------------------------------------------------------
+-- safe game access (any value may be "secret" on this client; every call may fail)
+local function pass(ok, ...) if ok then return ... end end
+local function try(fn, ...) if type(fn) ~= "function" then return end return pass(pcall(fn, ...)) end
+local function clean(v) if type(issecretvalue) == "function" and issecretvalue(v) then return nil end return v end
+local function num(v) v = clean(v) if type(v) == "number" then return v end end
+local function yes(v) v = clean(v) return v and true or false end
+local function str(v) v = clean(v) if type(v) == "string" and v ~= "" then return v end end
+local function now() return num(try(GetTime)) or 0 end
+local function wall() return num(try(time)) or 0 end
+local function today() return str(try(date, "%Y-%m-%d")) or "?" end
+
+---------------------------------------------------------------------------------------------------
+-- activities, in the order the report lists them
+local CATS = {
+    { "combat", "Fighting" },
+    { "recover", "Eating, drinking, waiting for health/mana" },
+    { "walk", "Travelling on foot" },
+    { "ride", "Travelling mounted" },
+    { "flight", "Flight paths" },
+    { "dead", "Dead and running back" },
+    { "dungeon", "In dungeons, between fights" },
+    { "npc", "Quest givers and NPC talk" },
+    { "vendor", "Vendors" },
+    { "bank", "Bank" },
+    { "mail", "Mailbox" },
+    { "ah", "Auction house" },
+    { "trainer", "Trainers" },
+    { "craft", "Crafting" },
+    { "gather", "Gathering and fishing" },
+    { "loot", "Looting" },
+    { "map", "Looking at the map" },
+    { "town", "In town (busy)" },
+    { "other", "Other (standing, bags, menus)" },
+    { "loading", "Loading screens" },
+    { "idle", "Idle (doing nothing)" },
+    { "afk", "AFK" },
+}
+local CAT_NAME = {}
+for _, c in ipairs(CATS) do CAT_NAME[c[1]] = c[2] end
+ns.CATS = CATS
+
+-- time that needs no keys or mouse (never turned into idle)
+local NO_INPUT_NEEDED = { combat = true, flight = true, dead = true, gather = true, craft = true, loading = true }
+local TRAVEL = { walk = true, ride = true, flight = true }
+
+local WINDOW_EVENTS = {
+    MERCHANT_SHOW = { "vendor", true }, MERCHANT_CLOSED = { "vendor" },
+    BANKFRAME_OPENED = { "bank", true }, BANKFRAME_CLOSED = { "bank" },
+    MAIL_SHOW = { "mail", true }, MAIL_CLOSED = { "mail" },
+    AUCTION_HOUSE_SHOW = { "ah", true }, AUCTION_HOUSE_CLOSED = { "ah" },
+    TRAINER_SHOW = { "trainer", true }, TRAINER_CLOSED = { "trainer" },
+    TRADE_SKILL_SHOW = { "craft", true }, TRADE_SKILL_CLOSE = { "craft" },
+    GOSSIP_SHOW = { "npc", true }, GOSSIP_CLOSED = { "npc" },
+    QUEST_GREETING = { "npc", true }, QUEST_DETAIL = { "npc", true }, QUEST_PROGRESS = { "npc", true },
+    QUEST_COMPLETE = { "npc", true }, QUEST_FINISHED = { "npc" },
+    TAXIMAP_OPENED = { "npc", true }, TAXIMAP_CLOSED = { "npc" },
+    LOOT_OPENED = { "loot", true }, LOOT_CLOSED = { "loot" },
+}
+local WINDOW_ORDER = { "loot", "vendor", "bank", "mail", "ah", "trainer", "craft", "npc" }
+
+local GATHER = { ["fishing"] = true, ["herb gathering"] = true, ["mining"] = true, ["skinning"] = true,
+                 ["herbalism"] = true, ["disenchant"] = true, ["opening"] = true, ["pick lock"] = true }
+local EAT = { ["drink"] = true, ["food"] = true, ["refreshment"] = true, ["food & drink"] = true }
+
+---------------------------------------------------------------------------------------------------
+-- state
+local db, char, sess, day             -- saved tables
+local S = {
+    last = nil, lastInput = 0, cursorX = nil, cursorY = nil, facing = nil, posX = nil, posY = nil,
+    pending = {}, pendingSecs = 0, idleRun = false, gap = nil,
+    open = {}, eatUntil = 0, gatherUntil = 0, castUntil = 0, inCombat = false, fightStart = nil,
+    zone = nil, lastXP = nil, lastMax = nil, lastMoney = nil, wasResting = nil, death = nil, run = nil,
+    removed = {}, ticks = 0,
+}
+ns.S = S
+
+local function idleAfter() return (db and num(db.idleAfter)) or IDLE_AFTER end
+
+local function newBucket() return { secs = 0, cats = {}, xp = 0, xpq = 0, deaths = 0, q = 0, gin = 0, gout = 0, fights = 0, fsecs = 0, hearth = 0, towns = 0 } end
+
+local function cap(list, n) while #list > n do table.remove(list, 1) end end
+
+local function charKey()
+    local n = str(try(UnitName, "player")) or "?"
+    local r = str(try(GetRealmName)) or "?"
+    return n .. "-" .. r
+end
+
+local function playerLevel() return num(try(UnitLevel, "player")) or 0 end
+local function zoneName() return str(try(GetRealZoneText)) or str(try(GetZoneText)) or "?" end
+
+local function getDay()
+    local k = today()
+    if not day or char.dayKey ~= k then
+        char.days[k] = char.days[k] or newBucket()
+        day = char.days[k]; char.dayKey = k
+        local keys = {}
+        for dk in pairs(char.days) do keys[#keys + 1] = dk end
+        table.sort(keys)
+        for i = 1, #keys - KEEP_DAYS do char.days[keys[i]] = nil end
+    end
+    return day
+end
+
+-- add a number to a field of the total, today's and this session's bucket
+local function bump(field, n)
+    if not char then return end
+    for _, b in ipairs({ char.total, getDay(), sess }) do b[field] = (b[field] or 0) + n end
+end
+
+local function zoneRec(z)
+    z = z or S.zone or "?"
+    local r = char.zones[z]
+    if not r then r = { secs = 0, idle = 0, entries = 0, deaths = 0 }; char.zones[z] = r end
+    return r
+end
+
+-- seconds of one activity: counted in every bucket, the zone and each quest in the log
+local function add(cat, secs)
+    if not char or secs <= 0 then return end
+    for _, b in ipairs({ char.total, getDay(), sess }) do
+        b.secs = b.secs + secs
+        b.cats[cat] = (b.cats[cat] or 0) + secs
+    end
+    local z = zoneRec()
+    z.secs = z.secs + secs
+    if cat == "idle" or cat == "afk" then z.idle = z.idle + secs end
+    if S.run then
+        S.run.secs = (S.run.secs or 0) + secs
+        if cat == "combat" then S.run.f = (S.run.f or 0) + secs end
+        if cat == "idle" or cat == "afk" then S.run.i = (S.run.i or 0) + secs end
+    end
+    local key = (cat == "idle" or cat == "afk") and "i" or (cat == "dead") and "de" or (cat == "combat") and "f"
+        or TRAVEL[cat] and "tr" or (cat == "recover") and "r" or nil
+    if key then
+        for _, q in pairs(char.active) do q[key] = (q[key] or 0) + secs end
+    end
+end
+ns.add = add
+
+---------------------------------------------------------------------------------------------------
+-- idle: seconds without input wait in "pending"; after IDLE_AFTER seconds they all become idle
+local function flushPending(asIdle)
+    for cat, secs in pairs(S.pending) do add(asIdle and "idle" or cat, secs) end
+    S.pending = {}; S.pendingSecs = 0
+end
+
+local function endIdle()
+    if S.idleRun and S.gap then
+        if S.gap.secs >= GAP_MIN then
+            char.gaps[#char.gaps + 1] = S.gap
+            cap(char.gaps, KEEP_GAPS)
+        end
+    end
+    S.idleRun = false; S.gap = nil
+end
+
+local function count(cat, secs, input)
+    if cat == "afk" then
+        if not S.idleRun then flushPending(S.pendingSecs >= idleAfter()) end
+        endIdle()
+        add("afk", secs)
+    elseif input or NO_INPUT_NEEDED[cat] then
+        flushPending(false)
+        endIdle()
+        add(cat, secs)
+    elseif S.idleRun then
+        add("idle", secs)
+        S.gap.secs = S.gap.secs + secs
+    else
+        S.pending[cat] = (S.pending[cat] or 0) + secs
+        S.pendingSecs = S.pendingSecs + secs
+        if S.pendingSecs >= idleAfter() then
+            S.gap = { w = wall() - S.pendingSecs, secs = S.pendingSecs, z = S.zone, l = playerLevel() }
+            flushPending(true)
+            S.idleRun = true
+        end
+    end
+end
+
+---------------------------------------------------------------------------------------------------
+-- what is the player doing this second?
+local function moving()
+    local sp = num(try(GetUnitSpeed, "player"))
+    if sp and sp > 0 then return true end
+    return yes(try(IsPlayerMoving))
+end
+
+local function lowHealthOrMana()
+    local h, hm = num(try(UnitHealth, "player")), num(try(UnitHealthMax, "player"))
+    if h and hm and hm > 0 and h / hm < 0.95 then return true end
+    local m, mm = num(try(UnitPower, "player", 0)), num(try(UnitPowerMax, "player", 0))
+    if m and mm and mm > 0 and m / mm < 0.95 then return true end
+    return false
+end
+
+local function shown(frame) return type(frame) == "table" and yes(try(frame.IsShown, frame)) end
+
+local function classify(t)
+    if yes(try(UnitIsAFK, "player")) then return "afk" end
+    if yes(try(UnitOnTaxi, "player")) then return "flight" end
+    if yes(try(UnitIsDeadOrGhost, "player")) then return "dead" end
+    if S.inCombat or yes(try(UnitAffectingCombat, "player")) then return "combat" end
+    for _, k in ipairs(WINDOW_ORDER) do if S.open[k] then return k end end
+    if S.gatherUntil > t then return "gather" end
+    local mov = moving()
+    local _, itype = try(IsInInstance)
+    local inDungeon = (clean(itype) == "party" or clean(itype) == "raid")
+    if not mov and (S.eatUntil > t or (not yes(try(IsResting)) and lowHealthOrMana())) then return "recover" end
+    if mov then
+        if inDungeon then return "dungeon" end
+        if yes(try(IsMounted)) then return "ride" end
+        return "walk"
+    end
+    if shown(_G.WorldMapFrame) then return "map" end
+    if inDungeon then return "dungeon" end
+    if yes(try(IsResting)) then return "town" end
+    return "other"
+end
+ns.classify = classify
+
+-- any sign of a person at the keys this second
+local function sawInput(t)
+    local input = false
+    local x, y = try(GetCursorPosition)
+    x, y = num(x), num(y)
+    if x and y then
+        if S.cursorX and (math.abs(x - S.cursorX) > 1 or math.abs(y - S.cursorY) > 1) then input = true end
+        S.cursorX, S.cursorY = x, y
+    end
+    local f = num(try(GetPlayerFacing))
+    if f then
+        if S.facing and math.abs(f - S.facing) > 0.01 then input = true end
+        S.facing = f
+    end
+    if moving() then input = true end
+    if S.castUntil > t then input = true end
+    if S.lastInput > (S.last or t) - 1.5 then input = true end
+    return input
+end
+
+---------------------------------------------------------------------------------------------------
+-- quests
+local function questInfo(id)
+    local title = str(try(C_QuestLog and C_QuestLog.GetTitleForQuestID, id))
+    local lvl
+    local idx = num(try(C_QuestLog and C_QuestLog.GetLogIndexForQuestID, id))
+    if idx then
+        local info = try(C_QuestLog.GetInfo, idx)
+        if type(info) == "table" then
+            lvl = num(clean(info.level))
+            title = title or str(clean(info.title))
+        end
+    end
+    return title or ("Quest " .. tostring(id)), lvl
+end
+
+local function questDone(id)
+    local c = try(C_QuestLog and C_QuestLog.IsComplete, id)
+    if c == nil then c = try(C_QuestLog and C_QuestLog.ReadyForTurnIn, id) end
+    return yes(c)
+end
+
+local function newQuest(id, partial)
+    if char.active[id] then return char.active[id] end
+    local title, lvl = questInfo(id)
+    local q = { id = id, t = title, ql = lvl, pl = playerLevel(), z = S.zone, a = char.clock, aw = wall(), part = partial or nil }
+    char.active[id] = q
+    return q
+end
+
+local function logQuestIDs()
+    local ids = {}
+    local n = num(try(C_QuestLog and C_QuestLog.GetNumQuestLogEntries)) or 0
+    for i = 1, n do
+        local info = try(C_QuestLog.GetInfo, i)
+        if type(info) == "table" and not yes(info.isHeader) then
+            local id = num(clean(info.questID))
+            if id and id > 0 then ids[id] = true end
+        end
+    end
+    return ids, n
+end
+
+local function scanLog()
+    local ids, n = logQuestIDs()
+    if n == 0 then return end
+    for id in pairs(ids) do newQuest(id, true) end
+    for id in pairs(char.active) do if not ids[id] then char.active[id] = nil end end
+end
+
+local function checkComplete()
+    for id, q in pairs(char.active) do
+        if not q.c and questDone(id) then q.c = char.clock end
+    end
+end
+
+local function finishQuest(id, abandoned, xp, money)
+    local q = char.active[id]
+    if not q then return end
+    char.active[id] = nil
+    q.d = char.clock; q.dw = wall(); q.dl = playerLevel()
+    if abandoned then q.ab = true else
+        q.xp = num(xp); q.m = num(money)
+        if not q.c then q.c = q.d end
+        bump("q", 1)
+    end
+    char.done[#char.done + 1] = q
+    cap(char.done, KEEP_DONE)
+end
+ns.finishQuest = finishQuest
+
+---------------------------------------------------------------------------------------------------
+-- deaths, dungeons, sessions
+local function onDeath()
+    if S.death then return end
+    local tgt = str(try(UnitName, "target"))
+    if tgt and not yes(try(UnitCanAttack, "player", "target")) then tgt = nil end
+    local _, itype = try(IsInInstance)
+    local inst = (clean(itype) == "party" or clean(itype) == "raid") and str(try(GetInstanceInfo)) or nil
+    S.death = { w = wall(), c = char.clock, z = S.zone, l = playerLevel(), by = tgt, inst = inst }
+    char.deaths[#char.deaths + 1] = S.death
+    cap(char.deaths, KEEP_DEATHS)
+    bump("deaths", 1)
+    zoneRec().deaths = zoneRec().deaths + 1
+    for _, q in pairs(char.active) do q.dn = (q.dn or 0) + 1 end
+    if S.run then S.run.deaths = (S.run.deaths or 0) + 1 end
+end
+
+local function checkAlive()
+    if S.death and not yes(try(UnitIsDeadOrGhost, "player")) then
+        S.death.dur = char.clock - S.death.c
+        S.death = nil
+    end
+end
+
+local function checkDungeon()
+    local _, itype = try(IsInInstance)
+    itype = clean(itype)
+    local inside = itype == "party" or itype == "raid"
+    if inside and not S.run then
+        local name = str(try(GetInstanceInfo)) or zoneName()
+        S.run = { n = name, w = wall(), secs = 0, deaths = 0, f = 0, i = 0, l = playerLevel() }
+        char.runs[#char.runs + 1] = S.run
+        cap(char.runs, KEEP_RUNS)
+    elseif not inside and S.run then
+        S.run = nil
+    end
+end
+
+local function onZone()
+    local z = zoneName()
+    if z ~= S.zone then
+        S.zone = z
+        zoneRec(z).entries = zoneRec(z).entries + 1
+    end
+    checkDungeon()
+end
+
+local function initDB()
+    local g = _G[DB_NAME]
+    if type(g) ~= "table" then g = {}; _G[DB_NAME] = g end
+    db = g
+    db.version = 1
+    db.chars = db.chars or {}
+    local k = charKey()
+    local c = db.chars[k]
+    if type(c) ~= "table" then c = { since = wall() }; db.chars[k] = c end
+    c.clock = c.clock or 0
+    c.total = c.total or newBucket()
+    c.days = c.days or {}
+    c.sessions = c.sessions or {}
+    c.zones = c.zones or {}
+    c.active = c.active or {}
+    c.done = c.done or {}
+    c.deaths = c.deaths or {}
+    c.gaps = c.gaps or {}
+    c.runs = c.runs or {}
+    c.levels = c.levels or {}
+    char = c
+    -- a /reload or a short break continues the session
+    local last = c.sessions[#c.sessions]
+    if last and last.last and wall() - last.last < 600 then sess = last
+    else
+        sess = newBucket(); sess.w = wall(); sess.l0 = playerLevel()
+        c.sessions[#c.sessions + 1] = sess
+        cap(c.sessions, KEEP_SESSIONS)
+    end
+    sess.last = wall()
+    local lvl = playerLevel()
+    if lvl > 0 and not c.levels[lvl] then c.levels[lvl] = { c = c.clock, w = wall(), seen = true } end
+    -- a death or dungeon left open by a /reload
+    local d = c.deaths[#c.deaths]
+    if d and not d.dur and yes(try(UnitIsDeadOrGhost, "player")) then S.death = d end
+    local r = c.runs[#c.runs]
+    local _, itype = try(IsInInstance)
+    if r and (clean(itype) == "party" or clean(itype) == "raid") and r.n == (str(try(GetInstanceInfo)) or zoneName()) and wall() - (r.w + (r.secs or 0)) < 900 then S.run = r end
+    getDay()
+end
+ns.initDB = initDB
+
+---------------------------------------------------------------------------------------------------
+-- the one-second step
+local function tick()
+    if not char then return end
+    local t = now()
+    local dt = S.last and (t - S.last) or 1
+    if dt <= 0 then return end
+    local extra = 0
+    if dt > 2.5 then
+        if dt < 600 then extra = dt - 1 end   -- the game stood still: a loading screen (or a freeze)
+        dt = 1
+    end
+    local input = sawInput(t)
+    S.last = t
+    char.clock = char.clock + dt + extra
+    if extra > 0 then
+        flushPending(false); endIdle()
+        add("loading", extra)
+    end
+    local cat = classify(t)
+    if cat == "recover" and S.eatUntil > t then input = true end   -- eating/drinking needs no keys
+    count(cat, dt, input)
+    if cat ~= "idle" then S.lastCat = cat end
+    sess.last = wall()
+    S.ticks = S.ticks + 1
+    if S.ticks % 3 == 0 then checkComplete(); checkAlive() end
+    local r = yes(try(IsResting))
+    if r and S.wasResting == false then bump("towns", 1) end
+    S.wasResting = r
+end
+ns.tick = tick
+
+---------------------------------------------------------------------------------------------------
+-- events
+local f = CreateFrame("Frame")
+ns.frame = f
+local function reg(e) pcall(f.RegisterEvent, f, e) end
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
+    "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_MONEY", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED",
+    "QUEST_LOG_UPDATE", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
+    "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT", "PLAYER_TARGET_CHANGED",
+    "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_GUILD",
+    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_RAID", "BAG_UPDATE_DELAYED" }) do reg(e) end
+for e in pairs(WINDOW_EVENTS) do reg(e) end
+
+local function spellName(id)
+    id = num(id)
+    if not id then return end
+    local n = str(try(C_Spell and C_Spell.GetSpellName, id))
+    if not n then n = str(try(GetSpellInfo, id)) end
+    return n and n:lower()
+end
+
+local function xpUpdate()
+    local cur, max = num(try(UnitXP, "player")), num(try(UnitXPMax, "player"))
+    if not cur or not max then return end
+    if S.lastXP then
+        local d
+        if cur >= S.lastXP then d = cur - S.lastXP else d = (S.lastMax or 0) - S.lastXP + cur end
+        if d > 0 then bump("xp", d) end
+    end
+    S.lastXP, S.lastMax = cur, max
+end
+
+local function moneyUpdate()
+    local m = num(try(GetMoney))
+    if not m then return end
+    if S.lastMoney then
+        local d = m - S.lastMoney
+        if d > 0 then bump("gin", d) elseif d < 0 then bump("gout", -d) end
+    end
+    S.lastMoney = m
+end
+
+local MINE_CHAT = { CHAT_MSG_SAY = true, CHAT_MSG_YELL = true, CHAT_MSG_PARTY = true, CHAT_MSG_PARTY_LEADER = true,
+    CHAT_MSG_GUILD = true, CHAT_MSG_CHANNEL = true, CHAT_MSG_RAID = true, CHAT_MSG_WHISPER_INFORM = true }
+-- events that happen without the player doing anything
+local NOT_INPUT = { QUEST_LOG_UPDATE = true, BAG_UPDATE_DELAYED = true, PLAYER_XP_UPDATE = true, PLAYER_MONEY = true,
+    QUEST_REMOVED = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true,
+    PLAYER_LEVEL_UP = true, PLAYER_DEAD = true }
+
+local function isInput(event, a1, guid)
+    if NOT_INPUT[event] then return false end
+    if event:find("^UNIT_SPELLCAST") then return a1 == "player" end
+    if MINE_CHAT[event] then
+        if event == "CHAT_MSG_WHISPER_INFORM" then return true end
+        local me = str(try(UnitGUID, "player"))
+        return me ~= nil and str(guid) == me
+    end
+    return true
+end
+
+f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
+    if event == "PLAYER_LOGIN" then
+        initDB()
+        S.zone = zoneName()
+        if zoneRec().entries == 0 then zoneRec().entries = 1 end
+        S.lastXP, S.lastMax = num(try(UnitXP, "player")), num(try(UnitXPMax, "player"))
+        S.lastMoney = num(try(GetMoney))
+        S.inCombat = yes(try(UnitAffectingCombat, "player"))
+        S.lastInput = now()
+        scanLog()
+        checkDungeon()
+        if C_Timer and C_Timer.NewTicker then ns.ticker = C_Timer.NewTicker(1, function() pcall(tick) end) end
+        return
+    end
+    if not char then return end
+    if isInput(event, a1, a12) then S.lastInput = now() end
+    if event == "PLAYER_LOGOUT" then
+        flushPending(S.pendingSecs >= idleAfter()); endIdle()
+        sess.last = wall()
+        pcall(function() db.lastReport = ns.PlainReport() end)
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+        onZone()
+        if event == "PLAYER_ENTERING_WORLD" then S.open = {} end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        S.inCombat = true; S.fightStart = char.clock
+        bump("fights", 1)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        S.inCombat = false
+        if S.fightStart then bump("fsecs", char.clock - S.fightStart) end
+        S.fightStart = nil
+    elseif event == "PLAYER_DEAD" then
+        onDeath()
+    elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+        checkAlive()
+    elseif event == "PLAYER_XP_UPDATE" then
+        xpUpdate()
+    elseif event == "PLAYER_LEVEL_UP" then
+        local l = num(a1)
+        if l then char.levels[l] = { c = char.clock, w = wall() } end
+    elseif event == "PLAYER_MONEY" then
+        moneyUpdate()
+    elseif event == "QUEST_ACCEPTED" then
+        local id = num(a2) or num(a1)   -- (questID) on new clients, (logIndex, questID) on old ones
+        if id and id > 0 then local q = newQuest(id, false); q.part = nil end
+    elseif event == "QUEST_TURNED_IN" then
+        local id = num(a1)
+        if id then
+            S.removed[id] = nil
+            if num(a2) then bump("xpq", num(a2)) end
+            finishQuest(id, false, a2, a3)
+        end
+    elseif event == "QUEST_REMOVED" then
+        local id = num(a1)
+        if id and char.active[id] then
+            S.removed[id] = true
+            -- turned in or abandoned? QUEST_TURNED_IN may come just after this
+            local function later() if S.removed[id] then S.removed[id] = nil; finishQuest(id, true) end end
+            if C_Timer and C_Timer.After then C_Timer.After(2, function() pcall(later) end) else later() end
+        end
+    elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
+        if a1 == "player" then
+            local n = spellName(a3)
+            S.castUntil = now() + 30
+            if n and GATHER[n] then S.gatherUntil = now() + 30 end
+        end
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if a1 == "player" then S.castUntil = 0; if S.gatherUntil > now() then S.gatherUntil = now() + 2 end end
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if a1 == "player" then
+            local n = spellName(a3)
+            if n and EAT[n] then S.eatUntil = now() + 30 end
+            if n == "hearthstone" then bump("hearth", 1) end
+        end
+    elseif WINDOW_EVENTS[event] then
+        local w = WINDOW_EVENTS[event]
+        S.open[w[1]] = w[2] or nil
+    end
+end)
+
+---------------------------------------------------------------------------------------------------
+-- report
+local function fmt(s)
+    s = math.floor((s or 0) + 0.5)
+    if s >= 3600 then return string.format("%dh %02dm", math.floor(s / 3600), math.floor(s % 3600 / 60)) end
+    if s >= 60 then return string.format("%dm %02ds", math.floor(s / 60), s % 60) end
+    return s .. "s"
+end
+ns.fmt = fmt
+local function pct(a, b) if not b or b <= 0 then return "0%" end return string.format("%d%%", math.floor(a * 100 / b + 0.5)) end
+local function clock(w) return str(try(date, "%d %b %H:%M", w)) or "?" end
+local function money(c)
+    c = math.floor(c or 0)
+    local g, s = math.floor(c / 10000), math.floor(c % 10000 / 100)
+    if g > 0 then return string.format("%dg %ds", g, s) end
+    return string.format("%ds %dc", s, c % 100)
+end
+local function median(list)
+    if #list == 0 then return nil end
+    table.sort(list)
+    local m = math.floor((#list + 1) / 2)
+    if #list % 2 == 0 then return (list[m] + list[m + 1]) / 2 end
+    return list[m]
+end
+
+local GOLD, GREY, WHITE, RED, GREEN, BLUE = "|cffffd200", "|cff9d9d9d", "|cffffffff", "|cffff6060", "|cff60ff60", "|cff80c0ff"
+local function col(c, s) return c .. s .. "|r" end
+
+local PERIODS = { { "session", "This session" }, { "today", "Today" }, { "week", "Last 7 days" }, { "all", "All time" } }
+ns.PERIODS = PERIODS
+
+-- the bucket and start time of a period
+local function period(p)
+    if p == "session" then return sess, sess.w or 0 end
+    local tt = try(date, "*t")
+    local midnight = wall()
+    if type(tt) == "table" then midnight = wall() - ((tt.hour or 0) * 3600 + (tt.min or 0) * 60 + (tt.sec or 0)) end
+    if p == "today" then return getDay(), midnight end
+    if p == "week" then
+        local b = newBucket()
+        for i = 0, 6 do
+            local k = str(try(date, "%Y-%m-%d", midnight - i * 86400 + 43200))
+            local d = k and char.days[k]
+            if d then
+                for fld, v in pairs(d) do if type(v) == "number" then b[fld] = (b[fld] or 0) + v end end
+                for c, v in pairs(d.cats) do b.cats[c] = (b.cats[c] or 0) + v end
+            end
+        end
+        return b, midnight - 6 * 86400
+    end
+    return char.total, 0
+end
+
+local function since(list, from, field)
+    local out = {}
+    for _, r in ipairs(list) do if (r[field or "w"] or 0) >= from then out[#out + 1] = r end end
+    return out
+end
+
+local function cat(b, k) return b.cats[k] or 0 end
+
+-- what made things slow, biggest first
+local function insights(b, from)
+    local total = b.secs
+    local out = {}
+    local function note(secs, text) if secs and secs > 0 then out[#out + 1] = { secs, text } end end
+
+    local idle = cat(b, "idle")
+    local gaps = since(char.gaps, from)
+    if S.idleRun and S.gap and S.gap.secs >= GAP_MIN and (S.gap.w or 0) >= from then gaps[#gaps + 1] = S.gap end
+    if idle > 0 then
+        local longest
+        for _, g in ipairs(gaps) do if not longest or g.secs > longest.secs then longest = g end end
+        local t = string.format("Doing nothing: %s (%s of your time) with the game open but no movement, mouse or keys for over %ds at a time.",
+            col(WHITE, fmt(idle)), pct(idle, total), idleAfter())
+        if #gaps > 0 then
+            t = t .. string.format(" %d breaks of %s or longer", #gaps, fmt(GAP_MIN))
+            if longest then t = t .. string.format("; the longest was %s in %s (%s)", fmt(longest.secs), longest.z or "?", clock(longest.w)) end
+            t = t .. "."
+        end
+        note(idle, t)
+    end
+    note(cat(b, "afk"), string.format("AFK: %s (%s) marked away.", col(WHITE, fmt(cat(b, "afk"))), pct(cat(b, "afk"), total)))
+
+    local rec = cat(b, "recover")
+    if rec > 0 then
+        local per = (b.fights or 0) > 0 and rec / b.fights or nil
+        note(rec, string.format("Eating, drinking and waiting for health/mana: %s (%s)%s. Time standing still out of combat while not full.",
+            col(WHITE, fmt(rec)), pct(rec, total), per and (", about " .. fmt(per) .. " after every fight") or ""))
+    end
+
+    local deaths = since(char.deaths, from)
+    local dead = cat(b, "dead")
+    if #deaths > 0 or dead > 0 then
+        local byZone, worst = {}, nil
+        for _, d in ipairs(deaths) do
+            local z = d.inst or d.z or "?"
+            byZone[z] = (byZone[z] or 0) + 1
+            if not worst or byZone[z] > byZone[worst] then worst = z end
+        end
+        local t = string.format("Deaths: %d, costing %s dead or running back to your body", #deaths, col(WHITE, fmt(dead)))
+        if #deaths > 0 then t = t .. string.format(" (about %s each)", fmt(dead / #deaths)) end
+        if worst and #deaths > 1 then t = t .. string.format("; most in %s (%d)", worst, byZone[worst]) end
+        note(math.max(dead, 1), t .. ".")
+    end
+
+    -- quests: work time, hand-in delay, slow ones
+    local quests, abandoned = {}, {}
+    for _, q in ipairs(since(char.done, from, "dw")) do
+        if q.ab then abandoned[#abandoned + 1] = q elseif not q.part then quests[#quests + 1] = q end
+    end
+    local backSum, backN = 0, 0
+    for _, q in ipairs(quests) do
+        if q.c and q.d and q.d > q.c then backSum = backSum + (q.d - q.c); backN = backN + 1 end
+    end
+    if backN > 0 then
+        note(backSum, string.format("Going back to hand in: on average %s between finishing a quest's objectives and handing it in (%s in total over %d quest(s)). Several quests in the same spot before going back saves trips.",
+            col(WHITE, fmt(backSum / backN)), fmt(backSum), backN))
+    end
+    if #abandoned > 0 then
+        local held = 0
+        for _, q in ipairs(abandoned) do held = held + ((q.d or 0) - (q.a or 0)) end
+        note(math.min(held, 1800), string.format("Abandoned quests: %d, carried for %s in total before you dropped them.", #abandoned, fmt(held)))
+    end
+
+    local foot, mount, fly = cat(b, "walk"), cat(b, "ride"), cat(b, "flight")
+    if foot + mount + fly > 0 then
+        note(foot + mount + fly, string.format("Travelling: %s (%s): on foot %s, mounted %s, flight paths %s%s.",
+            col(WHITE, fmt(foot + mount + fly)), pct(foot + mount + fly, total), fmt(foot), fmt(mount), fmt(fly),
+            (b.towns or 0) > 0 and string.format("; %d trips into a town or inn", b.towns) or ""))
+    end
+    note(cat(b, "map"), string.format("Looking at the map: %s (%s) standing still with the map open.", col(WHITE, fmt(cat(b, "map"))), pct(cat(b, "map"), total)))
+    local errands = cat(b, "vendor") + cat(b, "bank") + cat(b, "mail") + cat(b, "ah") + cat(b, "trainer")
+    note(errands, string.format("Errands: %s (%s) at vendors %s, bank %s, mail %s, auction house %s, trainers %s.",
+        col(WHITE, fmt(errands)), pct(errands, total), fmt(cat(b, "vendor")), fmt(cat(b, "bank")), fmt(cat(b, "mail")), fmt(cat(b, "ah")), fmt(cat(b, "trainer"))))
+    note(cat(b, "town"), string.format("In town but not at an NPC: %s (%s).", col(WHITE, fmt(cat(b, "town"))), pct(cat(b, "town"), total)))
+    note(cat(b, "loading"), string.format("Loading screens: %s (%s)%s.", col(WHITE, fmt(cat(b, "loading"))), pct(cat(b, "loading"), total),
+        (b.hearth or 0) > 0 and string.format(", %d hearthstone uses", b.hearth) or ""))
+    note(cat(b, "other"), string.format("Standing around while active (bags, menus, chat): %s (%s).", col(WHITE, fmt(cat(b, "other"))), pct(cat(b, "other"), total)))
+    table.sort(out, function(x, y) return x[1] > y[1] end)
+    return out, quests, abandoned
+end
+
+local function slowQuests(quests)
+    local times = {}
+    for _, q in ipairs(quests) do times[#times + 1] = q.d - q.a end
+    local med = median(times)
+    local slow = {}
+    if not med then return slow, nil end
+    for _, q in ipairs(quests) do
+        local t = q.d - q.a
+        if t >= 2 * med and t >= 600 then slow[#slow + 1] = q end
+    end
+    table.sort(slow, function(x, y) return (x.d - x.a) > (y.d - y.a) end)
+    return slow, med
+end
+
+local function whySlow(q)
+    local bits = {}
+    local t = q.d - q.a
+    if (q.i or 0) >= 60 then bits[#bits + 1] = "idle " .. fmt(q.i) end
+    if (q.dn or 0) > 0 then bits[#bits + 1] = string.format("%d death%s (%s dead)", q.dn, q.dn > 1 and "s" or "", fmt(q.de or 0)) end
+    if (q.tr or 0) >= 60 then bits[#bits + 1] = "travelling " .. fmt(q.tr) end
+    if (q.f or 0) >= 60 then bits[#bits + 1] = "fighting " .. fmt(q.f) end
+    if (q.r or 0) >= 60 then bits[#bits + 1] = "eating/drinking " .. fmt(q.r) end
+    if q.ql and q.pl and q.ql > q.pl + 1 then bits[#bits + 1] = string.format("quest was %d levels above you", q.ql - q.pl) end
+    if q.c and q.d - q.c >= 300 then bits[#bits + 1] = "handed in " .. fmt(q.d - q.c) .. " after finishing" end
+    if #bits == 0 then return "" end
+    return " Of the " .. fmt(t) .. ": " .. table.concat(bits, ", ") .. "."
+end
+
+function ns.Report(p)
+    p = p or "session"
+    local L = {}
+    local function line(s) L[#L + 1] = s or "" end
+    local function head(s) line(""); line(col(GOLD, s)) end
+    if not char then return { "Play time tracking starts when you log in." } end
+    local b, from = period(p)
+    local pname = "?"
+    for _, x in ipairs(PERIODS) do if x[1] == p then pname = x[2] end end
+    local total = b.secs or 0
+    line(col(GOLD, string.format("%s: %s played", pname, fmt(total))) .. col(GREY, string.format("   (tracking since %s)", clock(char.since or 0))))
+    local busy = total - cat(b, "idle") - cat(b, "afk")
+    local xph = busy > 0 and (b.xp or 0) * 3600 / busy or 0
+    line(string.format("Active %s (%s), idle and AFK %s.   XP: %d (%d an hour while active, %s from quests).",
+        fmt(busy), pct(busy, total), fmt(total - busy), b.xp or 0, math.floor(xph + 0.5), pct(math.min(b.xpq or 0, b.xp or 0), b.xp or 0)))
+    local allBusy = char.total.secs - cat(char.total, "idle") - cat(char.total, "afk")
+    if p ~= "all" and allBusy > 600 and busy > 300 and busy < allBusy * 0.9 then
+        local avg = (char.total.xp or 0) * 3600 / allBusy
+        if avg > 0 then
+            line(string.format("Your usual pace is %d XP an hour: this is %s%s|r.", math.floor(avg + 0.5),
+                xph >= avg and GREEN or RED, pct(xph, avg) .. " of that"))
+        end
+    end
+    line(string.format("Quests handed in: %d.   Fights: %d (average %s).   Deaths: %d.   Gold: +%s / -%s.",
+        b.q or 0, b.fights or 0, fmt((b.fights or 0) > 0 and (b.fsecs or 0) / b.fights or 0), b.deaths or 0, money(b.gin), money(b.gout)))
+    if S.pendingSecs > 0 then line(col(GREY, "(the last " .. fmt(S.pendingSecs) .. " without input are counted once you move again, or as idle)")) end
+
+    head("Where your time goes")
+    local rows = {}
+    for _, c in ipairs(CATS) do if cat(b, c[1]) > 0 then rows[#rows + 1] = c end end
+    table.sort(rows, function(x, y) return cat(b, x[1]) > cat(b, y[1]) end)
+    for _, c in ipairs(rows) do
+        local v = cat(b, c[1])
+        local bar = string.rep("||", math.floor(v * 40 / math.max(total, 1) + 0.5))
+        local cc = (c[1] == "idle" or c[1] == "afk") and RED or (c[1] == "dead") and RED or BLUE
+        line(string.format("%s  %s  %s %s", col(WHITE, string.format("%-5s", pct(v, total))), string.format("%-9s", fmt(v)), c[2], col(cc, bar)))
+    end
+    if #rows == 0 then line(col(GREY, "Nothing recorded yet.")) end
+
+    local found, quests, abandoned = insights(b, from)
+    head("What slows you down (biggest first)")
+    for i, x in ipairs(found) do line(string.format("%d. %s", i, x[2])) end
+    if #found == 0 then line(col(GREY, "Not enough play recorded yet.")) end
+
+    head("Quests")
+    local slow, med = slowQuests(quests)
+    if #quests == 0 then
+        line(col(GREY, "No quests accepted and handed in during this time yet (quests already in your log when tracking started are left out of the times)."))
+    else
+        local work, back, n = 0, 0, 0
+        local fastest, slowest
+        for _, q in ipairs(quests) do
+            local t = q.d - q.a
+            if q.c then work = work + (q.c - q.a); back = back + (q.d - q.c); n = n + 1 end
+            if not fastest or t < fastest.d - fastest.a then fastest = q end
+            if not slowest or t > slowest.d - slowest.a then slowest = q end
+        end
+        line(string.format("%d quests from accepting to handing in: typical (middle) quest %s; objectives take %s on average, handing in %s.",
+            #quests, fmt(med), fmt(n > 0 and work / n or 0), fmt(n > 0 and back / n or 0)))
+        line(string.format("Fastest: %s (%s).   Slowest: %s (%s).", fastest.t, fmt(fastest.d - fastest.a), slowest.t, fmt(slowest.d - slowest.a)))
+        if #slow > 0 then
+            line(col(WHITE, "Quests that took more than twice your typical quest:"))
+            for i = 1, math.min(#slow, 10) do
+                local q = slow[i]
+                line(string.format("- %s%s: %s.%s", q.t, q.ql and (" (level " .. q.ql .. ")") or "", fmt(q.d - q.a), whySlow(q)))
+            end
+        end
+        if #abandoned > 0 then
+            local names = {}
+            for i = math.max(1, #abandoned - 4), #abandoned do names[#names + 1] = abandoned[i].t end
+            line("Abandoned: " .. table.concat(names, ", ") .. ".")
+        end
+        line(col(WHITE, "Last quests handed in:"))
+        for i = #quests, math.max(1, #quests - 7), -1 do
+            local q = quests[i]
+            line(string.format("- %s: %s%s", q.t, fmt(q.d - q.a), q.xp and q.xp > 0 and (", " .. q.xp .. " XP") or ""))
+        end
+    end
+    local open = 0
+    for _ in pairs(char.active) do open = open + 1 end
+    if open > 0 then
+        local oldest
+        for _, q in pairs(char.active) do if not q.part and (not oldest or q.a < oldest.a) then oldest = q end end
+        line(string.format("In your log now: %d quest(s)%s.", open, oldest and string.format("; oldest tracked: %s, accepted %s of play ago", oldest.t, fmt(char.clock - oldest.a)) or ""))
+    end
+
+    local deaths = since(char.deaths, from)
+    if #deaths > 0 then
+        head("Deaths")
+        for i = #deaths, math.max(1, #deaths - 7), -1 do
+            local d = deaths[i]
+            line(string.format("- %s, level %d, %s%s%s", clock(d.w), d.l or 0, d.inst or d.z or "?",
+                d.by and (", fighting " .. d.by) or "", d.dur and (", back up after " .. fmt(d.dur)) or ", still dead"))
+        end
+    end
+
+    local runs = since(char.runs, from)
+    if #runs > 0 then
+        head("Dungeons")
+        for i = #runs, math.max(1, #runs - 5), -1 do
+            local r = runs[i]
+            line(string.format("- %s (%s): %s, fighting %s, idle %s, %d deaths", r.n or "?", clock(r.w), fmt(r.secs), fmt(r.f), fmt(r.i), r.deaths or 0))
+        end
+    end
+
+    -- time per level (online time between level-ups seen by the tracker)
+    local lv = {}
+    for l, r in pairs(char.levels) do if type(r) == "table" and char.levels[l + 1] and not r.seen then lv[#lv + 1] = l end end
+    table.sort(lv)
+    if #lv > 0 then
+        head("Time per level")
+        local parts = {}
+        for i = math.max(1, #lv - 9), #lv do
+            local l = lv[i]
+            parts[#parts + 1] = string.format("%d>%d %s", l, l + 1, fmt(char.levels[l + 1].c - char.levels[l].c))
+        end
+        line(table.concat(parts, "   "))
+    end
+
+    if p ~= "session" then
+        head("Zones")
+        local zs = {}
+        for z, r in pairs(char.zones) do if r.secs > 0 then zs[#zs + 1] = z end end
+        table.sort(zs, function(x, y) return char.zones[x].secs > char.zones[y].secs end)
+        for i = 1, math.min(#zs, 10) do
+            local r = char.zones[zs[i]]
+            line(string.format("- %s: %s, idle %s, %d deaths, entered %d times", zs[i], fmt(r.secs), pct(r.idle, r.secs), r.deaths or 0, r.entries or 0))
+        end
+        line(col(GREY, "(zones are counted over all time)"))
+
+        head("Days")
+        local keys = {}
+        for k in pairs(char.days) do keys[#keys + 1] = k end
+        table.sort(keys)
+        for i = #keys, math.max(1, #keys - 6), -1 do
+            local d = char.days[keys[i]]
+            local act = d.secs - cat(d, "idle") - cat(d, "afk")
+            line(string.format("- %s: %s played, idle %s, %d XP an hour, %d quests, %d deaths", keys[i], fmt(d.secs),
+                pct(d.secs - act, d.secs), act > 0 and math.floor(d.xp * 3600 / act + 0.5) or 0, d.q or 0, d.deaths or 0))
+        end
+    end
+    line("")
+    line(col(GREY, "Idle = no movement, mouse or keys for " .. idleAfter() .. " s (taxi, fights, casting and loading never count). Change with /playtime idle <seconds>."))
+    return L
+end
+
+function ns.PlainReport()
+    local out = { "Emberwake PlayTime " .. VERSION .. " report, " .. (str(try(date, "%Y-%m-%d %H:%M")) or "?") .. ", " .. charKey() }
+    for _, p in ipairs({ "session", "today", "all" }) do
+        out[#out + 1] = ""
+        for _, l in ipairs(ns.Report(p)) do
+            out[#out + 1] = (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("||", "|"))
+        end
+    end
+    return table.concat(out, "\n")
+end
+
+---------------------------------------------------------------------------------------------------
+-- window
+local win
+local function showReport(p)
+    if not win then
+        win = CreateFrame("Frame", "EmberwakePlayTimeFrame", UIParent)
+        win:SetSize(660, 540)
+        win:SetPoint("CENTER")
+        win:SetFrameStrata("DIALOG")
+        win:SetMovable(true); win:EnableMouse(true)
+        win:RegisterForDrag("LeftButton")
+        win:SetScript("OnDragStart", win.StartMoving)
+        win:SetScript("OnDragStop", win.StopMovingOrSizing)
+        win:SetClampedToScreen(true)
+        local bg = win:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(); bg:SetColorTexture(0.05, 0.05, 0.07, 0.94)
+        local edge = win:CreateTexture(nil, "BORDER")
+        edge:SetPoint("TOPLEFT", 0, 0); edge:SetPoint("TOPRIGHT", 0, 0); edge:SetHeight(2)
+        edge:SetColorTexture(1, 0.6, 0.2, 0.9)
+        local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 14, -12)
+        title:SetText("Emberwake: where your play time goes")
+        local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -2, -2)
+        win.tabs = {}
+        local x = 14
+        for _, pp in ipairs(PERIODS) do
+            local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+            b:SetSize(120, 22); b:SetPoint("TOPLEFT", x, -40); x = x + 126
+            b:SetText(pp[2])
+            b:SetScript("OnClick", function() showReport(pp[1]) end)
+            win.tabs[pp[1]] = b
+        end
+        local sf = CreateFrame("ScrollFrame", nil, win)
+        sf:SetPoint("TOPLEFT", 14, -72); sf:SetPoint("BOTTOMRIGHT", -14, 30)
+        local child = CreateFrame("Frame", nil, sf)
+        child:SetSize(620, 10)
+        sf:SetScrollChild(child)
+        local text = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        text:SetPoint("TOPLEFT"); text:SetWidth(620)
+        text:SetJustifyH("LEFT"); text:SetJustifyV("TOP")
+        pcall(text.SetSpacing, text, 2)
+        sf:EnableMouseWheel(true)
+        sf:SetScript("OnMouseWheel", function(self, delta)
+            local range = num(try(self.GetVerticalScrollRange, self)) or 0
+            local v = (num(try(self.GetVerticalScroll, self)) or 0) - delta * 50
+            if v < 0 then v = 0 elseif v > range then v = range end
+            self:SetVerticalScroll(v)
+        end)
+        local hint = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        hint:SetPoint("BOTTOMLEFT", 14, 10)
+        hint:SetText("Scroll with the mouse wheel. Updates every few seconds while open.")
+        win.sf, win.child, win.text = sf, child, text
+        local acc = 0
+        win:SetScript("OnUpdate", function(self, el)
+            acc = acc + (num(el) or 0)
+            if acc >= 5 then acc = 0; pcall(showReport, self.period) end
+        end)
+        if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "EmberwakePlayTimeFrame") end
+    end
+    win.period = p or win.period or "session"
+    for k, b in pairs(win.tabs) do
+        if k == win.period then pcall(b.LockHighlight, b) else pcall(b.UnlockHighlight, b) end
+    end
+    win.text:SetText(table.concat(ns.Report(win.period), "\n"))
+    local h = num(try(win.text.GetStringHeight, win.text)) or 400
+    win.child:SetHeight(h + 20)
+    win:Show()
+end
+ns.ShowReport = showReport
+
+---------------------------------------------------------------------------------------------------
+-- slash commands
+local function say(s) print("|cffff9933Emberwake|r " .. s) end
+
+local function idleLine()
+    if not char then return end
+    local d, t = getDay(), char.total
+    say(string.format("Idle today %s of %s played (%s), AFK %s. This session idle %s of %s. Since tracking started (%s): idle %s of %s (%s).",
+        fmt(cat(d, "idle")), fmt(d.secs), pct(cat(d, "idle"), d.secs), fmt(cat(d, "afk")),
+        fmt(cat(sess, "idle")), fmt(sess.secs), clock(char.since or 0), fmt(cat(t, "idle")), fmt(t.secs), pct(cat(t, "idle"), t.secs)))
+end
+ns.idleLine = idleLine
+
+SLASH_EMBERWAKEPLAYTIME1 = "/playtime"
+SlashCmdList.EMBERWAKEPLAYTIME = function(msg)
+    msg = (type(msg) == "string" and msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local cmd, arg = msg:match("^(%S*)%s*(.-)$")
+    if cmd == "idle" and tonumber(arg) then
+        local v = math.floor(tonumber(arg))
+        if v < 20 or v > 900 then say("idle time must be 20 to 900 seconds.") return end
+        db.idleAfter = v
+        say("time without input counts as idle after " .. v .. " seconds.")
+    elseif cmd == "idle" then
+        idleLine()
+    elseif cmd == "chat" then
+        for _, l in ipairs(ns.Report("session")) do if l ~= "" then print(l) end end
+    elseif cmd == "save" or cmd == "report" then
+        db.lastReport = ns.PlainReport()
+        say("report saved; it is written to WTF\\...\\SavedVariables\\Emberwake.lua at the next /reload or logout.")
+    elseif cmd == "reset" then
+        if arg == "confirm" then
+            db.chars[charKey()] = nil
+            sess, day, char = nil, nil, nil
+            S.pending, S.pendingSecs, S.idleRun, S.gap, S.death, S.run = {}, 0, false, nil, nil, nil
+            initDB(); scanLog()
+            say("all play time data of this character was wiped.")
+        else
+            say("type /playtime reset confirm to wipe all play time data of this character.")
+        end
+    elseif cmd == "help" then
+        say("/playtime opens the report. /idle: idle time in chat. /playtime chat: report in chat. /playtime idle <seconds>: when standing still counts as idle (now " .. idleAfter() .. "). /playtime report: save for sharing. /playtime reset confirm.")
+    else
+        showReport(cmd ~= "" and cmd or nil)
+    end
+end
+SLASH_EMBERWAKEIDLE1 = "/idle"
+SlashCmdList.EMBERWAKEIDLE = function() idleLine() end

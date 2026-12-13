@@ -6,6 +6,7 @@ One addon for **World of Warcraft: Forever** (game version 1.60.1) with four par
 - **ExtraGraphicSettings**: on/off switches for graphics settings the game's own options don't offer, plus settings against flicker. Options > AddOns, or `/egs`.
 - **Minimap Game Ring**: the game's own round minimap ring around OpenMap - MiniMap when its Border is set to None. `/gamering`.
 - **ForeverDrops**: records your kills and loot and shows the measured drop rate next to Questie's. `/fdrops`.
+- **PlayTime**: tracks where your play time goes (fighting, travel, idle, deaths, errands, quests) and explains what makes things take longer. `/playtime` opens the report, `/idle` prints idle time.
 
 Requires [Questie](https://www.curseforge.com/wow/addons/questie). Works with TomTom, Completao, OpenMap and OpenMap - MiniMap when they are installed.
 

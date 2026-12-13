@@ -1,8 +1,8 @@
--- Emberwake 1.1: QuestReady 2.85, ExtraGraphicSettings 1.1, Minimap Game Ring 1.2 and ForeverDrops 1.0 in one addon.
--- Each part keeps its own saved data (QuestReadyDB, ExtraGraphicSettingsDB, MinimapGameRingDB, ForeverDropsDB).
+-- Emberwake 1.2: QuestReady 2.85, ExtraGraphicSettings 1.1, Minimap Game Ring 1.2, ForeverDrops 1.0 and PlayTime 1.0 in one addon.
+-- Each part keeps its own saved data (QuestReadyDB, ExtraGraphicSettingsDB, MinimapGameRingDB, ForeverDropsDB, EmberwakePlayTimeDB).
 -- The old stand-alone addons must not run next to it: they are switched off for the next start.
 local ADDON = ...
-Emberwake_VERSION = "1.1"
+Emberwake_VERSION = "1.2"
 local OLD = { "QuestReady", "ExtraGraphicSettings", "MinimapGameRing", "ForeverDrops" }
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
