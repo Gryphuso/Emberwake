@@ -1,8 +1,11 @@
-# Makes a GitHub release with Emberwake-<version>.zip whenever a version tag (v1.3, v1.4, ...) is pushed.
+# Publishes a GitHub release with Emberwake-<version>.zip whenever main gets a new "## Version:" in Emberwake.toc
+# (or by hand: Actions > Release > Run workflow). A version that already has a release is skipped.
 name: Release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["Emberwake/Emberwake.toc"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -10,13 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check the tag matches the addon version
+      - name: Read the addon version
+        id: v
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          grep -q "^## Version: $v$" Emberwake/Emberwake.toc || { echo "Emberwake.toc is not version $v"; exit 1; }
-      - name: Zip both folders
-        run: zip -r "Emberwake-${GITHUB_REF_NAME#v}.zip" Emberwake '!EmberwakeSettings'
-      - name: Create the release
+          echo "version=$(sed -n 's/^## Version: *//p' Emberwake/Emberwake.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - name: Zip both folders and publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "Emberwake-${GITHUB_REF_NAME#v}.zip" --title "Emberwake ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V is already released"; exit 0; fi
+          zip -r "Emberwake-$V.zip" Emberwake '!EmberwakeSettings'
+          gh release create "v$V" "Emberwake-$V.zip" --target "$GITHUB_SHA" --title "Emberwake $V" --notes-file RELEASE_NOTES.md
