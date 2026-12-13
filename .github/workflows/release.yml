@@ -1,3 +1,4 @@
+# Publishes a GitHub release with Emberwake-<version>.zip whenever main gets a new "## Version:" in Emberwake.toc
 # (or by hand: Actions > Release > Run workflow). A version that already has a release is skipped.
 name: Release
 on:
