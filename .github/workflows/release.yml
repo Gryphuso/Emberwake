@@ -15,7 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read the addon version
         id: v
-        run: echo "version=$(sed -n 's/^## Version: *//p' Emberwake/Emberwake.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n 's/^## Version: *//p' Emberwake/Emberwake.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
       - name: Zip both folders and publish
         env:
           GH_TOKEN: ${{ github.token }}
