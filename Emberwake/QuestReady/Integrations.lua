@@ -1,7 +1,7 @@
 -- QuestReady: the other addons' quest markers
 --   * Questie: its "available quest" icons are switched off once (its objective and turn-in icons stay)
 --   * Forever Quest Pins: its start markers are switched off (/fqp off)
---   * Completao: the bouncing pin it puts on the world map and its Focused Quest window are hidden
+--   * Completao: the bouncing pin it puts on the world map (always) and its Focused Quest window are hidden
 -- What was changed is remembered, and put back when the option is unticked or with
 -- "Restore other addons" in the settings.
 
@@ -186,6 +186,9 @@ end
 
 function ns.HookCompletaoPin()
     if not ns.IsLoaded("Completao") then return end
+    -- Sven (2.88): Completao's big pin is never wanted, so it is always hidden (no option any more).
+    -- Its waypoint and arrow stay. Only "Restore other addons" brings it back, until the next /reload.
+    ns.db.hideCompletaoPin = true
     local ticker
     local protectedScan = ns.Protect("completaoPin", scan)
     WorldMapFrame:HookScript("OnShow", function()

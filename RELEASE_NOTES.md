@@ -1,4 +1,5 @@
-- Everything you see in the game now says Emberwake instead of the old addon names: the settings window title ("Emberwake 1.4.2"), the hidden-quests window, the map's Show menu, the tracker's region button tooltip, chat lines, the graphics page under Options > AddOns (now listed as "Emberwake"), the minimap ring and drop rate messages.
-- New command /emberwake (same as /qready, which still works). Help texts now point to /emberwake.
-- Your saved settings are kept: nothing about how they are stored changed.
-- A /reload is enough after updating from 1.4.1.
+- Completao's big bouncing pin on the world map is now always hidden; the option for it is gone. Completao's waypoint and arrow stay.
+- Completao's waypoints are no longer removed by Emberwake: clicking an empty spot on the map, or picking another quest, only clears a waypoint Emberwake set itself (1.4).
+- Own drop rate on quest-item lines that Questie has no rate for (1.4.1).
+- Everything in game now says Emberwake instead of the old addon names; new command /emberwake (/qready still works) (1.4.2).
+- A /reload is enough after updating from 1.3 or later.

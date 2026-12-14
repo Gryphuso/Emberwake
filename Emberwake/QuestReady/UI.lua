@@ -289,8 +289,6 @@ local function buildSettings()
         place(UI.Check(c, "Hide Forever Quest Pins markers", "Those pins show many quests you can't take yet.", "hideFQP"))
     end
     if ns.IsLoaded("Completao") then
-        place(UI.Check(c, "Hide Completao's pin on the world map",
-            "The bouncing pin Completao puts on the map. Its waypoint arrow stays.", "hideCompletaoPin"))
         place(UI.Check(c, "Hide Completao's Focused Quest window",
             "The small window with the focused quest's next step. Completao keeps focusing quests and setting the waypoint; only the window is hidden.",
             "hideCompletaoFocus"))

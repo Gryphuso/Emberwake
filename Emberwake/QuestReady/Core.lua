@@ -39,7 +39,7 @@ ns.DEFAULTS = {
     trackerLowLevel   = true,   -- "low level" behind a quest too low to be worth doing
     trackerLength     = 100,    -- how far down the list goes: 100 = standard (4/5 of the way to the bottom of the screen), 120 = to the bottom edge
     hideFQP           = true,   -- turn off Forever Quest Pins' markers
-    hideCompletaoPin  = true,   -- hide Completao's bouncing pin on the world map
+    hideCompletaoPin  = true,   -- hide Completao's bouncing pin on the world map (always on since 2.88)
     hideCompletaoFocus = true,  -- hide Completao's "Focused Quest" window (it keeps setting waypoints)
 }
 
