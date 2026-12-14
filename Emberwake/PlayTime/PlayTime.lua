@@ -7,7 +7,7 @@ do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
 -- time from before that can't be recovered.
 local ADDON = ...
 local ns = {}
-local VERSION = "1.1"
+local VERSION = "1.1.1"
 local DB_NAME = "EmberwakePlayTimeDB"
 EmberwakePlayTime = ns   -- public: EmberwakePlayTime.Report(period), .ShowReport(period)
 
@@ -101,11 +101,17 @@ local function newBucket() return { secs = 0, cats = {}, xp = 0, xpq = 0, deaths
 
 local function cap(list, n) while #list > n do table.remove(list, 1) end end
 
+-- The key is "Name-Realm". This client often gives an empty realm name; then "Name-?" is used.
+-- When the realm name shows up later, that character's data moves to the full key (see adoptRealm),
+-- so the history does not start over.
+local function realmName()
+    return str(try(GetRealmName)) or str(try(GetNormalizedRealmName)) or str(select(2, try(UnitFullName, "player")))
+end
 local function charKey()
     local n = str(try(UnitName, "player")) or "?"
-    local r = str(try(GetRealmName)) or "?"
-    return n .. "-" .. r
+    return n .. "-" .. (realmName() or "?")
 end
+local function shownName(k) return (k:gsub("%-%?$", "")) end
 
 local function playerLevel() return num(try(UnitLevel, "player")) or 0 end
 local function zoneName() return str(try(GetRealZoneText)) or str(try(GetZoneText)) or "?" end
@@ -388,6 +394,12 @@ local function initDB()
     db.version = 1
     db.chars = db.chars or {}
     local k = charKey()
+    -- realm name known now, data still under "Name-?": move it over
+    local unknown = (str(try(UnitName, "player")) or "?") .. "-?"
+    if k ~= unknown and type(db.chars[unknown]) == "table" and db.chars[k] == nil then
+        db.chars[k] = db.chars[unknown]; db.chars[unknown] = nil
+    end
+    ns.key = k
     local c = db.chars[k]
     if type(c) ~= "table" then c = { since = wall() }; db.chars[k] = c end
     c.clock = c.clock or 0
@@ -764,8 +776,14 @@ local function insights(b, from)
             byZone[z] = (byZone[z] or 0) + 1
             if not worst or byZone[z] > byZone[worst] then worst = z end
         end
-        local t = string.format("Deaths: %d, costing %s dead or running back to your body", #deaths, col(WHITE, fmt(dead)))
-        if #deaths > 0 then t = t .. string.format(" (about %s each)", fmt(dead / #deaths)) end
+        local t
+        if #deaths == 0 then
+            -- still dead (or running back) from a death before this period started, e.g. before a /reload
+            t = string.format("Deaths: none in this time, but %s dead or running back to your body after an earlier death", col(WHITE, fmt(dead)))
+        else
+            t = string.format("Deaths: %d, costing %s dead or running back to your body", #deaths, col(WHITE, fmt(dead)))
+            t = t .. string.format(" (about %s each)", fmt(dead / #deaths))
+        end
         if worst and #deaths > 1 then t = t .. string.format("; most in %s (%d)", worst, byZone[worst]) end
         note(math.max(dead, 1), t .. ".")
     end
@@ -821,7 +839,24 @@ local function slowQuests(quests)
     return slow, med
 end
 
-local function whySlow(q)
+-- quests worked on at the same time as q: both had at least half of their objective time
+-- (accepting to objectives done) together. Their times and deaths overlap, so they are shared.
+local function together(q, pool)
+    local qa, qc = q.a, q.c or q.d
+    if not (qa and qc) or qc <= qa then return 0 end
+    local n = 0
+    for _, o in ipairs(pool) do
+        local oa, oc = o.a, o.c or o.d
+        if o ~= q and not o.ab and oa and oc and oc > oa then
+            local ov = math.min(qc, oc) - math.max(qa, oa)
+            if ov > 0 and ov >= 0.5 * (qc - qa) and ov >= 0.5 * (oc - oa) then n = n + 1 end
+        end
+    end
+    return n
+end
+ns.together = together
+
+local function whySlow(q, pool)
     local bits = {}
     local t = q.d - q.a
     if (q.i or 0) >= 60 then bits[#bits + 1] = "idle " .. fmt(q.i) end
@@ -831,8 +866,10 @@ local function whySlow(q)
     if (q.r or 0) >= 60 then bits[#bits + 1] = "eating/drinking " .. fmt(q.r) end
     if q.ql and q.pl and q.ql > q.pl + 1 then bits[#bits + 1] = string.format("quest was %d levels above you", q.ql - q.pl) end
     if q.c and q.d - q.c >= 300 then bits[#bits + 1] = "handed in " .. fmt(q.d - q.c) .. " after finishing" end
-    if #bits == 0 then return "" end
-    return " Of the " .. fmt(t) .. ": " .. table.concat(bits, ", ") .. "."
+    local n = pool and together(q, pool) or 0
+    local also = n > 0 and string.format(" Done at the same time as %d other quest%s, so this time is shared with them.", n, n > 1 and "s" or "") or ""
+    if #bits == 0 then return also end
+    return " Of the " .. fmt(t) .. ": " .. table.concat(bits, ", ") .. "." .. also
 end
 
 function ns.Report(p)
@@ -896,10 +933,13 @@ function ns.Report(p)
             #quests, fmt(med), fmt(n > 0 and work / n or 0), fmt(n > 0 and back / n or 0)))
         line(string.format("Fastest: %s (%s).   Slowest: %s (%s).", fastest.t, fmt(fastest.d - fastest.a), slowest.t, fmt(slowest.d - slowest.a)))
         if #slow > 0 then
+            local pool = {}
+            for _, q in ipairs(char.done) do if not q.ab then pool[#pool + 1] = q end end
+            for _, q in pairs(char.active) do if q.c then pool[#pool + 1] = q end end
             line(col(WHITE, "Quests that took more than twice your typical quest:"))
             for i = 1, math.min(#slow, 10) do
                 local q = slow[i]
-                line(string.format("- %s%s: %s.%s", q.t, q.ql and (" (level " .. q.ql .. ")") or "", fmt(q.d - q.a), whySlow(q)))
+                line(string.format("- %s%s: %s.%s", q.t, q.ql and (" (level " .. q.ql .. ")") or "", fmt(q.d - q.a), whySlow(q, pool)))
             end
         end
         if #abandoned > 0 then
@@ -982,7 +1022,7 @@ function ns.Report(p)
 end
 
 function ns.PlainReport()
-    local out = { "Emberwake PlayTime " .. VERSION .. " report, " .. (str(try(date, "%Y-%m-%d %H:%M")) or "?") .. ", " .. charKey() }
+    local out = { "Emberwake PlayTime " .. VERSION .. " report, " .. (str(try(date, "%Y-%m-%d %H:%M")) or "?") .. ", " .. shownName(ns.key or charKey()) }
     for _, p in ipairs({ "session", "today", "all" }) do
         out[#out + 1] = ""
         for _, l in ipairs(ns.Report(p)) do
@@ -1099,7 +1139,7 @@ SlashCmdList.EMBERWAKEPLAYTIME = function(msg)
         say("report saved; it is written to WTF\\...\\SavedVariables\\Emberwake.lua at the next /reload or logout.")
     elseif cmd == "reset" then
         if arg == "confirm" then
-            db.chars[charKey()] = nil
+            db.chars[ns.key or charKey()] = nil
             sess, day, char = nil, nil, nil
             S.pending, S.pendingSecs, S.idleRun, S.gap, S.death, S.run = {}, 0, false, nil, nil, nil
             S.wAnchor, S.wLedger, S.wanderRun, S.wgap = nil, {}, false, nil
