@@ -640,6 +640,7 @@ function ns.SetWaypoint(m, x, y, title)
             { title = title, persistent = false, minimap = true, world = true, crazy = true })
     elseif C_Map.SetUserWaypoint and UiMapPoint then
         C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(m, x / 100, y / 100))
+        ns.lastUserPoint = { m = m, x = x, y = y }     -- ours: QuestReady may clear it again later
         if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
             C_SuperTrack.SetSuperTrackedUserWaypoint(true)
         end
@@ -666,7 +667,7 @@ local function toggleHidden(cluster)
                 if not e.r.hidden then ns.HideQuest(e.id); n = n + 1 end
             end
         end
-        ns.Print(("%d quest%s hidden. Bring them back from the map button > |cffffffffHidden quests|r (or /qready hidden).")
+        ns.Print(("%d quest%s hidden. Bring them back from the map button > |cffffffffHidden quests|r (or /emberwake hidden).")
             :format(n, n == 1 and "" or "s"))
     end
     GameTooltip:Hide()

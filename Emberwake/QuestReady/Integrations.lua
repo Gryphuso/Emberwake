@@ -1,7 +1,7 @@
 -- QuestReady: the other addons' quest markers
 --   * Questie: its "available quest" icons are switched off once (its objective and turn-in icons stay)
 --   * Forever Quest Pins: its start markers are switched off (/fqp off)
---   * Completao: the bouncing pin it puts on the world map and its Focused Quest window are hidden
+--   * Completao: the bouncing pin it puts on the world map (always) and its Focused Quest window are hidden
 -- What was changed is remembered, and put back when the option is unticked or with
 -- "Restore other addons" in the settings.
 
@@ -31,13 +31,13 @@ function ns.SetupQuestie(quiet)
         end
         p.enableAvailable, p.enableAvailableItems = false, false
         if ns.QQuest then pcall(ns.QQuest.ToggleAvailableQuests, false) end
-        changed[#changed + 1] = "Questie's available-quest icons are off (QuestReady shows those)"
+        changed[#changed + 1] = "Questie's available-quest icons are off (Emberwake shows those)"
     end
     ns.db.questieSetupDone = true
     local trackerPending = ns.db.trackerMode and p.trackerEnabled ~= false
     if not quiet then
         if #changed == 0 and not trackerPending then
-            ns.Print("Questie is already set up for QuestReady.")
+            ns.Print("Questie is already set up for Emberwake.")
         end
         for _, line in ipairs(changed) do ns.Print(line .. ".") end
     end
@@ -186,6 +186,9 @@ end
 
 function ns.HookCompletaoPin()
     if not ns.IsLoaded("Completao") then return end
+    -- Sven (2.88): Completao's big pin is never wanted, so it is always hidden (no option any more).
+    -- Its waypoint and arrow stay. Only "Restore other addons" brings it back, until the next /reload.
+    ns.db.hideCompletaoPin = true
     local ticker
     local protectedScan = ns.Protect("completaoPin", scan)
     WorldMapFrame:HookScript("OnShow", function()
@@ -237,7 +240,7 @@ function ns.ApplyIntegrationsOnLogin()
     if not ns.db.questieSetupDone then
         local changed = ns.SetupQuestie(true)
         if #changed > 0 then
-            ns.Print("switched Questie's available-quest icons off, because QuestReady shows those. /qready restore puts them back.")
+            ns.Print("switched Questie's available-quest icons off, because Emberwake shows those. /emberwake restore puts them back.")
         end
     end
     ns.After(3, "fqp", function() ns.ApplyFQP(false) end)
