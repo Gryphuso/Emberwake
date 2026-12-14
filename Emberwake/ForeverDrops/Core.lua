@@ -7,7 +7,7 @@ do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
 local ADDON = ...
 local ns = {}
 ns = ns or {}
-ns.VERSION = "1.0"
+ns.VERSION = "1.0.1"
 ns.FORMAT = 1
 
 local RECENT = 900          -- records younger than this (s) stay editable after a /reload
@@ -25,6 +25,7 @@ local cand = {}             -- [guid] = { npc, tail, threat, seen, done }
 local plates = {}           -- [token] = true
 local lastGather = -100
 local needsDirty, needCache = true, nil
+local liveNeeds = nil         -- item names your quests need now (for the tooltip)
 
 ---------------------------------------------------------------------------
 -- Safe helpers
@@ -386,9 +387,9 @@ function ns.Names(npc)
   local m = type(S) == "table" and type(S.m) == "table" and S.m[npc]
   if type(m) == "table" and type(m.q) == "table" then for k in pairs(m.q) do names[k] = true end end
   if agg[npc] then for k in pairs(agg[npc].q) do names[k] = true end end
-  if needCache and needCache > 0 and DB.needs[needCache] then
-    for k in DB.needs[needCache]:gmatch("[^|]+") do names[k] = true end
-  end
+  -- the items your quests need right now (also right after you picked up a new quest)
+  if not liveNeeds then liveNeeds = scanNeeds() end
+  for _, k in ipairs(liveNeeds) do names[k] = true end
   return names
 end
 
@@ -399,7 +400,8 @@ function ns.Format(n, d)
   return COLOR .. "[" .. ps .. "% of " .. n .. "]|r"
 end
 
--- Put our rate behind Questie's "[80%]" on its objective lines of a mob tooltip.
+-- Put our rate behind Questie's "[80%]" on its objective lines of a mob tooltip. When Questie has
+-- no rate for that item (WoW Forever's own mobs and items), it goes at the end of the objective line.
 local busy = false
 function ns.DecorateTooltip(tip)
   if busy or not DB or DB.tooltip == false then return end
@@ -414,16 +416,24 @@ function ns.DecorateTooltip(tip)
   for i = 2, (safe(tip.NumLines, tip) or 0) do
     local fs = _G[prefix .. "TextLeft" .. i]
     local text = fs and safe(fs.GetText, fs)
-    if type(text) == "string" and text:find("%]|r") and text:find("%%]") and not text:find(COLOR, 1, true) then
+    local questie = type(text) == "string" and text:find("%%]|r") ~= nil
+    local plain = type(text) == "string" and text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or ""
+    -- An objective line: Questie's "[80%]" on it, or a "0/1" counter (Questie's line without a rate)
+    if type(text) == "string" and not text:find(COLOR, 1, true)
+        and (questie or plain:find("%d+%s*/%s*%d+")) then
       names = names or ns.Names(npc)
-      local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
       local best
       for name in pairs(names) do
         if plain:find(name, 1, true) and (not best or #name > #best) then best = name end
       end
       if best then
-        local s, e = text:find("%%]|r")
-        local new = text:sub(1, e) .. " " .. ns.Format(ns.Stats(npc, best)) .. text:sub(e + 1)
+        local new
+        if questie then
+          local s, e = text:find("%%]|r")
+          new = text:sub(1, e) .. " " .. ns.Format(ns.Stats(npc, best)) .. text:sub(e + 1)
+        else
+          new = text .. "  " .. ns.Format(ns.Stats(npc, best))
+        end
         pcall(fs.SetText, fs, new)
         changed = true
       end
@@ -555,6 +565,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3)
       onLoot()
     elseif event == "QUEST_LOG_UPDATE" then
       needsDirty = true
+      liveNeeds = nil
     elseif event == "NAME_PLATE_UNIT_ADDED" then
       plates[a1] = true; scan(a1)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then

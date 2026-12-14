@@ -1,2 +1,3 @@
-- Completao's waypoints are no longer removed by Emberwake (QuestReady 2.86). Clicking an empty spot on the map, or picking another quest, now only clears a waypoint Emberwake set itself (by clicking one of its markers).
-- A /reload is enough after updating from 1.3.
+- Drop rates on mob tooltips are back for quest items Questie has no rate for (WoW Forever's own mobs and items, such as Intact Tallstrider Beak): Emberwake's own measured rate now shows in light blue at the end of the objective line, "[no kills yet]" until it has data. Questie's grey rate, where it has one, is unchanged (ForeverDrops 1.0.1).
+- A quest you just picked up gets its rate on the tooltip right away.
+- A /reload is enough after updating from 1.4.
