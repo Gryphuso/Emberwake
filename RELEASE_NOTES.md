@@ -1,3 +1,4 @@
-- Drop rates on mob tooltips are back for quest items Questie has no rate for (WoW Forever's own mobs and items, such as Intact Tallstrider Beak): Emberwake's own measured rate now shows in light blue at the end of the objective line, "[no kills yet]" until it has data. Questie's grey rate, where it has one, is unchanged (ForeverDrops 1.0.1).
-- A quest you just picked up gets its rate on the tooltip right away.
-- A /reload is enough after updating from 1.4.
+- Everything you see in the game now says Emberwake instead of the old addon names: the settings window title ("Emberwake 1.4.2"), the hidden-quests window, the map's Show menu, the tracker's region button tooltip, chat lines, the graphics page under Options > AddOns (now listed as "Emberwake"), the minimap ring and drop rate messages.
+- New command /emberwake (same as /qready, which still works). Help texts now point to /emberwake.
+- Your saved settings are kept: nothing about how they are stored changed.
+- A /reload is enough after updating from 1.4.1.

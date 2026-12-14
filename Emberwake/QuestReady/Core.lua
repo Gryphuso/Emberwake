@@ -1045,7 +1045,7 @@ end
 function ns.WhyHidden(id)
     local c = ns.NewContext()
     c.showHidden = false
-    if not ns.db.enabled then return "QuestReady's markers are switched off" end
+    if not ns.db.enabled then return "Emberwake's markers are switched off" end
     if c.complete[id] then return "you already completed it" end
     if c.active[id] then return "it is in your quest log" end
     if c.userHidden[id] then return "you hid it (Shift-click). Restore it from the map button > Hidden quests" end
@@ -1369,7 +1369,7 @@ ev:SetScript("OnEvent", ns.Protect("event", function(self, event, arg1)
         if ns.HookMaps then ns.HookMaps() end
         if ns.OnLogin then ns.OnLogin() end
         if not (Questie and Questie.API and Questie.API.RegisterOnReady) then
-            ns.Print("Questie is not loaded. QuestReady reads Questie's quest database and can't work without it.")
+            ns.Print("Questie is not loaded. Emberwake reads Questie's quest database and can't work without it.")
             return
         end
         Questie.API.RegisterOnReady(ns.Protect("questieReady", function()

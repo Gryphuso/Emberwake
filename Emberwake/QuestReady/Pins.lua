@@ -667,7 +667,7 @@ local function toggleHidden(cluster)
                 if not e.r.hidden then ns.HideQuest(e.id); n = n + 1 end
             end
         end
-        ns.Print(("%d quest%s hidden. Bring them back from the map button > |cffffffffHidden quests|r (or /qready hidden).")
+        ns.Print(("%d quest%s hidden. Bring them back from the map button > |cffffffffHidden quests|r (or /emberwake hidden).")
             :format(n, n == 1 and "" or "s"))
     end
     GameTooltip:Hide()

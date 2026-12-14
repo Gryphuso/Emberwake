@@ -523,7 +523,7 @@ function T.Trim(quiet)
         dropped[#dropped + 1] = extra[i]
     end
     if not quiet and #dropped > 0 then
-        ns.Print(("tracker: %s switched off to keep the list short (at most %d besides the region you are in; see /qready)."):format(table.concat(dropped, ", "), max))
+        ns.Print(("tracker: %s switched off to keep the list short (at most %d besides the region you are in; see /emberwake)."):format(table.concat(dropped, ", "), max))
     end
     return dropped
 end
@@ -634,7 +634,7 @@ function ns.TrackerApplyMode()
     if not supported() then
         if ns.db.trackerMode then
             ns.db.trackerMode = false
-            ns.Print("this game client has no quest-watch list QuestReady can use: the tracker option stays off.")
+            ns.Print("this game client has no quest-watch list Emberwake can use: the tracker option stays off.")
         end
         if T.UpdateButton then T.UpdateButton() end
         return
@@ -2023,11 +2023,11 @@ function T.UpdateButton()
         button:SetScript("OnClick", ns.Protect("trackerButton", function(self) openMenu(self) end))
         button:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine("QuestReady: regions and categories in the list", 1, 0.82, 0)
+            GameTooltip:AddLine("Emberwake: regions and categories in the list", 1, 0.82, 0)
             GameTooltip:AddLine("Click to tick the zones, cities and other categories whose quests you want listed.", 1, 1, 1)
             GameTooltip:AddLine("The region you are in is added by itself.", 0.7, 0.7, 0.7)
             if (T.cut or 0) > 0 then
-                GameTooltip:AddLine(("%d more quests don't fit in the list (the limit is set in /qready)."):format(T.cut), 1, 0.6, 0.2)
+                GameTooltip:AddLine(("%d more quests don't fit in the list (the limit is set in /emberwake)."):format(T.cut), 1, 0.6, 0.2)
             end
             GameTooltip:Show()
         end)
@@ -2117,11 +2117,11 @@ end
 ---------------------------------------------------------------------------
 function ns.AskQuestieTrackerOff()
     if not (StaticPopupDialogs and StaticPopup_Show) then
-        ns.Print("Questie's own tracker is on as well as QuestReady's quest list. Switch it off in Questie's options (Tracker > Enable Tracker).")
+        ns.Print("Questie's own tracker is on as well as Emberwake's quest list. Switch it off in Questie's options (Tracker > Enable Tracker).")
         return
     end
     StaticPopupDialogs.QUESTREADY_QUESTIE_TRACKER = StaticPopupDialogs.QUESTREADY_QUESTIE_TRACKER or {
-        text = "QuestReady's quest list takes the place of the quest tracker, but Questie's own tracker is on too: the two would stand on top of each other.\n\nSwitch Questie's tracker off? This reloads the interface.",
+        text = "Emberwake's quest list takes the place of the quest tracker, but Questie's own tracker is on too: the two would stand on top of each other.\n\nSwitch Questie's tracker off? This reloads the interface.",
         button1 = YES or "Yes",
         button2 = NO or "No",
         OnAccept = function() ns.QuestieTrackerOff() end,
@@ -2210,7 +2210,7 @@ ev:SetScript("OnEvent", ns.Protect("tracker", function(self, event, arg1, arg2)
             hookTracker()
             ns.TrackerApplyMode()
             if ns.db.trackerMode and ns.QuestieTrackerOn() then
-                ns.Print("the tracker option is on, but Questie's own tracker is on too. Use 'Set up Questie' in /qready.")
+                ns.Print("the tracker option is on, but Questie's own tracker is on too. Use 'Set up Questie' in /emberwake.")
             end
         end)
         C_Timer.NewTicker(0.5, ns.Protect("trackerTick", function()
