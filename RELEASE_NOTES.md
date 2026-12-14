@@ -1,3 +1,3 @@
-- PlayTime (`/playtime`, `/idle`): tracks where your play time goes and what makes things take longer.
-- Walking around a small area for 3 minutes without doing anything also counts as idle.
-- After updating, restart the game fully (not just /reload) the first time.
+- Drop rates on mob tooltips are back for quest items Questie has no rate for (WoW Forever's own mobs and items, such as Intact Tallstrider Beak): Emberwake's own measured rate now shows in light blue at the end of the objective line, "[no kills yet]" until it has data. Questie's grey rate, where it has one, is unchanged (ForeverDrops 1.0.1).
+- A quest you just picked up gets its rate on the tooltip right away.
+- A /reload is enough after updating from 1.4.

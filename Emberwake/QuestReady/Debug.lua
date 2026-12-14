@@ -4,7 +4,7 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "2.85"
+ns.VERSION = "2.86"
 ns.PREFIX = "|cffffd100QuestReady|r: "
 function ns.Print(msg) print(ns.PREFIX .. tostring(msg)) end
 

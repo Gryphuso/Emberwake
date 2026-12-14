@@ -2,8 +2,8 @@
 ## Title: Emberwake
 ## Notes: Quest markers and quest list (QuestReady), extra graphics switches (/egs), the game's minimap ring, measured drop rates (/fdrops) and a play time report (/playtime), for WoW Forever.
 ## Author: Sven
-## Version: 1.3
-## X-QuestReady-Version: 2.85
+## Version: 1.4.1
+## X-QuestReady-Version: 2.86
 ## X-License: GPL-3.0-or-later
 ## RequiredDeps: Questie
 ## OptionalDeps: Completao, ForeverQuestPins, OpenMap, OpenMap_MiniMap, QuestieDB, TomTom
