@@ -449,7 +449,7 @@ end
 ---------------------------------------------------------------------------
 -- Status / slash
 ---------------------------------------------------------------------------
-local function say(msg) print("|cFF4FC3F7ForeverDrops|r " .. msg) end
+local function say(msg) print("|cFF4FC3F7Emberwake|r " .. msg) end
 ns.say = say
 
 function ns.Counts()
@@ -469,7 +469,7 @@ local function status()
   local recs, bytes = ns.Counts()
   local looted = 0
   for _, a in pairs(agg) do looted = looted + a.k end
-  say("v" .. ns.VERSION .. "  ID: |cFFFFFFFF" .. DB.id .. "|r")
+  say("drop rates v" .. ns.VERSION .. "  ID: |cFFFFFFFF" .. DB.id .. "|r")
   say(recs .. " kills/corpses recorded, " .. looted .. " with known loot (not yet in the bundle). File about "
       .. string.format("%.0f", bytes / 1024) .. " KB.")
   local S = ForeverDropsShared

@@ -9,7 +9,7 @@ do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
 --         that isn't known, for instance because you typed the command yourself earlier).
 -- A tick always shows what the game really has at this moment, not what was asked for.
 local ADDON = ...
-local NAME = "ExtraGraphicSettings"
+local NAME = "Emberwake"   -- name shown in chat and in Options > AddOns
 local PREFIX = "|cff33ccff" .. NAME .. "|r: "
 local function Print(msg) print(PREFIX .. msg) end
 
@@ -265,7 +265,7 @@ local function build()
 
     local head = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     head:SetPoint("TOPLEFT", 16, -14)
-    head:SetText(NAME)
+    head:SetText(NAME .. ": extra graphics settings")
     local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", 16, -36)
     sub:SetPoint("RIGHT", -24, 0)
