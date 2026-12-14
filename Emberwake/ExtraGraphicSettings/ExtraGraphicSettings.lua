@@ -10,6 +10,7 @@ do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
 -- A tick always shows what the game really has at this moment, not what was asked for.
 local ADDON = ...
 local NAME = "Emberwake"   -- name shown in chat and in Options > AddOns
+local SUBNAME = "Extra graphics settings"   -- its page under Options > AddOns > Emberwake
 local PREFIX = "|cff33ccff" .. NAME .. "|r: "
 local function Print(msg) print(PREFIX .. msg) end
 
@@ -341,6 +342,14 @@ local function build()
     c:SetHeight(-y + 10)
     panel:SetScript("OnShow", refresh)
 
+    -- inside Emberwake: a sub-page under the Emberwake page, not a second "Emberwake" entry
+    local parent = rawget(_G, "Emberwake_SettingsCategory")
+    if parent and Settings and Settings.RegisterCanvasLayoutSubcategory then
+        panel.name = SUBNAME
+        local ok, c = pcall(Settings.RegisterCanvasLayoutSubcategory, parent, panel, SUBNAME)
+        if ok and c then category = c return end
+        panel.name = NAME
+    end
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, NAME)
         Settings.RegisterAddOnCategory(category)
@@ -363,7 +372,7 @@ function ExtraGraphicSettings_Open()
         InterfaceOptionsFrame_OpenToCategory(panel)
         return
     end
-    Print("open Game Menu > Options > AddOns > " .. NAME .. ".")
+    Print("open Game Menu > Options > AddOns > " .. NAME .. (panel.name == SUBNAME and (" > " .. SUBNAME) or "") .. ".")
 end
 
 ---------------------------------------------------------------------------

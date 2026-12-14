@@ -109,6 +109,7 @@ local category
 if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
     local ok, c = pcall(Settings.RegisterCanvasLayoutCategory, panel, NAME)
     if ok and c then category = c; pcall(Settings.RegisterAddOnCategory, c) end
+    Emberwake_SettingsCategory = category   -- the graphics page hangs under this one
 elseif InterfaceOptions_AddCategory then
     pcall(InterfaceOptions_AddCategory, panel)
 end

@@ -4,4 +4,5 @@
 - Everything in game now says Emberwake instead of the old addon names; new command /emberwake (/qready still works) (1.4.2).
 - New Emberwake page under Options > AddOns: buttons for quest settings, hidden quests, graphics switches, the play time report, drop rates and the minimap ring, with all commands listed (1.4.4).
 - Play time: no "Deaths: 0, costing ..." when you were still dead from before; quests done at the same time say their time is shared; data is kept when the game starts giving the realm name (1.4.4).
+- Options > AddOns shows one Emberwake entry; the graphics switches are a sub-page under it, "Extra graphics settings" (1.4.5).
 - A /reload is enough after updating from 1.3 or later.
