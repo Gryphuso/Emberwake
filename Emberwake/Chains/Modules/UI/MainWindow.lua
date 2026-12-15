@@ -378,9 +378,14 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
         b.roundGlow:SetBlendMode("ADD")
         b.roundGlow:SetVertexColor(1, 0.75, 0.3, 0.9)
         b.roundIcon = b:CreateTexture(nil, "ARTWORK", nil, 1)
-        b.roundIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
-        if b.roundIcon.SetMask then
-            pcall(b.roundIcon.SetMask, b.roundIcon, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        -- round through a mask texture of its own (the client's way; SetMask with a cropped icon drew stripes)
+        if b.CreateMaskTexture and b.roundIcon.AddMaskTexture then
+            pcall(function()
+                local mask = b:CreateMaskTexture()
+                mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                mask:SetAllPoints(b.roundIcon)
+                b.roundIcon:AddMaskTexture(mask)
+            end)
         end
         b.ring = b:CreateTexture(nil, "OVERLAY", nil, 1)
         b.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
