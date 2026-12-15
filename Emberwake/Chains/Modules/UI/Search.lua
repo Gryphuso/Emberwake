@@ -1004,6 +1004,12 @@ function ns.Search_Create(parent)
         -- count right above the table
         panel.title:SetShown(mode ~= "entry")
         local top = mode == "entry" and 18 or 28 + h + 22
+        if panel.back then
+            -- the dark table starts right above its header: the title and the count stay clear of its edge
+            panel.back:ClearAllPoints()
+            panel.back:SetPoint("TOPLEFT", 0, mode == "entry" and 0 or -(top - 4))
+            panel.back:SetPoint("BOTTOMRIGHT")
+        end
         panel.count:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -(2 + barInset), -(top - 16))
         panel.head:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -top)
         panel.head:SetPoint("RIGHT", panel, "RIGHT", -barInset, 0)

@@ -335,6 +335,7 @@ function T.SigilBackground(f)
     light:SetPoint("TOPRIGHT")
     light:SetHeight(90)
     T.Gradient(light, "VERTICAL", { 0.30, 0.25, 0.15, 0 }, { 0.30, 0.25, 0.15, 0.10 })
+    f.ewBase = { shade, rock, light } -- (MapBackdrop hides them under a map)
     -- and the game's tooltip edge round it, over its contents (it takes no clicks)
     if f.GetFrameLevel then
         local edge = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -357,15 +358,21 @@ end
 function T.MapBackdrop(f)
     local clip = CreateFrame("Frame", nil, f)
     clip:SetAllPoints()
-    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+    -- at the scroll frame's own level: under its scroll child (the tree), or the map's veil darkens the quests
+    clip:SetFrameLevel(f:GetFrameLevel())
+    -- and whenever the frame is raised later, again (a level set once is not kept relative to the parent)
+    if f.HookScript then f:HookScript("OnShow", function() clip:SetFrameLevel(f:GetFrameLevel()) end) end
     clip:EnableMouse(false)
-    local sheet = CreateFrame("Frame", nil, clip)
-    sheet:SetPoint("CENTER")
+    -- everything is drawn on `clip` itself (no child frame, which would come out above the tree): the tiles are cut
+    -- to the area with their texture coordinates
+    local under = clip:CreateTexture(nil, "BACKGROUND", nil, -8)
+    under:SetAllPoints()
+    under:SetColorTexture(0.03, 0.025, 0.02, 0.95)
     local tiles = {}
     -- a dark veil over the map, darker at the edges, so the quests stay easy to read
     local veil = clip:CreateTexture(nil, "OVERLAY", nil, 1)
     veil:SetAllPoints()
-    veil:SetColorTexture(0.02, 0.015, 0.01, 0.45)
+    veil:SetColorTexture(0.02, 0.015, 0.01, 0.30)
     local edges = {}
     for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local e = clip:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -386,12 +393,22 @@ function T.MapBackdrop(f)
         local w, h = clip:GetWidth() or 0, clip:GetHeight() or 0
         if w < 1 or h < 1 then return end
         local scale = math.max(w / layer.w, h / layer.h)
-        sheet:SetSize(layer.w * scale, layer.h * scale)
+        -- the part of the map on show (in the map's pixels): centred, as wide and tall as the area
+        local vx0, vy0 = (layer.w - w / scale) / 2, (layer.h - h / scale) / 2
+        local vx1, vy1 = vx0 + w / scale, vy0 + h / scale
         for _, t in ipairs(tiles) do
-            if t:IsShown() then
-                t:SetSize(t.tw * scale, t.th * scale)
-                t:ClearAllPoints()
-                t:SetPoint("TOPLEFT", sheet, "TOPLEFT", t.tx * scale, -t.ty * scale)
+            if t.inUse then
+                local ix0, iy0 = math.max(t.tx, vx0), math.max(t.ty, vy0)
+                local ix1, iy1 = math.min(t.tx + t.tw, vx1, layer.w), math.min(t.ty + t.th, vy1, layer.h)
+                if ix1 > ix0 and iy1 > iy0 then
+                    t:SetTexCoord((ix0 - t.tx) / t.tw, (ix1 - t.tx) / t.tw, (iy0 - t.ty) / t.th, (iy1 - t.ty) / t.th)
+                    t:ClearAllPoints()
+                    t:SetPoint("TOPLEFT", clip, "TOPLEFT", (ix0 - vx0) * scale, -(iy0 - vy0) * scale)
+                    t:SetSize((ix1 - ix0) * scale, (iy1 - iy0) * scale)
+                    t:Show()
+                else
+                    t:Hide()
+                end
             end
         end
     end
@@ -402,7 +419,7 @@ function T.MapBackdrop(f)
         if mapID == self.mapID then return end
         self.mapID = mapID
         layer = nil
-        for _, t in ipairs(tiles) do t:Hide() end
+        for _, t in ipairs(tiles) do t:Hide() t.inUse = false end
         local ok, layers, files = false, nil, nil
         if mapID and C_Map and C_Map.GetMapArtLayers and C_Map.GetMapArtLayerTextures then
             ok, layers = pcall(C_Map.GetMapArtLayers, mapID)
@@ -413,24 +430,29 @@ function T.MapBackdrop(f)
             end
         end
         local L = ok and layers[1]
+        local function base(shown)
+            for _, t in ipairs(f.ewBase or {}) do t:SetShown(shown) end
+        end
         if not (L and type(files) == "table" and #files > 0 and (L.tileWidth or 0) > 0 and (L.tileHeight or 0) > 0) then
             clip:Hide()
+            base(true)
             return
         end
+        base(false) -- the stone and its dark shade would lie over the map (same frame level)
         local cols = math.ceil(L.layerWidth / L.tileWidth)
         for i, file in ipairs(files) do
             local t = tiles[i]
             if not t then
-                t = sheet:CreateTexture(nil, "BACKGROUND")
+                t = clip:CreateTexture(nil, "BACKGROUND", nil, 2)
                 tiles[i] = t
             end
             t:SetTexture(file)
             if t.SetDesaturated then t:SetDesaturated(true) end
             t:SetVertexColor(0.95, 0.78, 0.52) -- sepia, as an old chart
-            t:SetAlpha(0.36)
+            t:SetAlpha(0.50)
             t.tw, t.th = L.tileWidth, L.tileHeight
             t.tx, t.ty = ((i - 1) % cols) * L.tileWidth, math.floor((i - 1) / cols) * L.tileHeight
-            t:Show()
+            t.inUse = true
         end
         layer = { w = L.layerWidth, h = L.layerHeight }
         clip:Show()
