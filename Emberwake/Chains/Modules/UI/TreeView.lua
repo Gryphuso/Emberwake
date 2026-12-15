@@ -22,7 +22,8 @@ local T = ns.Theme
 -- instance.nodePos -- { [questId] = {x, y} }, in canvas units, kept from the last Render
 -- instance:SetZoom(z) -- for the compact low-zoom title (see COMPACT_ZOOM); purely cosmetic, does not scale canvas
 
-local NODE_W, NODE_H, GAP_X, GAP_Y, PAD = 204, 80, 28, 46, 24
+-- (1.4.12) bigger cards, so whole quest names fit, and more room (and longer lines) between them
+local NODE_W, NODE_H, GAP_X, GAP_Y, PAD = 260, 96, 44, 72, 30
 local NODE_ICON, NODE_ICONS = 14, 5
 local NODE_CORNER, NODE_PAD_X, NODE_PAD_TOP, NODE_PAD_BOTTOM = 18, 25, 14, 13
 ns.TREE_NODE_W, ns.TREE_NODE_H = NODE_W, NODE_H -- read by callers that must place things around the canvas
@@ -79,7 +80,7 @@ function ns.TreeIconText(kind, size)
 end
 
 -- zoomed out, the title is drawn bigger so it stays about 10 px on screen (sharp, not a blur); up to 28 (at 35 %)
-local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 34
+local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 30
 function ns.UI_NodeTitleSize(zoom)
     local base = T.fonts.quest[2]
     if zoom >= COMPACT_ZOOM then return base end
@@ -199,8 +200,9 @@ function Instance:fitNodeText(b)
             b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
             b.text:SetPoint("TOPRIGHT", -NODE_PAD_X, -NODE_PAD_TOP)
         end
-        b.text:SetWordWrap(compact)
-        if b.text.SetMaxLines then b.text:SetMaxLines(compact and 2 or 0) end
+        -- the whole name: up to three lines zoomed out, two on the full card
+        b.text:SetWordWrap(true)
+        if b.text.SetMaxLines then b.text:SetMaxLines(compact and 3 or 2) end
         b.veil:SetPoint("BOTTOMRIGHT", compact and b.text or b.sub, "BOTTOMRIGHT", 6, -2)
         b.sub:SetShown(not compact)
         b.xp:SetShown(not compact)
