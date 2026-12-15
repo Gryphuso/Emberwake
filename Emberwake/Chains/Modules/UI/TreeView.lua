@@ -181,8 +181,8 @@ Instance.__index = Instance
 -- The node's text for the current zoom: the full plate, or the title alone (see COMPACT_ZOOM).
 function Instance:fitNodeText(b)
     local compact = self.nodeZoom < COMPACT_ZOOM
-    -- (1.5.6) in whole points, and only when it changes (SetFont lays the text out again)
-    local size = math.floor(ns.UI_NodeTitleSize(self.nodeZoom) + 0.5)
+    -- (1.5.6) in half points, and only when it changes (SetFont lays the text out again)
+    local size = math.floor(ns.UI_NodeTitleSize(self.nodeZoom) * 2 + 0.5) / 2
     if b.titleSize ~= size then
         b.titleSize = size
         b.text:SetFont(T.fonts.quest[1], size, "")
@@ -257,14 +257,14 @@ function Instance:fitNodeText(b)
 end
 
 -- (1.5.6) While the main window's zoom glides: the titles follow the zoom on every frame (a point at a time), so the
--- text grows and shrinks with it instead of jumping when the zoom comes to rest. Edges and links wait for the rest.
+-- text grows and shrinks with it (half a point at a time) instead of jumping when the zoom comes to rest. Edges and links wait for the rest.
 function Instance:GlideText(z)
     self.nodeZoom = z
     self.deferEdges = true
     for _, b in ipairs(self.nodeButtons) do
         if b:IsShown() then
             local compact = z < COMPACT_ZOOM
-            local size = math.floor(ns.UI_NodeTitleSize(z) + 0.5)
+            local size = math.floor(ns.UI_NodeTitleSize(z) * 2 + 0.5) / 2
             if b.titleSize ~= size or b.compact ~= compact then self:fitNodeText(b) end
         end
     end

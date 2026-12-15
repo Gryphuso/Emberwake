@@ -2135,8 +2135,10 @@ local function createFrame()
     -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is. (1.5.5) Smoothly: the zoom glides there
     -- in a short animation (a wheel turned on during it heads further). While it glides only the canvas' scale and the
     -- scroll change, cheap; the cards' text, edges and the links are fitted once, when it comes to rest.
-    local ZOOM_GLIDE = 0.14
-    local glide -- { from, to, cx, cy, contentX, contentY, t0 } while gliding
+    -- (1.5.7) the glide eases toward its goal every frame (a little more of what is left each time), so wheel turns in
+    -- a row flow into one another instead of each starting over; ZOOM_EASE: how fast (most of the way in ~0.2 s)
+    local ZOOM_EASE = 14
+    local glide -- { to, cx, cy, contentX, contentY } while gliding
     local glider = CreateFrame("Frame")
     local function placeZoom(z, cx, cy, contentX, contentY)
         zoom = z
@@ -2158,12 +2160,13 @@ local function createFrame()
         if t then scrollTo(treeScroll, t[1], t[2]) end
     end
     glider:Hide()
-    glider:SetScript("OnUpdate", function(self)
+    glider:SetScript("OnUpdate", function(self, elapsed)
         local g = glide
         if not g then self:Hide() return end
-        local k = math.min(1, ((GetTime and GetTime() or 0) - g.t0) / ZOOM_GLIDE)
-        local e = 1 - (1 - k) * (1 - k) -- eases out
-        placeZoom(g.from * (g.to / g.from) ^ e, g.cx, g.cy, g.contentX, g.contentY)
+        local f = 1 - math.exp(-(elapsed or 0.016) * ZOOM_EASE)
+        local left = math.log(g.to / zoom)
+        local k = math.abs(left) < 0.003 and 1 or 0
+        placeZoom(k == 1 and g.to or zoom * math.exp(left * f), g.cx, g.cy, g.contentX, g.contentY)
         mainTreeView:GlideText(zoom) -- (1.5.6) the titles grow and shrink along
         showZoom()
         if k >= 1 then
@@ -2183,7 +2186,7 @@ local function createFrame()
             zoomRest()
             return
         end
-        glide = { from = zoom, to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY, t0 = GetTime() }
+        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY }
         glider:Show()
     end
     -- where a wheel turn or a zoom button heads from: the end of the glide under way, else the zoom now
