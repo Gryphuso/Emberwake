@@ -107,7 +107,7 @@ local sideToggle
 -- window's (PinnedChains.lua) each get their own. mainTreeView, below (where canvas is created), is this window's.
 
 -- Tree filters: options saved in ns.char.filters + the search text.
-local ZOOM_MIN, ZOOM_MAX, ZOOM_STEP = 0.35, 1.6, 1.15
+local ZOOM_MIN, ZOOM_MAX, ZOOM_STEP = 0.2, 1.6, 1.15 -- (1.4.12) further out than 35 %
 local searchText = ""
 local searchBox
 -- Chain view: picking a quest of a chain (in the tree, a search result, "View chain", another addon) shows that chain

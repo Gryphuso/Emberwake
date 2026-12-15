@@ -79,7 +79,7 @@ function ns.TreeIconText(kind, size)
 end
 
 -- zoomed out, the title is drawn bigger so it stays about 10 px on screen (sharp, not a blur); up to 28 (at 35 %)
-local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 28
+local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 34
 function ns.UI_NodeTitleSize(zoom)
     local base = T.fonts.quest[2]
     if zoom >= COMPACT_ZOOM then return base end
@@ -185,12 +185,13 @@ function Instance:fitNodeText(b)
         b.text:ClearAllPoints()
         b.statusIcon:ClearAllPoints()
         if compact then
-            -- zoomed out: the whole card is the title; the quest icon sits on its top-left corner, big enough to read
-            b.text:SetPoint("LEFT", 14, 0)
-            b.text:SetPoint("RIGHT", -10, 0)
-            b.statusIcon:SetPoint("CENTER", b, "TOPLEFT", 6, -6)
-            b.statusIcon:SetSize(36, 36)
-            b.strip:SetWidth(7)
+            -- zoomed out: the quest icon big, inside the card on its left (not on its corner, over the strip), and the
+            -- title in the rest of the card
+            b.statusIcon:SetPoint("LEFT", 10, 0)
+            b.statusIcon:SetSize(40, 40)
+            b.text:SetPoint("LEFT", 54, 0)
+            b.text:SetPoint("RIGHT", -8, 0)
+            b.strip:SetWidth(3)
         else
             b.strip:SetWidth(3)
             b.statusIcon:SetPoint("TOPLEFT", 8, -10)
