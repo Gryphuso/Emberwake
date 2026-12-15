@@ -4,42 +4,68 @@ if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains
 local L = ns.L
 local T = ns.Theme
 
--- Preferences window (opened with the main window's gear or with /completao prefs).
+-- Preferences window (opened with the main window's gear or with /chains prefs).
 -- Basic settings, in ns.char: per character or shared by the account, as "Profile / Data" says.
--- Four tabs: General, Interface & Opacity, Tracker & Waypoints and Profile / Data; the maintenance buttons (reset the
--- window, the zoom, the filters; what's new) are grouped at the foot, under every tab.
-local WIDTH, HEIGHT = 600, 508
-local PANEL_TOP, PANEL_H = 82, 324 -- where the tabs' pages start, and how tall they are
-local X = 20                       -- the pages' left margin
-local CONTENT_W = WIDTH - 2 * X
-local LABEL_W = CONTENT_W - 28 - 8 -- a checkbox's text: from after the box to the page's right edge
-local STEP = 32                    -- between checkboxes: room for a text that wraps to a second line
-local TRACKER_STEP = 28            -- tighter: the Tracker page has one more checkbox than the others fit at STEP
+-- (1.4.12, made anew) Laid out as the game's own settings: the sections in a column on the left, each a plate with
+-- its icon; on the right the section's settings as rows, the name on the left and its control (a checkbox, a slider
+-- with its value) on the right, a row lighting up under the mouse and a click anywhere on it ticking it. The window
+-- is the main window's: dark stone, a bronze edge, the title on a soft ember light. The maintenance buttons (reset
+-- the window, the zoom, the filters) are at the foot, under every section.
+local WIDTH, HEIGHT = 720, 520
+local SIDE_W = 176                 -- the column of sections
+local PANEL_TOP, PANEL_H = 64, 360 -- where the pages start, and how tall they are
+local X = SIDE_W + 18              -- the pages' left margin
+local CONTENT_W = WIDTH - X - 22
+local LABEL_W = CONTENT_W - 52     -- a setting's name: from the row's left to its control
+local STEP = 34                    -- between rows: room for a name that wraps to a second line
+local TRACKER_STEP = 30            -- the Tracker page has the most rows
 local prefs
+
+local function hasAtlas(name) return T.HasAtlas and T.HasAtlas(name) end
 
 local function makeHeading(parent, y, text)
     local heading = T.Text(parent, "heading", "gold", "ARTWORK")
     heading:SetPoint("TOPLEFT", X + 4, y)
     heading:SetText(text)
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(T.rgba("brass"))
-    line:SetSize(CONTENT_W - 4, 1)
-    line:SetPoint("TOPLEFT", X + 4, y - 18)
+    local line = T.Divider(parent)
+    line:SetPoint("TOPLEFT", X, y - 19)
+    line:SetWidth(CONTENT_W)
 end
 
--- A modern slider: a bar filled up to the value, a gold knob, its label (with the value) above.
-local function makeSlider(parent, y, getValue, setValue, labelFor)
-    local label = T.Text(parent, "body", "text", "ARTWORK")
-    label:SetPoint("TOPLEFT", X + 4, y)
+-- a setting's row: a soft light under the mouse, as the lines of the game's settings
+local function makeRow(parent, y, h)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetPoint("TOPLEFT", X, y)
+    row:SetSize(CONTENT_W, h)
+    local hl = row:CreateTexture(nil, "BACKGROUND")
+    hl:SetPoint("TOPLEFT", 0, 0)
+    hl:SetPoint("BOTTOMRIGHT", 0, 0)
+    T.Gradient(hl, "HORIZONTAL", { 1, 0.80, 0.35, 0.10 }, { 1, 0.80, 0.35, 0.02 })
+    hl:Hide()
+    row:SetScript("OnEnter", function() hl:Show() end)
+    row:SetScript("OnLeave", function() hl:Hide() end)
+    row.hl = hl
+    return row
+end
 
-    local slider = CreateFrame("Slider", nil, parent)
+-- A slider row: the name and its value on the left, the game's options slider on the right.
+local function makeSlider(parent, y, getValue, setValue, labelFor)
+    local row = makeRow(parent, y, 40)
+    local label = T.Text(row, "body", "text", "ARTWORK")
+    label:SetPoint("LEFT", 8, 0)
+    label:SetWidth(CONTENT_W * 0.42)
+    label:SetJustifyH("LEFT")
+
+    local slider = CreateFrame("Slider", nil, row)
     slider:SetOrientation("HORIZONTAL")
-    slider:SetSize(CONTENT_W - 24, 16)
-    slider:SetPoint("TOPLEFT", X + 8, y - 22)
+    slider:SetSize(CONTENT_W * 0.52, 18)
+    slider:SetPoint("RIGHT", -10, 0)
     slider:SetMinMaxValues(0.1, 1.0)
     slider:SetValueStep(0.05)
     if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
     T.StyleSlider(slider)
+    slider:HookScript("OnEnter", function() row.hl:Show() end)
+    slider:HookScript("OnLeave", function() row.hl:Hide() end)
 
     local refreshing = false
     slider:SetScript("OnValueChanged", function(_, value)
@@ -57,18 +83,40 @@ local function makeSlider(parent, y, getValue, setValue, labelFor)
     return slider
 end
 
+-- A checkbox row: the name on the left (wrapping if long), the game's slim checkbox on the right; a click anywhere on
+-- the row ticks it.
 local function makeCheck(parent, y, text, getValue, setValue)
-    local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    check:SetSize(24, 24)
-    check:SetPoint("TOPLEFT", X, y)
-    local label = T.Text(parent, "body", "text", "ARTWORK")
-    label:SetPoint("LEFT", check, "RIGHT", 4, 0)
-    -- a long text (or a longer translation) wraps to a second line instead of running out of the window
+    local row = makeRow(parent, y, 28)
+    local minimal = hasAtlas("checkbox-minimal") and hasAtlas("checkmark-minimal")
+    local check = CreateFrame("CheckButton", nil, row, (not minimal) and "UICheckButtonTemplate" or nil)
+    check:SetSize(minimal and 20 or 24, minimal and 20 or 24)
+    check:SetPoint("RIGHT", -10, 0)
+    if minimal then
+        local n = check:CreateTexture(nil, "ARTWORK")
+        n:SetAtlas("checkbox-minimal")
+        n:SetAllPoints()
+        check:SetNormalTexture(n)
+        local c = check:CreateTexture(nil, "OVERLAY")
+        c:SetAtlas("checkmark-minimal")
+        c:SetAllPoints()
+        check:SetCheckedTexture(c)
+        local hl = check:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAtlas("checkbox-minimal")
+        hl:SetAllPoints()
+        hl:SetBlendMode("ADD")
+        hl:SetAlpha(0.4)
+    end
+    local label = T.Text(row, "body", "text", "ARTWORK")
+    label:SetPoint("LEFT", 8, 0)
+    -- a long text (or a longer translation) wraps to a second line instead of running under the box
     label:SetWidth(LABEL_W)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(true)
     label:SetText(text)
     check:SetScript("OnClick", function(self) setValue(self:GetChecked() and true or false) end)
+    check:HookScript("OnEnter", function() row.hl:Show() end)
+    check:HookScript("OnLeave", function() row.hl:Hide() end)
+    row:SetScript("OnClick", function() check:Click() end)
     function check.Refresh() check:SetChecked(getValue() and true or false) end
     return check
 end
@@ -79,16 +127,11 @@ local function create()
     prefs:SetPoint("CENTER")
     prefs:SetFrameStrata("DIALOG")
     prefs:SetClampedToScreen(true)
-    T.Style(prefs, "slate", "brass")
-    local art = prefs:CreateTexture(nil, "BACKGROUND", nil, 1)
-    art:SetPoint("TOPLEFT", 4, -4)
-    art:SetPoint("BOTTOMRIGHT", -4, 4)
-    if pcall(art.SetTexture, art, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
-        art:SetHorizTile(true)
-        art:SetVertTile(true)
-    end
-    art:SetAlpha(0.5)
-    T.ApplyGoldBorder(prefs, 16, 3)
+    -- the main window's look: dark stone, a soft light from the top, the bronze edge
+    T.SigilBackground(prefs)
+    local base = prefs:CreateTexture(nil, "BACKGROUND", nil, -3)
+    base:SetAllPoints()
+    base:SetColorTexture(0.03, 0.025, 0.02, 0.97)
     prefs:SetMovable(true)
     prefs:EnableMouse(true)
     prefs:RegisterForDrag("LeftButton")
@@ -96,40 +139,70 @@ local function create()
     prefs:SetScript("OnDragStop", prefs.StopMovingOrSizing)
     tinsert(UISpecialFrames, "EmberwakeChainsPreferencesFrame")
 
-    local close = T.CreateIconButton(prefs, "close", 20, CLOSE or L["Close"])
-    close:SetPoint("TOPRIGHT", -10, -10)
+    -- the title on a soft ember light, a fine line under it
+    local band = T.SoftBand(prefs, "BACKGROUND", 2, 44, 0.45, 0.25, 0.06, 0.38, 90)
+    band:SetPoint("TOPLEFT", 6, -6)
+    band:SetPoint("TOPRIGHT", -6, -6)
+    local title = T.Text(prefs, "title", "gold", "ARTWORK")
+    T.Font(title, "logo", "gold")
+    title:SetPoint("TOPLEFT", 22, -16)
+    title:SetText(L["Preferences"])
+    local sub = T.Text(prefs, "small", "muted", "ARTWORK")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -2)
+    sub:SetText("Emberwake: " .. L["Quest Chains"])
+    local rule = T.Divider(prefs)
+    rule:SetPoint("TOPLEFT", 12, -50)
+    rule:SetPoint("RIGHT", prefs, "RIGHT", -12, 0)
+
+    local close = T.CreateToolButton(prefs, "close", 24, CLOSE or L["Close"], { atlas = { "common-icon-redx" }, inset = 10 })
+    close:SetPoint("TOPRIGHT", -14, -14)
     close:SetScript("OnClick", function() prefs:Hide() end)
 
-    local title = T.Text(prefs, "title", "gold", "ARTWORK")
-    title:SetPoint("TOP", 0, -14)
-    title:SetText("Emberwake: " .. L["Quest Chains"] .. " - " .. L["Preferences"])
+    -- the column of sections on the left, on a darker strip with a bronze line on its right
+    local side = prefs:CreateTexture(nil, "BACKGROUND", nil, 1)
+    side:SetPoint("TOPLEFT", 6, -PANEL_TOP + 8)
+    side:SetPoint("BOTTOMLEFT", 6, 6)
+    side:SetWidth(SIDE_W - 6)
+    T.Gradient(side, "HORIZONTAL", { 0, 0, 0, 0.35 }, { 0, 0, 0, 0.15 })
+    local sideEdge = prefs:CreateTexture(nil, "BORDER")
+    sideEdge:SetPoint("TOPLEFT", SIDE_W, -PANEL_TOP + 8)
+    sideEdge:SetPoint("BOTTOMLEFT", SIDE_W, 6)
+    sideEdge:SetWidth(1)
+    sideEdge:SetColorTexture(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], 0.5)
 
-    -- the tabs, and a page under them for each
-    local TABS = { L["General"], L["Interface & Opacity"], L["Tracker & Waypoints"], L["Profile / Data"] }
+    local SECTIONS = {
+        { L["General"], "Interface\\Icons\\INV_Misc_Book_09" },
+        { L["Interface & Opacity"], "Interface\\Icons\\INV_Misc_Spyglass_03" },
+        { L["Tracker & Waypoints"], "Interface\\Icons\\INV_Misc_Map_01" },
+        { L["Profile / Data"], "Interface\\Icons\\INV_Misc_Note_01" },
+    }
     local pages, tabs = {}, {}
-    local tabW = (CONTENT_W - (#TABS - 1) * 4) / #TABS
     local function showTab(index)
         for i, page in ipairs(pages) do
-            page:SetShown(i == index)
             local on = i == index
-            T.Style(tabs[i], on and "card" or "obsidian", on and "gold" or "brass")
-            tabs[i].text:SetTextColor(T.rgba(on and "gold" or "muted"))
-            tabs[i].mark:SetShown(on)
+            page:SetShown(on)
+            T.SetButtonStyle(tabs[i], on and "primary" or "ghost")
+            tabs[i].icon:SetDesaturated(not on)
+            tabs[i].icon:SetAlpha(on and 1 or 0.75)
         end
         prefs.tab = index
     end
-    for i, name in ipairs(TABS) do
-        local tab = CreateFrame("Button", nil, prefs, "BackdropTemplate")
-        tab:SetSize(tabW, 26)
-        tab:SetPoint("TOPLEFT", X + (i - 1) * (tabW + 4), -46)
-        tab.text = T.Text(tab, "body")
-        tab.text:SetPoint("CENTER")
-        tab.text:SetText(name)
-        tab.mark = tab:CreateTexture(nil, "ARTWORK")
-        tab.mark:SetPoint("BOTTOMLEFT", 1, 1)
-        tab.mark:SetPoint("BOTTOMRIGHT", -1, 1)
-        tab.mark:SetHeight(2)
-        tab.mark:SetColorTexture(T.rgba("gold"))
+    for i, spec in ipairs(SECTIONS) do
+        local tab = T.CreateGhostButton(prefs, spec[1], SIDE_W - 22, 34)
+        tab:SetPoint("TOPLEFT", 14, -PANEL_TOP - 4 - (i - 1) * 40)
+        local fs = tab:GetFontString()
+        tab.icon = tab:CreateTexture(nil, "ARTWORK")
+        tab.icon:SetSize(20, 20)
+        tab.icon:SetPoint("LEFT", 9, 0)
+        tab.icon:SetTexture(spec[2])
+        tab.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        if tab.icon.SetMask then pcall(tab.icon.SetMask, tab.icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+        if fs then
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", tab.icon, "RIGHT", 8, 0)
+            fs:SetPoint("RIGHT", -6, 0)
+            fs:SetJustifyH("LEFT")
+        end
         tab:SetScript("OnClick", function() showTab(i) end)
         tabs[i] = tab
         local page = CreateFrame("Frame", nil, prefs)
@@ -142,7 +215,7 @@ local function create()
 
     local widgets = {}
     local note = T.Text(prefs, "small", "muted", "ARTWORK")
-    note:SetPoint("BOTTOM", 0, 48)
+    note:SetPoint("BOTTOM", prefs, "BOTTOMLEFT", X + CONTENT_W / 2, 50)
     local function refreshAll()
         for _, widget in ipairs(widgets) do widget.Refresh() end
         note:SetText(ns.IsPerCharacter() and L["Settings are saved for this character only."]
@@ -153,7 +226,7 @@ local function create()
     makeHeading(general, -8, L["General"])
     makeHeading(general, -142, L["Quest Log"])
     makeHeading(interface, -8, L["Main window"])
-    makeHeading(tracker, -8, L["Focus"])
+    makeHeading(tracker, -8, L["Tracker & Waypoints"])
     makeHeading(profile, -8, L["Profile / Data"])
 
     -- As in Embolsao: decides where everything below is kept (Modules/Settings, ns.SetPerCharacter).
@@ -247,13 +320,8 @@ local function create()
             ns.Focus_UpdateTargeting()
         end)
 
-    -- off unless ticked: the focus window stays on obsidian, like the main window
-    widgets[#widgets + 1] = makeCheck(tracker, -34 - 7 * TRACKER_STEP, L["Focus window on parchment"],
-        function() return ns.char.focusParchment end,
-        function(value) ns.Focus_SetParchment(value) end)
-
     -- on unless switched off: off, nothing pops up while questing (the focus window, waypoints, map markers)
-    widgets[#widgets + 1] = makeCheck(tracker, -34, L["Quest helpers: focus window, waypoints and map markers"],
+    widgets[#widgets + 1] = makeCheck(tracker, -34, L["Quest helpers: waypoints and map markers"],
         function() return not ns.HelpersOff() end,
         function(value) ns.Focus_SetHelpers(value) end)
 
@@ -262,7 +330,7 @@ local function create()
     do
         local UNITS = { { value = nil, name = L["Automatic"] }, { value = "m", name = L["Meters"] }, { value = "yd", name = L["Yards"] } }
         local unitButton = T.CreateGhostButton(general, nil, 260, 22)
-        unitButton:SetPoint("TOPLEFT", X + 4, -236)
+        unitButton:SetPoint("TOPLEFT", X + 8, -246)
         local unitText = unitButton:GetFontString()
         if unitText then unitText:ClearAllPoints(); unitText:SetPoint("LEFT", 8, 0); unitText:SetPoint("RIGHT", -18, 0); unitText:SetJustifyH("LEFT") end
         T.SetGlyph(unitButton, "chevronDown", "RIGHT", -9, 0)
@@ -297,21 +365,15 @@ local function create()
             ns.UI_FiltersChanged()
         end)
 
-    -- off unless ticked: in combat the focus window is click-through, and stays up
-    widgets[#widgets + 1] = makeCheck(tracker, -34 - 8 * TRACKER_STEP, L["Hide the focus window in combat"],
-        function() return ns.char.focusHideInCombat end,
-        function(value) ns.Focus_SetHideInCombat(value) end)
-
     -- off unless ticked: Questie's tracker opens the game's quest log, as Questie does on its own
-    widgets[#widgets + 1] = makeCheck(tracker, -34 - 9 * TRACKER_STEP, L["Clicking a quest in Questie's tracker opens it here"],
+    widgets[#widgets + 1] = makeCheck(tracker, -34 - 7 * TRACKER_STEP, L["Clicking a quest in Questie's tracker opens it here"],
         function() return ns.char.questieOpensHere end,
         function(value) ns.char.questieOpensHere = value or nil end)
 
-    -- the maintenance buttons, at the foot under every tab
-    local footer = prefs:CreateTexture(nil, "ARTWORK")
-    footer:SetColorTexture(T.rgba("brass"))
-    footer:SetSize(CONTENT_W, 1)
+    -- the maintenance buttons, at the foot under every section
+    local footer = T.Divider(prefs)
     footer:SetPoint("BOTTOMLEFT", X, 70)
+    footer:SetWidth(CONTENT_W)
     local buttons = {
         { L["Reset window position"], function() ns.UI_ResetWindow() end },
         { L["Reset zoom"], function() ns.UI_SetZoom(1) end },
@@ -321,10 +383,10 @@ local function create()
             ns.UI_SyncFilters()
         end },
     }
-    local buttonW = (CONTENT_W - (#buttons - 1) * 6) / #buttons
+    local buttonW = (CONTENT_W - (#buttons - 1) * 8) / #buttons
     for i, spec in ipairs(buttons) do
-        local button = T.CreateGhostButton(prefs, spec[1], buttonW, 24)
-        button:SetPoint("BOTTOMLEFT", X + (i - 1) * (buttonW + 6), 16)
+        local button = T.CreateGhostButton(prefs, spec[1], buttonW, 26)
+        button:SetPoint("BOTTOMLEFT", X + (i - 1) * (buttonW + 8), 16)
         button:SetScript("OnClick", spec[2])
     end
 

@@ -889,26 +889,153 @@ function T.CreateIconButton(parent, glyph, size, tip)
     return b
 end
 
+-- (1.4.12) Crisp icons for the small controls: solid bars snapped to the pixel grid (a drawn line blurs), gold
+-- with a dark drop shadow, as the game's own icon glyphs. Each bar: centre x, y and width, height.
+local SHAPES = { plus = { { 0, 0, 12, 2 }, { 0, 0, 2, 12 } }, minus = { { 0, 0, 12, 2 } } }
+do
+    local function corners(inward)
+        local bars = {}
+        for _, sx in ipairs({ -1, 1 }) do
+            for _, sy in ipairs({ -1, 1 }) do
+                if inward then
+                    bars[#bars + 1] = { sx * 4.5, sy * 2, 5, 2 }
+                    bars[#bars + 1] = { sx * 2, sy * 4.5, 2, 5 }
+                else
+                    bars[#bars + 1] = { sx * 3.5, sy * 6, 5, 2 }
+                    bars[#bars + 1] = { sx * 6, sy * 3.5, 2, 5 }
+                end
+            end
+        end
+        return bars
+    end
+    SHAPES.expand, SHAPES.collapse = corners(false), corners(true)
+end
+SHAPES.plusBold, SHAPES.minusBold = SHAPES.plus, SHAPES.minus
+SHAPES.minimize = { { 0, -4, 10, 2 } }
+SHAPES.restore = { { 0, 4, 10, 2 }, { 0, -4, 10, 2 }, { -4, 0, 2, 10 }, { 4, 0, 2, 10 } }
+-- an X from two bars turned a quarter each way (where the client can turn a texture; else the drawn glyph)
+SHAPES.close = { { 0, 0, 13, 2, math.pi / 4 }, { 0, 0, 13, 2, -math.pi / 4 } }
+do
+    local q = math.pi / 4
+    SHAPES.chevronDown = { { -2.5, -0.5, 8, 2, -q }, { 2.5, -0.5, 8, 2, q } }
+    SHAPES.chevronRight = { { 0.5, 2.5, 8, 2, -q }, { 0.5, -2.5, 8, 2, q } }
+    SHAPES.chevronLeft = { { -0.5, 2.5, 8, 2, q }, { -0.5, -2.5, 8, 2, -q } }
+end
+T.SHAPES = SHAPES
+
+function T.SetShape(b, kind)
+    b.shapeBars = b.shapeBars or {}
+    local bars = SHAPES[kind] or {}
+    local n = 0
+    for _, layer in ipairs({ "shadow", "main" }) do
+        for _, r in ipairs(bars) do
+            n = n + 1
+            local t = b.shapeBars[n]
+            if not t then
+                t = b:CreateTexture(nil, "OVERLAY", nil, layer == "main" and 2 or 1)
+                b.shapeBars[n] = t
+            end
+            t:SetDrawLayer("OVERLAY", layer == "main" and 2 or 1)
+            t:ClearAllPoints()
+            local dx, dy = 0, 0
+            if layer == "shadow" then dx, dy = 1, -1 end
+            t:SetPoint("CENTER", b, b.glyphAnchor or "CENTER", r[1] + dx + (b.glyphX or 0), r[2] + dy + (b.glyphY or 0))
+            t:SetSize(r[3], r[4])
+            if t.SetRotation then pcall(t.SetRotation, t, r[5] or 0) end
+            if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, true) end
+            t.isShadow = layer == "shadow"
+            t:Show()
+        end
+    end
+    for k = n + 1, #b.shapeBars do b.shapeBars[k]:Hide() end
+    b.shape = kind
+    T.PaintShape(b)
+end
+
+-- (1.4.12) every glyph that has a crisp shape is drawn as one (bars snapped to the pixel grid, with a shadow);
+-- the others, and a client that can't turn a texture for the slanted ones, keep the drawn lines
+local drawLines = T.SetGlyph
+local function shapeUsable(kind)
+    local bars = kind and SHAPES[kind]
+    if not bars then return false end
+    for _, r in ipairs(bars) do
+        if r[5] then
+            if T.canRotate == nil then
+                local ok, probe = pcall(function() return UIParent:CreateTexture() end)
+                T.canRotate = (ok and probe and probe.SetRotation) and true or false
+                if ok and probe then probe:Hide() end
+            end
+            return T.canRotate
+        end
+    end
+    return true
+end
+function T.SetGlyph(b, glyph, anchor, ox, oy, color)
+    b.glyphAnchor = anchor or b.glyphAnchor or "CENTER"
+    b.glyphX, b.glyphY = ox or b.glyphX or 0, oy or b.glyphY or 0
+    b.glyphColor = color or b.glyphColor
+    if shapeUsable(glyph) then
+        for _, l in ipairs(b.glyphLines or {}) do l:Hide() end
+        T.SetShape(b, glyph)
+        b.glyph = glyph
+    else
+        for _, t in ipairs(b.shapeBars or {}) do t:Hide() end
+        b.shape = nil
+        drawLines(b, glyph, b.glyphAnchor, b.glyphX, b.glyphY, b.glyphColor)
+    end
+end
+T.SetIcon = T.SetGlyph
+
+function T.PaintShape(b)
+    for _, t in ipairs(b.shapeBars or {}) do
+        if t.isShadow then
+            t:SetColorTexture(0, 0, 0, 0.85)
+        elseif not (b.IsEnabled and b:IsEnabled()) and b.IsEnabled then
+            t:SetColorTexture(0.45, 0.45, 0.45, 1)
+        elseif b.hovered then
+            t:SetColorTexture(T.rgba(b.glyphHover or "goldLight"))
+        else
+            t:SetColorTexture(T.rgba(b.glyphColor or "gold"))
+        end
+    end
+end
+
 -- (1.4.12) A small square control on the same ember plate as every other button: a picture from the game's own
 -- art where the client has the file (`path`), else a glyph drawn in gold lines. Gold-light under the mouse.
 function T.CreateToolButton(parent, glyph, size, tip, path)
     local b = flatButton(parent, nil, size or 24, size or 24, "ghost")
     b.glyphThickness, b.glyphColor = 2, "gold"
-    local fileOK = false
-    if path then
+    local fileOK, atlas = false, nil
+    if type(path) == "table" then
+        -- the game's own art: the first atlas of the list the client has, else a file
+        for _, name in ipairs(path.atlas or {}) do
+            if not atlas and T.HasAtlas(name) then atlas = name end
+        end
+        if not atlas and path.file then
+            local okID, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(path.file) end)
+            fileOK = okID and id ~= nil
+        end
+    elseif path then
         local okID, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(path) end)
         fileOK = okID and id ~= nil
     end
-    if fileOK then
+    if atlas or fileOK then
+        local inner = (size or 24) - ((type(path) == "table" and path.inset) or 8)
         b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetSize((size or 24) - 8, (size or 24) - 8)
+        b.icon:SetSize(inner, inner)
         b.icon:SetPoint("CENTER", 0, 0)
-        b.icon:SetTexture(path)
+        if atlas then
+            b.icon:SetAtlas(atlas)
+        else
+            b.icon:SetTexture(type(path) == "table" and path.file or path)
+            if type(path) == "table" and path.coords then b.icon:SetTexCoord(unpack(path.coords)) end
+        end
     elseif glyph then
-        T.SetGlyph(b, glyph)
+        T.SetIcon(b, glyph)
     end
     b.tip = tip
     b:HookScript("OnEnter", function(self)
+        if self.shape then T.PaintShape(self) end
         if self.glyph then T.SetGlyph(self, self.glyph) end
         if self.icon then self.icon:SetVertexColor(1, 1, 1) end
         if self.tip then
@@ -918,6 +1045,7 @@ function T.CreateToolButton(parent, glyph, size, tip, path)
         end
     end)
     b:HookScript("OnLeave", function(self)
+        if self.shape then T.PaintShape(self) end
         if self.glyph then T.SetGlyph(self, self.glyph) end
         if self.icon then self.icon:SetVertexColor(0.90, 0.85, 0.75) end
         GameTooltip_Hide()
@@ -1057,22 +1185,41 @@ end
 
 -- The game's slider look: its bar and its knob.
 function T.StyleSlider(slider)
-    if slider.SetBackdrop then
-        pcall(slider.SetBackdrop, slider, {
-            bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
-            edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-            tile = true, tileSize = 8, edgeSize = 8,
-            insets = { left = 3, right = 3, top = 6, bottom = 6 },
-        })
-    else
-        local track = slider:CreateTexture(nil, "BACKGROUND")
-        track:SetPoint("LEFT", 0, 0)
-        track:SetPoint("RIGHT", 0, 0)
-        track:SetHeight(6)
-        track:SetTexture("Interface\\Buttons\\UI-SliderBar-Background")
-        slider.track = track
+    -- (1.4.12) the game's own options slider where the client has it (a slim bar with a round gold knob, as in its
+    -- settings), else an engraved groove and a bronze knob; no more of the old silver one
+    if T.HasAtlas("Minimal_SliderBar_Button") and T.HasAtlas("_Minimal_SliderBar_Middle") then
+        local left = slider:CreateTexture(nil, "BACKGROUND")
+        left:SetAtlas("Minimal_SliderBar_Left", true)
+        left:SetPoint("LEFT", 0, 0)
+        local right = slider:CreateTexture(nil, "BACKGROUND")
+        right:SetAtlas("Minimal_SliderBar_Right", true)
+        right:SetPoint("RIGHT", 0, 0)
+        local mid = slider:CreateTexture(nil, "BACKGROUND")
+        mid:SetAtlas("_Minimal_SliderBar_Middle", true)
+        mid:SetPoint("TOPLEFT", left, "TOPRIGHT")
+        mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+        slider:SetThumbTexture("Interface\\Buttons\\WHITE8x8")
+        local thumb = slider:GetThumbTexture()
+        if thumb then
+            thumb:SetAtlas("Minimal_SliderBar_Button", true)
+        end
+        return
     end
-    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local groove = slider:CreateTexture(nil, "BACKGROUND")
+    groove:SetPoint("LEFT", 0, 0)
+    groove:SetPoint("RIGHT", 0, 0)
+    groove:SetHeight(6)
+    T.Gradient(groove, "VERTICAL", { 0.10, 0.08, 0.05, 0.9 }, { 0, 0, 0, 0.9 })
+    local lip = slider:CreateTexture(nil, "BORDER")
+    lip:SetPoint("TOPLEFT", groove, "BOTTOMLEFT")
+    lip:SetPoint("TOPRIGHT", groove, "BOTTOMRIGHT")
+    lip:SetHeight(1)
+    lip:SetColorTexture(0.66, 0.53, 0.32, 0.35)
+    slider.track = groove
+    slider:SetThumbTexture("Interface\\Buttons\\WHITE8x8")
     local thumb = slider:GetThumbTexture()
-    if thumb then thumb:SetSize(32, 32) end
+    if thumb then
+        thumb:SetSize(10, 18)
+        T.Gradient(thumb, "HORIZONTAL", { 0.80, 0.62, 0.28, 1 }, { 0.38, 0.27, 0.11, 1 })
+    end
 end

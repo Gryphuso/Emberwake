@@ -905,7 +905,7 @@ function ns.UI_SetTreeFullscreen(on)
         end
     end
     fullscreen = on
-    T.SetGlyph(frame.fullButton, on and "collapse" or "expand")
+    T.SetIcon(frame.fullButton, on and "collapse" or "expand")
     ns.UI_ApplySideWidth()
     ns.UI_Refresh()
 end
@@ -1249,7 +1249,7 @@ local function createFrame()
             body:Show()
             ns.UI_Refresh()
         end
-        T.SetGlyph(frame.minimizeButton, on and "restore" or "minimize")
+        T.SetIcon(frame.minimizeButton, on and "restore" or "minimize")
     end
 
     local grip = CreateFrame("Button", nil, body)
@@ -1319,10 +1319,11 @@ local function createFrame()
     end
     frame.closeButton = close
 
-    local minimize = T.CreateIconButton(bar, "minimize", 20, function()
+    -- (1.4.12) minimize and the gear on the same small ember plates as the zoom controls
+    local minimize = T.CreateToolButton(bar, "minimize", 24, function()
         return frame.minimized and ns.L["Restore"] or ns.L["Minimize"]
     end)
-    minimize:SetPoint("RIGHT", bar, "RIGHT", -10, 0)
+    minimize:SetPoint("RIGHT", bar, "RIGHT", -12, 0)
     minimize:SetScript("OnClick", function() ns.UI_SetMinimized(not frame.minimized) end)
     frame.minimizeButton = minimize
 
@@ -1344,26 +1345,10 @@ local function createFrame()
     end)
 
     -- Preferences: the game's gear (as on its own map and options), grey, gold on hover
-    local gear = CreateFrame("Button", nil, bar)
-    gear:SetSize(20, 20)
-    gear:SetPoint("RIGHT", minimize, "LEFT", -8, 0)
-    local gearTexture = "Interface\\WorldMap\\Gear_64"
-    gear:SetNormalTexture(gearTexture)
-    gear:GetNormalTexture():SetTexCoord(0, 0.5, 0, 0.5)
-    gear:GetNormalTexture():SetVertexColor(T.rgba("muted"))
-    gear:SetHighlightTexture(gearTexture, "ADD")
-    gear:GetHighlightTexture():SetTexCoord(0, 0.5, 0, 0.5)
+    local gear = T.CreateToolButton(bar, nil, 24, ns.L["Preferences"],
+        { file = "Interface\\WorldMap\\Gear_64", coords = { 0, 0.5, 0, 0.5 }, inset = 6 })
+    gear:SetPoint("RIGHT", minimize, "LEFT", -6, 0)
     gear:SetScript("OnClick", function() ns.Prefs_Toggle() end)
-    gear:SetScript("OnEnter", function(self)
-        self:GetNormalTexture():SetVertexColor(T.rgba("gold"))
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-        GameTooltip:SetText(ns.L["Preferences"])
-        GameTooltip:Show()
-    end)
-    gear:SetScript("OnLeave", function(self)
-        self:GetNormalTexture():SetVertexColor(T.rgba("muted"))
-        GameTooltip_Hide()
-    end)
 
     -- "Consolidate alts": a pill with the account's icon, for the whole addon (so in the header and not with the
     -- tree's filters). On: green border and text, and a check.
@@ -1998,7 +1983,8 @@ local function createFrame()
 
     local zoomLabel -- the zoom controls' "100%" (below)
     local function showZoom()
-        if zoomLabel then zoomLabel:SetText(("%d%%"):format(math.floor(zoom / ZOOM_MAX * 1200 + 0.5))) end
+        if zoomLabel then -- (1.4.12) a plain 0-100 scale: all the way out 0 %, all the way in 100 %
+            zoomLabel:SetText(("%d%%"):format(math.floor((zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN) * 100 + 0.5))) end
     end
 
     function ns.UI_SetZoom(z)
@@ -2089,7 +2075,8 @@ local function createFrame()
         "Interface\\GossipFrame\\AvailableQuestIcon")
     centerButton:SetPoint("LEFT", 0, 0)
     centerButton:SetScript("OnClick", centerOnCurrent)
-    local zoomOut = T.CreateToolButton(zoomBar, "minusBold", TOOL, ns.L["Zoom out"])
+    local zoomOut = T.CreateToolButton(zoomBar, "minusBold", TOOL, ns.L["Zoom out"],
+        { atlas = { "common-icon-zoomout" }, inset = 6 })
     zoomOut:SetPoint("LEFT", centerButton, "RIGHT", GAP, 0)
     zoomOut:SetScript("OnClick", function() zoomAtCenter(zoom / ZOOM_STEP) end)
     local zoomReset = T.CreateGhostButton(zoomBar, "", ZW, TOOL)
@@ -2103,7 +2090,8 @@ local function createFrame()
         GameTooltip:Show()
     end)
     zoomReset:HookScript("OnLeave", function() GameTooltip_Hide() end)
-    local zoomIn = T.CreateToolButton(zoomBar, "plusBold", TOOL, ns.L["Zoom in"])
+    local zoomIn = T.CreateToolButton(zoomBar, "plusBold", TOOL, ns.L["Zoom in"],
+        { atlas = { "common-icon-zoomin" }, inset = 6 })
     zoomIn:SetPoint("LEFT", zoomReset, "RIGHT", GAP, 0)
     zoomIn:SetScript("OnClick", function() zoomAtCenter(zoom * ZOOM_STEP) end)
     -- the tree on the whole screen (and back)
