@@ -2146,15 +2146,20 @@ local function createFrame()
         syncHolder()
         treeBarUpdate()
         -- (1.5.3) the scroll frame learns the new size of what it scrolls only later: told now, and the spot set
-        -- again on the next frame, else the scroll got cut to the old size and the zoom drifted off the cursor
+        -- again as soon as it has (OnScrollRangeChanged, before the frame is drawn), else the scroll got cut to the old
+        -- size and the zoom drifted off the cursor
         if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
         local tx, ty = offX + contentX * zoom - cx, offY + contentY * zoom - cy
+        local target = { tx, ty, GetTime and GetTime() or 0 }
+        treeScroll.zoomTarget = target
         scrollTo(treeScroll, tx, ty)
-        local token = {}
-        treeScroll.zoomToken = token
+        -- (a client that doesn't send it: the next frame, still only if nothing has used it)
         if C_Timer and C_Timer.After then
             C_Timer.After(0, function()
-                if treeScroll.zoomToken == token then scrollTo(treeScroll, tx, ty) end
+                if treeScroll.zoomTarget == target then
+                    treeScroll.zoomTarget = nil
+                    scrollTo(treeScroll, tx, ty)
+                end
             end)
         end
         showZoom()
@@ -2165,6 +2170,13 @@ local function createFrame()
 
     -- Wheel: zoom, centered on the cursor (the point under the cursor doesn't move). Shift+wheel: scrolls
     -- sideways; Ctrl+wheel: scrolls vertically. Drag the background to move the view.
+    treeScroll:HookScript("OnScrollRangeChanged", function(self)
+        local t = self.zoomTarget
+        if t then
+            self.zoomTarget = nil
+            if not GetTime or GetTime() - t[3] < 0.5 then scrollTo(self, t[1], t[2]) end
+        end
+    end)
     treeScroll:SetScript("OnMouseWheel", function(self, delta)
         local x, y = self:GetHorizontalScroll(), self:GetVerticalScroll()
         if IsShiftKeyDown() then

@@ -228,12 +228,15 @@ function Instance:fitNodeText(b)
         return n / (perUnit * eff)
     end)
     if okPx and px then edge = px end
-    if b.edgeWidth ~= edge then
+    -- (1.5.4) while the wheel is turning the edge keeps its last size (rebuilding every card's edge at each step made
+    -- the zoom stutter); it is fitted once the zoom comes to rest (SetZoom)
+    if b.edgeWidth ~= edge and not (self.deferEdges and b.edgeWidth) then
         b.edgeWidth = edge
         b:SetCardEdge(edge)
     end
     -- zoomed out the edge is wider in canvas units: the icon and the title start inside it, never on it
-    if compact and b.compactEdge ~= edge then
+    if compact and b.compactEdge ~= b.edgeWidth then
+        edge = b.edgeWidth or edge
         b.compactEdge = edge
         local x = edge + 6
         b.statusIcon:ClearAllPoints()
@@ -294,8 +297,21 @@ end
 
 function Instance:SetZoom(z)
     self.nodeZoom = z
+    self.deferEdges = true
     self:RefitNodes()
     self:RefitRails()
+    local token = {}
+    self.zoomRest = token
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.15, function()
+            if self.zoomRest ~= token then return end
+            self.deferEdges = false
+            self:RefitNodes()
+        end)
+    else
+        self.deferEdges = false
+        self:RefitNodes()
+    end
 end
 
 local function onNodeClick(self, button)
