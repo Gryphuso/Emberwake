@@ -4,7 +4,7 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "2.88"
+ns.VERSION = "2.89"
 ns.PREFIX = "|cffffd100Emberwake|r: "
 function ns.Print(msg) print(ns.PREFIX .. tostring(msg)) end
 

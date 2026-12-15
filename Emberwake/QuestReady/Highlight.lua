@@ -321,7 +321,11 @@ local function updateView(kind)
     -- Nor where one of OpenMap's own pins marks the spot already (Ctrl-click on its map: its pin is the mark)
     local openMapPin = visible and not icon and kind == "world" and ns.OpenMapPinAt and ns.OpenMapPinAt(t)
     if openMapPin then view.kind = "OpenMap's pin" end
-    local ownPin = visible and not icon and not gamePin and not openMapPin and kind == "world"
+    -- Nor where Completao's (small, still) pin marks its own waypoint already
+    local completaoPin = visible and not icon and not openMapPin and kind == "world" and ns.CompletaoPinShown
+        and not (ns.IsOwnWaypoint and ns.IsOwnWaypoint(t)) and ns.CompletaoPinShown()
+    if completaoPin then view.kind = "Completao's pin" end
+    local ownPin = visible and not icon and not gamePin and not openMapPin and not completaoPin and kind == "world"
     if not ownPin and view.kind == "own pin" then view.kind = "none" end
     if ownPin then showRound(view, kind, t) else hideRound(view, kind) end
 end

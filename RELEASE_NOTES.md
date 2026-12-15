@@ -1,4 +1,4 @@
-- Completao's big bouncing pin on the world map is now always hidden; the option for it is gone. Completao's waypoint and arrow stay.
+- Completao's pin on the world map is back, but small and without the bounce, so a step you click in Completao's chain shows clearly on the map (1.4.7). Completao's waypoint and arrow stay.
 - Completao's waypoints are no longer removed by Emberwake: clicking an empty spot on the map, or picking another quest, only clears a waypoint Emberwake set itself (1.4).
 - Own drop rate on quest-item lines that Questie has no rate for (1.4.1).
 - Everything in game now says Emberwake instead of the old addon names; new command /emberwake (/qready still works) (1.4.2).
