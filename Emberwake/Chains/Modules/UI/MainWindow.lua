@@ -2164,6 +2164,7 @@ local function createFrame()
         local k = math.min(1, ((GetTime and GetTime() or 0) - g.t0) / ZOOM_GLIDE)
         local e = 1 - (1 - k) * (1 - k) -- eases out
         placeZoom(g.from * (g.to / g.from) ^ e, g.cx, g.cy, g.contentX, g.contentY)
+        mainTreeView:GlideText(zoom) -- (1.5.6) the titles grow and shrink along
         showZoom()
         if k >= 1 then
             glide = nil
