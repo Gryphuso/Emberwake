@@ -295,8 +295,15 @@ function Instance:RefitRails()
     end
 end
 
-function Instance:SetZoom(z)
+-- `now`: the zoom has come to rest (the main window's glide): everything fitted at once
+function Instance:SetZoom(z, now)
     self.nodeZoom = z
+    if now then
+        self.zoomRest, self.deferEdges = nil, false
+        self:RefitNodes()
+        self:RefitRails()
+        return
+    end
     self.deferEdges = true
     self:RefitNodes()
     self:RefitRails()

@@ -2096,7 +2096,7 @@ local function createFrame()
     mainTreeView:SetZoom(zoom)
     syncHolder()
     -- the nodes' text follows the zoom (see COMPACT_ZOOM)
-    local function setNodeZoom(z) mainTreeView:SetZoom(z) end
+    local function setNodeZoom(z, now) mainTreeView:SetZoom(z, now) end
 
     local function maxScroll(self)
         return math.max(0, holder:GetWidth() - self:GetWidth()), math.max(0, holder:GetHeight() - self:GetHeight())
@@ -2132,38 +2132,61 @@ local function createFrame()
         scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
     end
 
-    -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is.
+    -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is. (1.5.5) Smoothly: the zoom glides there
+    -- in a short animation (a wheel turned on during it heads further). While it glides only the canvas' scale and the
+    -- scroll change, cheap; the cards' text, edges and the links are fitted once, when it comes to rest.
+    local ZOOM_GLIDE = 0.14
+    local glide -- { from, to, cx, cy, contentX, contentY, t0 } while gliding
+    local glider = CreateFrame("Frame")
+    local function placeZoom(z, cx, cy, contentX, contentY)
+        zoom = z
+        ns.char.zoom = zoom
+        canvas:SetScale(zoom)
+        syncHolder()
+        -- the scroll frame learns the new size of what it scrolls only later: told now, and the spot set again as soon
+        -- as it has (OnScrollRangeChanged), else the scroll got cut to the old size and the zoom drifted off the cursor
+        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
+        local tx, ty = offX + contentX * zoom - cx, offY + contentY * zoom - cy
+        treeScroll.zoomTarget = { tx, ty, GetTime and GetTime() or 0 }
+        scrollTo(treeScroll, tx, ty)
+    end
+    local function zoomRest()
+        setNodeZoom(zoom, true)
+        treeBarUpdate()
+        showZoom()
+        local t = treeScroll.zoomTarget
+        if t then scrollTo(treeScroll, t[1], t[2]) end
+    end
+    glider:Hide()
+    glider:SetScript("OnUpdate", function(self)
+        local g = glide
+        if not g then self:Hide() return end
+        local k = math.min(1, ((GetTime and GetTime() or 0) - g.t0) / ZOOM_GLIDE)
+        local e = 1 - (1 - k) * (1 - k) -- eases out
+        placeZoom(g.from * (g.to / g.from) ^ e, g.cx, g.cy, g.contentX, g.contentY)
+        showZoom()
+        if k >= 1 then
+            glide = nil
+            self:Hide()
+            zoomRest()
+        end
+    end)
     local function zoomAt(newZoom, cx, cy)
         newZoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, newZoom))
-        if newZoom == zoom then return end
+        if newZoom == (glide and glide.to or zoom) then return end
         local x, y = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
         -- the point of the tree under (cx, cy), in the canvas' own units (the centering margin left out)
         local contentX, contentY = (x + cx - offX) / zoom, (y + cy - offY) / zoom
-        zoom = newZoom
-        ns.char.zoom = zoom
-        canvas:SetScale(zoom)
-        setNodeZoom(zoom)
-        syncHolder()
-        treeBarUpdate()
-        -- (1.5.3) the scroll frame learns the new size of what it scrolls only later: told now, and the spot set
-        -- again as soon as it has (OnScrollRangeChanged, before the frame is drawn), else the scroll got cut to the old
-        -- size and the zoom drifted off the cursor
-        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
-        local tx, ty = offX + contentX * zoom - cx, offY + contentY * zoom - cy
-        local target = { tx, ty, GetTime and GetTime() or 0 }
-        treeScroll.zoomTarget = target
-        scrollTo(treeScroll, tx, ty)
-        -- (a client that doesn't send it: the next frame, still only if nothing has used it)
-        if C_Timer and C_Timer.After then
-            C_Timer.After(0, function()
-                if treeScroll.zoomTarget == target then
-                    treeScroll.zoomTarget = nil
-                    scrollTo(treeScroll, tx, ty)
-                end
-            end)
+        if not (C_Timer and GetTime) then -- (no clock: straight there)
+            placeZoom(newZoom, cx, cy, contentX, contentY)
+            zoomRest()
+            return
         end
-        showZoom()
+        glide = { from = zoom, to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY, t0 = GetTime() }
+        glider:Show()
     end
+    -- where a wheel turn or a zoom button heads from: the end of the glide under way, else the zoom now
+    local function zoomGoal() return glide and glide.to or zoom end
     local function zoomAtCenter(newZoom)
         zoomAt(newZoom, (treeScroll:GetWidth() or 0) / 2, (treeScroll:GetHeight() or 0) / 2)
     end
@@ -2186,7 +2209,7 @@ local function createFrame()
         else
             local px, py = GetCursorPosition()
             local scale = self:GetEffectiveScale()
-            zoomAt(zoom * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP),
+            zoomAt(zoomGoal() * (delta > 0 and ZOOM_STEP or 1 / ZOOM_STEP),
                 px / scale - (self:GetLeft() or 0), (self:GetTop() or 0) - py / scale)
         end
     end)
@@ -2227,7 +2250,7 @@ local function createFrame()
     local zoomOut = T.CreateToolButton(zoomBar, "minusBold", TOOL, ns.L["Zoom out"],
         { atlas = { "common-icon-zoomout" }, inset = 10 })
     zoomOut:SetPoint("LEFT", centerButton, "RIGHT", GAP, 0)
-    zoomOut:SetScript("OnClick", function() zoomAtCenter(zoom / ZOOM_STEP) end)
+    zoomOut:SetScript("OnClick", function() zoomAtCenter(zoomGoal() / ZOOM_STEP) end)
     local zoomReset = T.CreateGhostButton(zoomBar, "", ZW, TOOL)
     zoomReset:SetPoint("LEFT", zoomOut, "RIGHT", GAP, 0)
     zoomLabel = zoomReset:GetFontString()
@@ -2242,7 +2265,7 @@ local function createFrame()
     local zoomIn = T.CreateToolButton(zoomBar, "plusBold", TOOL, ns.L["Zoom in"],
         { atlas = { "common-icon-zoomin" }, inset = 10 })
     zoomIn:SetPoint("LEFT", zoomReset, "RIGHT", GAP, 0)
-    zoomIn:SetScript("OnClick", function() zoomAtCenter(zoom * ZOOM_STEP) end)
+    zoomIn:SetScript("OnClick", function() zoomAtCenter(zoomGoal() * ZOOM_STEP) end)
     -- the tree on the whole screen (and back)
     local fullButton = T.CreateToolButton(zoomBar, "expand", TOOL, function()
         return fullscreen and ns.L["Exit full screen"] or ns.L["Full-screen tree"]

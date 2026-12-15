@@ -1,3 +1,4 @@
+- 1.5.5: the quest tree zooms smoothly, gliding to each new zoom around the cursor.
 - 1.5.4: smoother wheel zoom in the quest tree.
 - 1.5.3: wheel zoom keeps the spot under the cursor in place; quests ready to turn in have a green edge.
 - 1.5.2: no extra yellow pin of its own on the world map any more; the waypoint shows with TomTom's marker or the game's own.
