@@ -1428,7 +1428,7 @@ local function createFrame()
 
     -- Preferences: the game's gear (as on its own map and options), grey, gold on hover
     local gear = T.CreateToolButton(bar, nil, 24, ns.L["Preferences"],
-        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 8 })
+        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 12 })
     gear:SetPoint("RIGHT", minimize, "LEFT", -6, 0)
     gear:SetScript("OnClick", function() ns.Prefs_Toggle() end)
 
@@ -1441,7 +1441,7 @@ local function createFrame()
     switch:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
     switch:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.10)
     local pillIcon = switch:CreateTexture(nil, "ARTWORK")
-    pillIcon:SetSize(16, 16)
+    pillIcon:SetSize(13, 13)
     pillIcon:SetPoint("CENTER")
     -- (1.4.12) the game's own "friends" picture (two figures), not the old addon's icon
     do
@@ -2161,7 +2161,7 @@ local function createFrame()
     zoomBar:SetPoint("TOPRIGHT", treeScroll, "BOTTOMRIGHT", -14, -3) -- clear of the resize grip
     zoomBar:SetFrameLevel(treeScroll:GetFrameLevel() + 20)
     local centerButton = T.CreateToolButton(zoomBar, "center", TOOL, ns.L["Center on my current quest"],
-        { file = "Interface\\GossipFrame\\AvailableQuestIcon", inset = 10 })
+        { file = "Interface\\GossipFrame\\AvailableQuestIcon", inset = 12 })
     centerButton:SetPoint("LEFT", 0, 0)
     centerButton:SetScript("OnClick", centerOnCurrent)
     local zoomOut = T.CreateToolButton(zoomBar, "minusBold", TOOL, ns.L["Zoom out"],

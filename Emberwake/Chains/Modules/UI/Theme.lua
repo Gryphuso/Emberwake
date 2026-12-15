@@ -917,9 +917,9 @@ SHAPES.restore = { { 0, 4, 10, 2 }, { 0, -4, 10, 2 }, { -4, 0, 2, 10 }, { 4, 0, 
 SHAPES.close = { { 0, 0, 13, 2, math.pi / 4 }, { 0, 0, 13, 2, -math.pi / 4 } }
 do
     local q = math.pi / 4
-    SHAPES.chevronDown = { { -2.5, -0.5, 8, 2, -q }, { 2.5, -0.5, 8, 2, q } }
-    SHAPES.chevronRight = { { 0.5, 2.5, 8, 2, -q }, { 0.5, -2.5, 8, 2, q } }
-    SHAPES.chevronLeft = { { -0.5, 2.5, 8, 2, q }, { -0.5, -2.5, 8, 2, -q } }
+    SHAPES.chevronDown = { { -2, -0.5, 6, 2, -q }, { 2, -0.5, 6, 2, q } }
+    SHAPES.chevronRight = { { 0.5, 2, 6, 2, -q }, { 0.5, -2, 6, 2, q } }
+    SHAPES.chevronLeft = { { -0.5, 2, 6, 2, q }, { -0.5, -2, 6, 2, -q } }
 end
 T.SHAPES = SHAPES
 
@@ -939,8 +939,9 @@ function T.SetShape(b, kind)
             t:ClearAllPoints()
             local dx, dy = 0, 0
             if layer == "shadow" then dx, dy = 1, -1 end
-            t:SetPoint("CENTER", b, b.glyphAnchor or "CENTER", r[1] + dx + (b.glyphX or 0), r[2] + dy + (b.glyphY or 0))
-            t:SetSize(r[3], r[4])
+            local k = b.shapeScale or 1
+            t:SetPoint("CENTER", b, b.glyphAnchor or "CENTER", r[1] * k + dx + (b.glyphX or 0), r[2] * k + dy + (b.glyphY or 0))
+            t:SetSize(math.max(1.5, r[3] * k), math.max(1.5, r[4] * k))
             if t.SetRotation then pcall(t.SetRotation, t, r[5] or 0) end
             if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, true) end
             t.isShadow = layer == "shadow"
@@ -970,16 +971,14 @@ local function shapeUsable(kind)
     end
     return true
 end
--- the arrows: the game's own small gold menu arrow (as in its chat and drop-down menus), turned to point the way
-local ARROW_FILE = "Interface\\ChatFrame\\ChatFrameExpandArrow"
-local ARROW_TURN = { chevronRight = 0, chevronDown = -math.pi / 2, chevronLeft = math.pi }
+-- the arrows: the small refined arrow of the game's own drop-down buttons, turned to point the way; where the
+-- client hasn't got it, a small crisp chevron
+local ARROW_ATLAS = "common-dropdown-c-button-hover-arrow"
+local ARROW_TURN = { chevronDown = 0, chevronRight = math.pi / 2, chevronLeft = -math.pi / 2 }
 local arrowOK
 local function arrowUsable(glyph)
     if not ARROW_TURN[glyph] then return false end
-    if arrowOK == nil then
-        local ok, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(ARROW_FILE) end)
-        arrowOK = (ok and id ~= nil and shapeUsable("close")) and true or false
-    end
+    if arrowOK == nil then arrowOK = (T.HasAtlas(ARROW_ATLAS) and shapeUsable("close")) and true or false end
     return arrowOK
 end
 function T.SetGlyph(b, glyph, anchor, ox, oy, color)
@@ -993,12 +992,12 @@ function T.SetGlyph(b, glyph, anchor, ox, oy, color)
         b.shape = nil
         if not b.arrowTex then b.arrowTex = b:CreateTexture(nil, "OVERLAY", nil, 3) end
         local t = b.arrowTex
-        t:SetTexture(ARROW_FILE)
-        t:SetSize(16, 16)
+        t:SetAtlas(ARROW_ATLAS)
+        t:SetSize(11, 7)
         t:ClearAllPoints()
         t:SetPoint("CENTER", b, b.glyphAnchor, b.glyphX, b.glyphY)
         pcall(t.SetRotation, t, ARROW_TURN[glyph])
-        if b.hovered then t:SetVertexColor(1, 1, 0.85) else t:SetVertexColor(1, 0.92, 0.70) end
+        if b.hovered then t:SetVertexColor(1, 1, 1) else t:SetVertexColor(1, 0.90, 0.65) end
         t:Show()
         b.glyph = glyph
         return
@@ -1034,6 +1033,7 @@ end
 function T.CreateToolButton(parent, glyph, size, tip, path)
     local b = flatButton(parent, nil, size or 24, size or 24, "ghost")
     b.glyphThickness, b.glyphColor = 2, "gold"
+    b.shapeScale = 0.8 -- (1.4.12) every small control's picture about as big as the game's zoom magnifier
     local fileOK, atlas = false, nil
     if type(path) == "table" then
         -- the game's own art: the first atlas of the list the client has, else a file
