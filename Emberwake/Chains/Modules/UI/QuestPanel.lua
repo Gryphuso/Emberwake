@@ -8,7 +8,7 @@ local T = ns.Theme
 local detail, parentFrame, treeScroll, current, leftOff, companion
 -- the text's scroll bar only shows when the text doesn't fit; without it the text gets its room
 local scrollBar, scrollBottom = false, 38
-local PAGE_MARGIN = 30 -- the text keeps this far from the page's edges, clear of the burnt rim
+local PAGE_MARGIN = 16 -- the text keeps this far from the page's edges
 local function anchorScroll()
     -- the parchment page ends above the action bar; the text keeps clear of its burnt edges
     detail.page:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", -6, scrollBottom)

@@ -201,6 +201,7 @@ function Instance:fitNodeText(b)
         b.money:SetShown(not compact)
     end
     for _, icon in ipairs(b.icons) do icon:SetShown(icon.wanted and not compact) end
+    b.badge:SetShown(b.badgeWanted == true and not compact) -- (elite, dungeon) too small to read when zoomed out
 end
 
 -- Resizes the title for every node already drawn, for the zoom now in effect (see SetZoom).
@@ -430,13 +431,13 @@ function Instance:Render(quests, filterFn, selected)
             b.badge:SetTexture("Interface\\Icons\\INV_Misc_Head_Dragon_01")
             b.badge:SetTexCoord(0.07, 0.93, 0.07, 0.93)
             b.badge:SetVertexColor(1, 1, 1)
-            b.badge:Show()
+            b.badgeWanted = true
         elseif n.quest.dungeon then
             T.SetArt(b.badge, { "Dungeon" }, "Interface\\LFGFrame\\LFGIcon-Dungeon")
             b.badge:SetVertexColor(1, 1, 1)
-            b.badge:Show()
+            b.badgeWanted = true
         else
-            b.badge:Hide()
+            b.badgeWanted = false
         end
         b.readyToTurnIn = ready
         b.ready:Hide() -- the quest icon says it now (a gold ?)

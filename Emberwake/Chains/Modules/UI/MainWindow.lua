@@ -29,7 +29,7 @@ local BAR_H = 58 -- the window's header: the game's title strip (TITLE_H) and a 
 local TITLE_H = 22
 local MEDALLION = 62 -- the round portrait in the top-left corner (the game's window template)
 ns.TOOLBAR_Y = 44 -- the toolbar's first row, under the title, its line of levels and progress, and the divider
-local LIST_TOP = 102 -- the side panel's list starts under the header and the collapse button
+local LIST_TOP = 68 -- the side panel's list starts under the header bar (the collapse button sits beside its filter)
 -- The side panel collapses to a strip of icons (a tooltip gives each one's name)
 local COLLAPSED_W, ICON_BTN_H, TOGGLE_H = 64, 30, 20
 local function collapsed() return ns.char and ns.char.sideCollapsed and true or false end
@@ -518,7 +518,7 @@ local function refreshList()
     zoneBox:SetShown(not narrow)
     if not narrow then
         zoneBox:SetPoint("TOPLEFT", 0, -y)
-        zoneBox:SetWidth(listW)
+        zoneBox:SetWidth(listW - 32) -- the collapse button is on its right
         y = y + zoneBox:GetHeight() + 6
     end
 
@@ -1312,7 +1312,7 @@ local function createFrame()
         sideLine:SetPoint("TOPLEFT", body, "TOPLEFT", right, -BAR_H)
         sideLine:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", right, 0)
         collapseButton:ClearAllPoints()
-        collapseButton:SetPoint("TOPRIGHT", body, "TOPLEFT", right - 12, -(BAR_H + 10))
+        collapseButton:SetPoint("TOPRIGHT", body, "TOPLEFT", right - 12, -(BAR_H + 7))
     end
     placeSide()
 
@@ -1562,7 +1562,7 @@ local function createFrame()
         if i == 1 then
             tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 12, native and 2 or 0)
         else
-            tab:SetPoint("LEFT", frame.tabs[i - 1], "RIGHT", native and -14 or 2, 0)
+            tab:SetPoint("LEFT", frame.tabs[i - 1], "RIGHT", native and -6 or 2, 0)
         end
         tab:SetScript("OnClick", function(self)
             if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
@@ -1581,12 +1581,11 @@ local function createFrame()
         for _, tab in ipairs(frame.tabs) do
             local n = counts and counts[tab.kind]
             tab:SetText(n and n > 0 and ("%s (%d)"):format(tab.label, n) or tab.label)
-            if tab.native and _G.PanelTemplates_TabResize then
-                pcall(_G.PanelTemplates_TabResize, tab, 0)
-            else
-                local fs = tab:GetFontString()
-                tab:SetWidth(math.max(70, (fs and fs:GetStringWidth() or 60) + 24))
-            end
+            if tab.native and _G.PanelTemplates_TabResize then pcall(_G.PanelTemplates_TabResize, tab, 0) end
+            -- never narrower than its words (the template's own sizing can leave them cut)
+            local fs = tab:GetFontString()
+            local need = (fs and fs:GetStringWidth() or 60) + (tab.native and 40 or 24)
+            if (tab:GetWidth() or 0) < need then tab:SetWidth(math.max(70, need)) end
             paintTab(tab, tab.kind == open)
         end
     end
