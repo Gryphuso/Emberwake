@@ -389,8 +389,14 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
                 pcall(function()
                     local mask = b:CreateMaskTexture()
                     mask:SetAtlas("UI-HUD-ActionBar-IconFrame-Mask")
-                    mask:SetAllPoints(b.roundIcon)
+                    -- the mask at its own size (scaled as the icon is from 45), centred: stretched onto the icon
+                    -- it cut a dark ring between the picture and the frame
+                    local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("UI-HUD-ActionBar-IconFrame-Mask")
+                    b.maskW = info and info.width and info.width > 0 and info.width or 64
+                    b.maskH = info and info.height and info.height > 0 and info.height or 64
+                    mask:SetPoint("CENTER", b.roundIcon, "CENTER")
                     b.roundIcon:AddMaskTexture(mask)
+                    b.roundMask = mask
                 end)
             end
         else
@@ -405,6 +411,7 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
     b.roundIcon:ClearAllPoints()
     if x then b.roundIcon:SetPoint("CENTER", b, "LEFT", x, 0) else b.roundIcon:SetPoint("CENTER", 0, 0) end
     b.roundIcon:SetSize(S, S)
+    if b.roundMask then b.roundMask:SetSize(b.maskW * S / 45, b.maskH * S / 45) end
     b.disc:ClearAllPoints()
     b.disc:SetPoint("CENTER", b.roundIcon, "CENTER")
     b.disc:SetSize(S, S)

@@ -241,9 +241,8 @@ function Instance:RefitNodes()
     for _, b in ipairs(self.nodeButtons) do self:fitNodeText(b) end
 end
 
--- (1.4.12) the links' widths in whole screen pixels at the zoom in effect: the line 3 pixels on a 1080p screen (its
--- dark bed 2 more), the same on every link and at every zoom (a width in canvas units came out 2 or 3 pixels by
--- where the line fell)
+-- (1.4.12) the links' widths: 3 canvas units (its dark bed 2 more), so they scale with the zoom like the cards and
+-- arrowheads, rounded to whole screen pixels at the zoom in effect so every link is exactly as thick as the others
 function Instance:railWidths()
     local core, bed = RAIL_W, RAIL_W + 2
     pcall(function()
@@ -251,8 +250,10 @@ function Instance:railWidths()
         local eff = self.canvas:GetEffectiveScale()
         if not physH or physH <= 0 or not eff or eff <= 0 then return end
         local perUnit = physH / 768
-        local n = math.max(2, math.floor(perUnit * 2.1 + 0.5))
-        core, bed = n / (perUnit * eff), (n + 2) / (perUnit * eff)
+        -- (the canvas's scale holds the zoom, so the lines grow and shrink with the cards and arrowheads)
+        local n = math.max(1, math.floor(RAIL_W * perUnit * eff + 0.5))
+        local nb = math.max(n + 1, math.floor((RAIL_W + 2) * perUnit * eff + 0.5))
+        core, bed = n / (perUnit * eff), nb / (perUnit * eff)
     end)
     self.railCore, self.railBed = core, bed
 end
