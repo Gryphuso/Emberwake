@@ -342,12 +342,101 @@ function T.SigilBackground(f)
         edge:SetFrameLevel(f:GetFrameLevel() + 8)
         if edge.SetBackdrop then
             edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
-            edge:SetBackdropBorderColor(0.42, 0.40, 0.36, 1)
+            edge:SetBackdropBorderColor(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], 1)
         end
         if edge.EnableMouse then edge:EnableMouse(false) end
         f.ewEdge = edge
     end
     return rock, shade
+end
+
+-- The map of a zone or dungeon behind the quest tree, as an old chart: the client's own map art (the tiles of its
+-- world map), in sepia under a dark veil, scaled to cover the area and still while the tree moves. :SetMap(uiMapID)
+-- shows one (nil or a map without art: nothing, the stone stays). Every map call is guarded: a client that has no
+-- such map, or no art for it, raises errors there.
+function T.MapBackdrop(f)
+    local clip = CreateFrame("Frame", nil, f)
+    clip:SetAllPoints()
+    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+    clip:EnableMouse(false)
+    local sheet = CreateFrame("Frame", nil, clip)
+    sheet:SetPoint("CENTER")
+    local tiles = {}
+    -- a dark veil over the map, darker at the edges, so the quests stay easy to read
+    local veil = clip:CreateTexture(nil, "OVERLAY", nil, 1)
+    veil:SetAllPoints()
+    veil:SetColorTexture(0.02, 0.015, 0.01, 0.45)
+    local edges = {}
+    for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local e = clip:CreateTexture(nil, "OVERLAY", nil, 2)
+        e:SetPoint(side)
+        if i <= 2 then
+            e:SetPoint("LEFT") e:SetPoint("RIGHT") e:SetHeight(60)
+            T.Gradient(e, "VERTICAL", { 0, 0, 0, i == 1 and 0 or 0.65 }, { 0, 0, 0, i == 1 and 0.65 or 0 })
+        else
+            e:SetPoint("TOP") e:SetPoint("BOTTOM") e:SetWidth(80)
+            T.Gradient(e, "HORIZONTAL", { 0, 0, 0, i == 3 and 0.65 or 0 }, { 0, 0, 0, i == 3 and 0 or 0.65 })
+        end
+        edges[i] = e
+    end
+    clip:Hide()
+    local layer -- the art layer shown: its size, to fit it to the area
+    local function fit()
+        if not layer then return end
+        local w, h = clip:GetWidth() or 0, clip:GetHeight() or 0
+        if w < 1 or h < 1 then return end
+        local scale = math.max(w / layer.w, h / layer.h)
+        sheet:SetSize(layer.w * scale, layer.h * scale)
+        for _, t in ipairs(tiles) do
+            if t:IsShown() then
+                t:SetSize(t.tw * scale, t.th * scale)
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT", sheet, "TOPLEFT", t.tx * scale, -t.ty * scale)
+            end
+        end
+    end
+    clip:SetScript("OnSizeChanged", fit)
+    local api = {}
+    api.frame = clip
+    function api:SetMap(mapID)
+        if mapID == self.mapID then return end
+        self.mapID = mapID
+        layer = nil
+        for _, t in ipairs(tiles) do t:Hide() end
+        local ok, layers, files = false, nil, nil
+        if mapID and C_Map and C_Map.GetMapArtLayers and C_Map.GetMapArtLayerTextures then
+            ok, layers = pcall(C_Map.GetMapArtLayers, mapID)
+            if ok and type(layers) == "table" and layers[1] then
+                ok, files = pcall(C_Map.GetMapArtLayerTextures, mapID, 1)
+            else
+                ok = false
+            end
+        end
+        local L = ok and layers[1]
+        if not (L and type(files) == "table" and #files > 0 and (L.tileWidth or 0) > 0 and (L.tileHeight or 0) > 0) then
+            clip:Hide()
+            return
+        end
+        local cols = math.ceil(L.layerWidth / L.tileWidth)
+        for i, file in ipairs(files) do
+            local t = tiles[i]
+            if not t then
+                t = sheet:CreateTexture(nil, "BACKGROUND")
+                tiles[i] = t
+            end
+            t:SetTexture(file)
+            if t.SetDesaturated then t:SetDesaturated(true) end
+            t:SetVertexColor(0.95, 0.78, 0.52) -- sepia, as an old chart
+            t:SetAlpha(0.36)
+            t.tw, t.th = L.tileWidth, L.tileHeight
+            t.tx, t.ty = ((i - 1) % cols) * L.tileWidth, math.floor((i - 1) / cols) * L.tileHeight
+            t:Show()
+        end
+        layer = { w = L.layerWidth, h = L.layerHeight }
+        clip:Show()
+        fit()
+    end
+    return api
 end
 
 -- The window's frame: the game's metal window edge (the same as its own windows), or a dialog edge where the
@@ -419,20 +508,62 @@ end
 
 ---------------------------------------------------------------------------------------------------------- buttons
 
--- Paints a flat (ghost / danger) button for its state.
+-- One button for the whole addon (Emberwake 1.4.12): a dark bronze plate with the game's rounded tooltip edge in
+-- bronze, a soft light along its top, gold text. Under the mouse the edge turns gold and the plate lightens.
+-- "primary" (the main action of a panel) is the same plate in ember red; "danger" has red text. Every button, the
+-- drop-downs and the switches use these same colours, so nothing on the window looks borrowed from elsewhere.
+local EMBER_BACKDROP = {
+    bgFile = WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = false, edgeSize = 10,
+    insets = { left = 2, right = 2, top = 2, bottom = 2 },
+}
+T.EMBER_BACKDROP = EMBER_BACKDROP
+T.BRONZE = { 0.66, 0.53, 0.32, 1 }
+local PLATES = {
+    -- { bottom, top } of the plate, at rest and under the mouse
+    ghost = { { 0.05, 0.04, 0.03, 0.96 }, { 0.15, 0.12, 0.08, 0.96 }, { 0.09, 0.07, 0.04, 0.98 }, { 0.26, 0.20, 0.10, 0.98 } },
+    danger = { { 0.05, 0.04, 0.03, 0.96 }, { 0.15, 0.12, 0.08, 0.96 }, { 0.12, 0.03, 0.02, 0.98 }, { 0.30, 0.08, 0.05, 0.98 } },
+    primary = { { 0.24, 0.04, 0.02, 0.98 }, { 0.50, 0.11, 0.05, 0.98 }, { 0.34, 0.06, 0.03, 1 }, { 0.68, 0.17, 0.07, 1 } },
+}
+-- The plate of a box that is no button (switches, the zoom bar, the "Consolidate alts" toggle): the same edge and
+-- colours. lit: the gold edge of a control that is on.
+function T.EmberBox(f, lit)
+    if not f.SetBackdrop then return f end
+    f:SetBackdrop(EMBER_BACKDROP)
+    f:SetBackdropColor(0.06, 0.05, 0.035, 0.96)
+    if lit then f:SetBackdropBorderColor(T.rgba("gold")) else f:SetBackdropBorderColor(unpack(T.BRONZE)) end
+    return f
+end
+function T.EmberFill(tex, on, hover)
+    local p = PLATES[on and "primary" or "ghost"]
+    T.Gradient(tex, "VERTICAL", hover and p[3] or p[1], hover and p[4] or p[2])
+end
+
 local function paintButton(b)
-    if b.native then return end
     local enabled = b:IsEnabled()
     local hover = enabled and b.hovered
     local fs = b:GetFontString()
-    local danger = b.themeStyle == "danger"
-    b.fill:SetColorTexture(T.rgba(hover and "cardHover" or "card"))
-    local border = not enabled and "brass" or hover and (danger and "danger" or "gold") or (danger and "dangerDim" or "edge")
-    b:SetBackdropBorderColor(T.rgba(border))
+    local style = b.themeStyle or "ghost"
+    local p = PLATES[style] or PLATES.ghost
+    if enabled then
+        T.Gradient(b.fill, "VERTICAL", hover and p[3] or p[1], hover and p[4] or p[2])
+    else
+        T.Gradient(b.fill, "VERTICAL", { 0.04, 0.04, 0.04, 0.9 }, { 0.09, 0.09, 0.09, 0.9 })
+    end
+    if not enabled then
+        b:SetBackdropBorderColor(0.30, 0.30, 0.30, 1)
+    elseif hover then
+        b:SetBackdropBorderColor(T.rgba("gold"))
+    elseif style == "primary" then
+        b:SetBackdropBorderColor(0.85, 0.62, 0.25, 1)
+    else
+        b:SetBackdropBorderColor(unpack(T.BRONZE))
+    end
+    if b.shine then b.shine:SetAlpha(enabled and (hover and 0.22 or 0.12) or 0.04) end
     if fs then
         if not enabled then fs:SetTextColor(T.rgba("locked"))
-        elseif danger then fs:SetTextColor(T.rgba("danger"))
-        else fs:SetTextColor(T.rgba(hover and "text" or "gold")) end
+        elseif style == "danger" then fs:SetTextColor(1, hover and 0.35 or 0.25, hover and 0.30 or 0.20)
+        elseif style == "primary" then fs:SetTextColor(1, hover and 1 or 0.92, hover and 0.9 or 0.70)
+        else fs:SetTextColor(T.rgba(hover and "goldLight" or "gold")) end
     end
     if b.icon then b.icon:SetDesaturated(not enabled) end
 end
@@ -446,53 +577,21 @@ local function addIcon(b, icon, h)
     if type(icon) == "string" and icon:find("^Interface\\Icons\\") then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 end
 
--- The game's red button (UIPanelButtonTemplate): the main actions.
-local function nativeButton(parent, text, w, h, icon)
-    local b, native = T.TryTemplate("Button", nil, parent, "UIPanelButtonTemplate", "BackdropTemplate")
-    b:SetSize(w or 120, h or 22)
-    b.native = native
-    if not native then
-        b.themeStyle = "ghost"
-        b:SetBackdrop(BACKDROP)
-        b.fill = b:CreateTexture(nil, "BACKGROUND")
-        b.fill:SetPoint("TOPLEFT", 1, -1)
-        b.fill:SetPoint("BOTTOMRIGHT", -1, 1)
-        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        b:SetFontString(fs)
-        b:HookScript("OnEnter", function(self) self.hovered = true; paintButton(self) end)
-        b:HookScript("OnLeave", function(self) self.hovered = false; paintButton(self) end)
-    end
-    local fs = b:GetFontString()
-    if icon then
-        addIcon(b, icon, h or 22)
-        if fs then
-            fs:ClearAllPoints()
-            fs:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
-            fs:SetPoint("RIGHT", -6, 0)
-            fs:SetJustifyH("CENTER")
-        end
-    end
-    if fs then fs:SetWordWrap(false) end
-    if text then b:SetText(text) end
-    if not native then paintButton(b) end
-    return b
-end
-
--- A flat dark button with a thin edge, gold text (white on hover): drop-downs and secondary actions, like the
--- game's own filter buttons. style: "ghost" or "danger" (red text).
 local function flatButton(parent, text, w, h, style, icon)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(w or 120, h or 22)
-    b:SetBackdrop(BACKDROP)
+    b:SetBackdrop(EMBER_BACKDROP)
     b:SetBackdropColor(0, 0, 0, 0)
     b.themeStyle = style
     b.fill = b:CreateTexture(nil, "BACKGROUND")
-    b.fill:SetPoint("TOPLEFT", 1, -1)
-    b.fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    b.shade = b:CreateTexture(nil, "BORDER")
-    b.shade:SetPoint("TOPLEFT", b.fill, "LEFT")
-    b.shade:SetPoint("BOTTOMRIGHT", b.fill, "BOTTOMRIGHT")
-    b.shade:SetColorTexture(0, 0, 0, 0.25)
+    b.fill:SetPoint("TOPLEFT", 3, -3)
+    b.fill:SetPoint("BOTTOMRIGHT", -3, 3)
+    -- a thin light along the top, as on the game's own bevelled buttons
+    b.shine = b:CreateTexture(nil, "BORDER")
+    b.shine:SetPoint("TOPLEFT", 3, -3)
+    b.shine:SetPoint("TOPRIGHT", -3, -3)
+    b.shine:SetHeight(1)
+    b.shine:SetColorTexture(1, 0.92, 0.70, 1)
     local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     T.Font(fs, "body")
     fs:SetWordWrap(false)
@@ -508,6 +607,7 @@ local function flatButton(parent, text, w, h, style, icon)
         fs:SetPoint("RIGHT", -6, 0)
         fs:SetJustifyH("CENTER")
     end
+    if b.SetPushedTextOffset then b:SetPushedTextOffset(1, -1) end
     if text then b:SetText(text) end
     b:HookScript("OnEnter", function(self) self.hovered = true; paintButton(self) end)
     b:HookScript("OnLeave", function(self) self.hovered = false; paintButton(self) end)
@@ -525,9 +625,20 @@ local function flatButton(parent, text, w, h, style, icon)
     return b
 end
 
+-- The main action of a panel: the ember-red plate (it used to be the game's red UIPanelButtonTemplate, which mixed
+-- a second button style into the window).
+local function nativeButton(parent, text, w, h, icon)
+    return flatButton(parent, text, w, h, "primary", icon)
+end
+
 function T.CreateGoldButton(parent, text, w, h, icon) return nativeButton(parent, text, w, h, icon) end
 function T.CreateGhostButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "ghost", icon) end
 function T.CreateDangerButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "danger", icon) end
+-- turns a button into another of the three looks
+function T.SetButtonStyle(b, style)
+    b.themeStyle = style
+    if b.fill then paintButton(b) end
+end
 
 -- Action icons: the game's own pictures for each action.
 local ACTIONS = {
@@ -556,7 +667,7 @@ end
 -- from the original look ("wood" / "stone") and is no longer used. A tooltip (b.tip) says what it does.
 function T.CreatePlateButton(parent, text, w, h, material, iconKind)
     h = h or 24
-    local b = nativeButton(parent, nil, w or 150, h)
+    local b = flatButton(parent, nil, w or 150, h, "ghost")
     -- Emberwake: the game's own buttons carry a word only (an icon on a red button mixes two styles); the icon
     -- kind is kept for callers that ask for it, but not drawn
     if iconKind and false then

@@ -14,7 +14,7 @@ if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains
 -- the values change elsewhere).
 function ns.FilterMenu(parent, spec)
     local T = ns.Theme
-    local button = T.CreateGhostButton(parent, nil, 110, 22)
+    local button = T.CreateGhostButton(parent, nil, 110, 24)
     local label = button:GetFontString()
     if label then
         label:ClearAllPoints()
@@ -28,7 +28,7 @@ function ns.FilterMenu(parent, spec)
     menu:SetFrameStrata("DIALOG")
     menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
     if menu.SetBackdrop then
-        T.Style(menu, "slate", "brass")
+        T.EmberBox(menu)
     end
     menu:Hide()
     button.menu = menu

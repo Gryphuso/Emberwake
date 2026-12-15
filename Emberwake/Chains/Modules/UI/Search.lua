@@ -959,12 +959,29 @@ function ns.Search_Create(parent)
     }
     local function layoutForm()
         local width = panel:GetWidth() - 8
-        if width <= 0 then return end
+        if width <= 0 and not ns.HEADER_TOOL_X then return end
         -- the box and the filters are in every table view (an entry's list uses the tree's toolbar, above it)
         local formed = mode ~= "entry"
         box:SetShown(formed)
         filters:SetShown(formed)
-        local h = formed and ns.FlowLayout(panel, formItems, 8, 28, width, 12, 6) or -8
+        local h = -8
+        if formed and ns.HEADER_TOOL_X then
+            -- (Emberwake 1.4.12) in the window's header bar, where the tree has its search and filters
+            local holder = panel:GetParent()
+            box:SetWidth(200)
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", holder, "TOPLEFT", ns.HEADER_TOOL_X, ns.HEADER_TOOL_Y + 2)
+            filters:ClearAllPoints()
+            filters:SetPoint("TOPLEFT", holder, "TOPLEFT", ns.HEADER_TOOL_X + 212, ns.HEADER_TOOL_Y)
+        elseif formed then
+            h = ns.FlowLayout(panel, formItems, 8, 28, width, 12, 6)
+        end
+        -- the table's dark background starts under the title (the title no longer sits on its edge)
+        if panel.back then
+            panel.back:ClearAllPoints()
+            panel.back:SetPoint("TOPLEFT", 0, mode == "entry" and 0 or -24)
+            panel.back:SetPoint("BOTTOMRIGHT")
+        end
         local lined = formed and panel.summary.Refresh()
         if lined then
             panel.summary:ClearAllPoints()
@@ -1108,7 +1125,12 @@ function ns.Search_Create(parent)
     end)
 
     -- the same background as the quest tree's: the runic sigil over a dark veil, still as the rows scroll
-    panel.sigil = T.SigilBackground(panel)
+    panel.back = CreateFrame("Frame", nil, panel)
+    panel.back:SetPoint("TOPLEFT", 0, -24)
+    panel.back:SetPoint("BOTTOMRIGHT")
+    panel.back:SetFrameLevel(panel:GetFrameLevel())
+    panel.sigil = T.SigilBackground(panel.back)
+    layoutForm()
 
     panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     panel.scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)

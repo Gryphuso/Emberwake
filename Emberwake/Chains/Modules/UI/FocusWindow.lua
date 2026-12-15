@@ -579,7 +579,9 @@ local function retarget(q, steps, target, force, isReady)
     if not force and signature == lastSignature then return end
     lastSignature = signature
     local s = target and steps[target]
-    if s and s.loc then ns.SetWaypoint(s.loc, s.label, q.id .. ":" .. target, true) end
+    -- (1.4.12) the waypoint follows the quest only when the player focused it in the quest chains (the Focus button,
+    -- the focus window's menu): a quest picked in the game's own log or tracker, or by autofocus, puts no marker
+    if s and s.loc and ns.char and ns.char.focusMarker == q.id then ns.SetWaypoint(s.loc, s.label, q.id .. ":" .. target, true) end
 end
 
 -- Draws the window: the header (status icon, or none, and the title in a color) and the lines under it.
@@ -1051,14 +1053,19 @@ local function tellBlizzard(id)
     C_SuperTrack.SetSuperTrackedQuestID(id)
 end
 
--- `auto`: chosen by autofocus rather than by the player.
-function ns.Focus_Set(id, auto)
+-- `auto`: chosen by autofocus rather than by the player. `outside`: picked in the game's own log or tracker
+-- (Focus_FollowBlizzard): focused here too, but without our waypoint marker.
+function ns.Focus_Set(id, auto, outside)
     if not (id and C_QuestLog.IsOnQuest(id)) then return false end
     if ns.HelpersOff() then
         if not auto then ns.Print(L["Quest helpers are off: turn them on in the preferences to focus a quest."]) end
         return false
     end
     ns.char.focusQuest = id
+    local marked = not auto and not outside
+    -- our marker of the quest focused before goes when the new focus brings none of its own
+    if not marked and ns.char.focusMarker and ns.char.focusMarker ~= id and ns.ClearWaypoint then ns.ClearWaypoint() end
+    ns.char.focusMarker = marked and id or (ns.char.focusMarker == id and id or nil)
     tellBlizzard(id)
     lastSignature = nil
     idle = false
@@ -1076,6 +1083,7 @@ end
 -- stays, saying there is no quest focused (or autofocus picks the next one).
 function ns.Focus_Clear(keep)
     ns.char.focusQuest = nil
+    ns.char.focusMarker = nil
     lastSignature = nil
     sticky = {}
     held = nil
@@ -1101,7 +1109,7 @@ function ns.Focus_FollowBlizzard()
     if not (C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID) then return end
     local id = C_SuperTrack.GetSuperTrackedQuestID()
     if not id or id == 0 or id == ns.Focus_Quest() then return end
-    ns.Focus_Set(id)
+    ns.Focus_Set(id, nil, true)
 end
 
 -- Events: entering the game (the quest being focused on comes back once the log is loaded), combat, and the

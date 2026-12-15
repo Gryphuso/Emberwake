@@ -42,12 +42,13 @@ local REPEATABLE_COLOR = { 0.45, 0.80, 1.00 }
 -- strip along its left edge, the colour of its title and its edge. Each look: edge, strip, the card's bottom and top
 -- colours, the title's colour.
 local LOOKS = {
-    available = { edge = { 0.55, 0.47, 0.25 }, strip = { 1.00, 0.82, 0.00 }, bottom = { 0.05, 0.04, 0.02 }, top = { 0.17, 0.14, 0.07 }, title = { 1.00, 0.82, 0.00 }, icon = "available" },
-    active = { edge = { 0.80, 0.55, 0.12 }, strip = { 1.00, 0.66, 0.10 }, bottom = { 0.06, 0.04, 0.01 }, top = { 0.20, 0.13, 0.03 }, title = { 1.00, 1.00, 1.00 }, icon = "active" },
-    ready = { edge = { 0.85, 0.72, 0.15 }, strip = { 0.20, 1.00, 0.20 }, bottom = { 0.04, 0.06, 0.02 }, top = { 0.12, 0.18, 0.05 }, title = { 0.45, 1.00, 0.45 }, icon = "ready" },
-    done = { edge = { 0.34, 0.34, 0.32 }, strip = { 0.30, 0.80, 0.30 }, bottom = { 0.04, 0.04, 0.04 }, top = { 0.11, 0.11, 0.10 }, title = { 0.72, 0.86, 0.70 }, icon = "done" },
-    locked = { edge = { 0.26, 0.26, 0.26 }, strip = { 0.35, 0.35, 0.35 }, bottom = { 0.03, 0.03, 0.03 }, top = { 0.08, 0.08, 0.08 }, title = { 0.55, 0.55, 0.55 }, icon = "locked" },
-    missed = { edge = { 0.40, 0.14, 0.14 }, strip = { 0.75, 0.15, 0.15 }, bottom = { 0.04, 0.02, 0.02 }, top = { 0.11, 0.05, 0.05 }, title = { 0.60, 0.50, 0.50 }, icon = "missed" },
+    -- (1.4.12) fuller colours, so the cards stand out on the map behind them
+    available = { edge = { 0.90, 0.72, 0.28 }, strip = { 1.00, 0.82, 0.00 }, bottom = { 0.10, 0.07, 0.02 }, top = { 0.34, 0.25, 0.07 }, title = { 1.00, 0.85, 0.20 }, icon = "available" },
+    active = { edge = { 1.00, 0.62, 0.12 }, strip = { 1.00, 0.66, 0.10 }, bottom = { 0.12, 0.06, 0.01 }, top = { 0.40, 0.22, 0.04 }, title = { 1.00, 1.00, 1.00 }, icon = "active" },
+    ready = { edge = { 0.95, 0.80, 0.20 }, strip = { 0.20, 1.00, 0.20 }, bottom = { 0.04, 0.10, 0.02 }, top = { 0.12, 0.32, 0.06 }, title = { 0.50, 1.00, 0.50 }, icon = "ready" },
+    done = { edge = { 0.42, 0.58, 0.40 }, strip = { 0.30, 0.80, 0.30 }, bottom = { 0.04, 0.07, 0.04 }, top = { 0.13, 0.20, 0.12 }, title = { 0.78, 0.92, 0.76 }, icon = "done" },
+    locked = { edge = { 0.40, 0.40, 0.40 }, strip = { 0.40, 0.40, 0.40 }, bottom = { 0.05, 0.05, 0.05 }, top = { 0.15, 0.15, 0.15 }, title = { 0.70, 0.70, 0.70 }, icon = "locked" },
+    missed = { edge = { 0.60, 0.20, 0.18 }, strip = { 0.85, 0.18, 0.15 }, bottom = { 0.07, 0.02, 0.02 }, top = { 0.22, 0.07, 0.06 }, title = { 0.75, 0.60, 0.60 }, icon = "missed" },
 }
 local PICKED_EDGE = { 1.00, 0.82, 0.00 }
 ns.TREE_LOOKS = LOOKS -- the legend under the tree (MainWindow.lua) uses the same colours and icons
@@ -77,7 +78,8 @@ function ns.TreeIconText(kind, size)
     return ("|T%s:%d:%d|t"):format(i.file, size, size)
 end
 
-local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 22
+-- zoomed out, the title is drawn bigger so it stays about 10 px on screen (sharp, not a blur); up to 28 (at 35 %)
+local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 28
 function ns.UI_NodeTitleSize(zoom)
     local base = T.fonts.quest[2]
     if zoom >= COMPACT_ZOOM then return base end
@@ -183,11 +185,14 @@ function Instance:fitNodeText(b)
         b.text:ClearAllPoints()
         b.statusIcon:ClearAllPoints()
         if compact then
-            b.text:SetPoint("LEFT", NODE_PAD_X + 6, 0)
-            b.text:SetPoint("RIGHT", -(NODE_PAD_X - 2), 0)
-            b.statusIcon:SetPoint("LEFT", 9, 0)
-            b.statusIcon:SetSize(22, 22)
+            -- zoomed out: the whole card is the title; the quest icon sits on its top-left corner, big enough to read
+            b.text:SetPoint("LEFT", 14, 0)
+            b.text:SetPoint("RIGHT", -10, 0)
+            b.statusIcon:SetPoint("CENTER", b, "TOPLEFT", 6, -6)
+            b.statusIcon:SetSize(36, 36)
+            b.strip:SetWidth(7)
         else
+            b.strip:SetWidth(3)
             b.statusIcon:SetPoint("TOPLEFT", 8, -10)
             b.statusIcon:SetSize(18, 18)
             b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
@@ -250,8 +255,13 @@ function Instance:getNodeButton(i)
     b.pulse:SetLooping("BOUNCE")
     -- the card: the game's tooltip edge and a dark middle, on the button itself (under its text)
     b:SetBackdrop(T.TOOLTIP_BACKDROP)
-    b:SetBackdropColor(0, 0, 0, 0.95)
+    b:SetBackdropColor(0, 0, 0, 1)
     b.card = b
+    -- a shadow under the card, down and to the right, so it lifts off the map
+    b.drop = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+    b.drop:SetPoint("TOPLEFT", 5, -7)
+    b.drop:SetPoint("BOTTOMRIGHT", 7, -9)
+    b.drop:SetColorTexture(0, 0, 0, 0.55)
     b.cardState = nil
     -- the card's colour: darker at the bottom, as the game's own buttons and frames are lit from above
     b.shade = b:CreateTexture(nil, "BACKGROUND", nil, 1)
