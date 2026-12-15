@@ -196,17 +196,13 @@ function ns.ClearMapPin()
     pinState = nil
 end
 
--- Opens the world map on the location's zone and, with coordinates, leaves the spot marked.
-function ns.ShowOnMap(loc, title)
-    local map = ns.ResolveZone(loc)
-    if not map then
-        ns.Print(ns.L["No map location available for this quest giver."])
-        return false
-    end
+-- (1.4.12) Opens the world map on `map` and, with a spot (0-1), zooms in on it so the marker is in the middle.
+-- The zoom goes through the map's own scroll container where the client has it; else the map just opens.
+function ns.OpenMapAt(map, x, y)
+    if not map then return false end
     -- the map opens under our window when this covers the screen (the tree on the whole screen, a maximized quest page):
     -- put it back to its normal size so the map is seen
     if ns.UI_RestoreForMap then ns.UI_RestoreForMap() end
-    if hasCoords(loc) then ns.SetWaypoint(loc, title) else ns.ClearMapPin() end
     local opened = false
     if OpenWorldMap then
         opened = pcall(OpenWorldMap, map)
@@ -217,6 +213,47 @@ function ns.ShowOnMap(loc, title)
             WorldMapFrame:SetMapID(map)
         end)
     end
+    if opened and x and y and WorldMapFrame then
+        local function focusSpot()
+            pcall(function()
+                if WorldMapFrame:GetMapID() ~= map then return end
+                local sc = WorldMapFrame.ScrollContainer
+                if not sc then return end
+                if sc.InstantPanAndZoom and sc.GetScaleForMaxZoom then
+                    sc:InstantPanAndZoom(sc:GetScaleForMaxZoom(), x, y)
+                elseif sc.SetPanTarget then
+                    if sc.ZoomIn then sc:ZoomIn() end
+                    sc:SetPanTarget(x, y)
+                end
+            end)
+        end
+        focusSpot()
+        -- the map lays itself out a frame after it opens: zoom again then, or its own reset undoes it
+        if C_Timer and C_Timer.After then C_Timer.After(0, focusSpot) end
+    end
+    return opened
+end
+
+-- Opens the world map on the location's zone and, with coordinates, leaves the spot marked and zooms in on it.
+function ns.ShowOnMap(loc, title)
+    local map = ns.ResolveZone(loc)
+    if not map then
+        ns.Print(ns.L["No map location available for this quest giver."])
+        return false
+    end
+    local spot = hasCoords(loc)
+    if spot then ns.SetWaypoint(loc, title) else ns.ClearMapPin() end
+    local opened = ns.OpenMapAt(map, spot and loc.x / 100 or nil, spot and loc.y / 100 or nil)
+    ensurePin()
+    return opened
+end
+
+-- (1.4.12) After a waypoint set by hand in the quest page: the map opens on it (not in combat, where the map
+-- would get in the way).
+function ns.ShowWaypointSpot(loc)
+    local map = ns.ResolveMap(loc)
+    if not map or (InCombatLockdown and InCombatLockdown()) then return false end
+    local opened = ns.OpenMapAt(map, loc.x / 100, loc.y / 100)
     ensurePin()
     return opened
 end

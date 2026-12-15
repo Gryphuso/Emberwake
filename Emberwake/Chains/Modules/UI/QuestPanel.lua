@@ -650,7 +650,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
         local step = selectedStep()
         if not step then return end
         local loc = stepTarget(current, step)
-        if loc then ns.GoTo(loc, step.label) end
+        if loc and ns.GoTo(loc, step.label) then ns.ShowWaypointSpot(loc) end -- (1.4.12) and the map shows it
     end)
     detail.btnWayMenu = T.CreatePlateButton(detail.wayGroup, nil, 26, BTN_H, "wood")
     detail.btnWayMenu.stepsMenu = true
@@ -675,7 +675,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
             picked = { id = current.id, index = i }
             local step = detail.steps[i]
             local loc = stepTarget(current, step)
-            if loc then ns.GoTo(loc, step.label) end
+            if loc and ns.GoTo(loc, step.label) then ns.ShowWaypointSpot(loc) end
             render()
         end, 300)
     end)
@@ -706,7 +706,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
         ns.UI_Refresh() -- the side panel's "Saved Quests" badge counts it too
     end)
 
-    -- "Map": the chosen step (inside an instance, its entrance)
+    -- "Map": the chosen step (inside an instance, its entrance), marked and zoomed in on, as Waypoint does
     detail.btnMap = T.CreatePlateButton(detail, L["Map"], BTN_W, BTN_H, "stone", "map")
     detail.btnMap:SetScript("OnClick", function()
         local step = current and selectedStep()
