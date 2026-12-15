@@ -232,6 +232,18 @@ function Instance:fitNodeText(b)
         b.edgeWidth = edge
         b:SetCardEdge(edge)
     end
+    -- zoomed out the edge is wider in canvas units: the icon and the title start inside it, never on it
+    if compact and b.compactEdge ~= edge then
+        b.compactEdge = edge
+        local x = edge + 6
+        b.statusIcon:ClearAllPoints()
+        b.statusIcon:SetPoint("LEFT", x, 0)
+        b.text:ClearAllPoints()
+        b.text:SetPoint("LEFT", x + 48, 0)
+        b.text:SetPoint("RIGHT", -(edge + 6), 0)
+    elseif not compact then
+        b.compactEdge = nil
+    end
     for _, icon in ipairs(b.icons) do icon:SetShown(icon.wanted and not compact) end
     b.badge:SetShown(b.badgeWanted == true and not compact) -- (elite, dungeon) too small to read when zoomed out
 end
