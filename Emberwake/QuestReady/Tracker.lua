@@ -1268,6 +1268,23 @@ local function placeChain(row)
 end
 T.PlaceChain = placeChain
 
+-- (Emberwake 1.4.12) the quest's link in the chat box, as shift-click does in the game's quest log: added to what is
+-- being typed, or a new line opened with it
+local function linkInChat(id, title)
+    local link
+    if GetQuestLink then
+        local ok, l = pcall(GetQuestLink, id)
+        if ok and type(l) == "string" and l ~= "" then link = l end
+    end
+    link = link or ("[" .. (title or ("Quest " .. id)) .. "]")
+    local inserted = false
+    if ChatEdit_InsertLink then
+        local ok, r = pcall(ChatEdit_InsertLink, link)
+        inserted = ok and r and true or false
+    end
+    if not inserted and ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, link) end
+end
+
 local function openQuestMenu(row)
     local id = row.id
     if type(id) ~= "number" then return end
@@ -1278,6 +1295,7 @@ local function openQuestMenu(row)
         root:CreateButton(isActive and "Not active any more" or "Make active (on top, the arrow points to it)",
             ns.Protect("trackerSelect", function() T.ToggleActive(id) end))
         root:CreateButton("Open the quest", ns.Protect("trackerOpen", function() openQuest(id) end))
+        root:CreateButton("Link in chat", ns.Protect("trackerLink", function() linkInChat(id, row.plainTitle) end))
         local api = completao()
         local okHas, has = false, false
         if api then okHas, has = pcall(api.HasQuest, id) end
