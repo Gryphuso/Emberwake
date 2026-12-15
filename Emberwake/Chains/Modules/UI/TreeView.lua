@@ -240,9 +240,48 @@ function Instance:RefitNodes()
     for _, b in ipairs(self.nodeButtons) do self:fitNodeText(b) end
 end
 
+-- (1.4.12) the links' widths in whole screen pixels at the zoom in effect: the line 3 pixels on a 1080p screen (its
+-- dark bed 2 more), the same on every link and at every zoom (a width in canvas units came out 2 or 3 pixels by
+-- where the line fell)
+function Instance:railWidths()
+    local core, bed = RAIL_W, RAIL_W + 2
+    pcall(function()
+        local _, physH = GetPhysicalScreenSize()
+        local eff = self.canvas:GetEffectiveScale()
+        if not physH or physH <= 0 or not eff or eff <= 0 then return end
+        local perUnit = physH / 768
+        local n = math.max(2, math.floor(perUnit * 2.1 + 0.5))
+        core, bed = n / (perUnit * eff), (n + 2) / (perUnit * eff)
+    end)
+    self.railCore, self.railBed = core, bed
+end
+
+function Instance:placeRail(t)
+    local g = t.geo
+    if not g then return end
+    local w = g.core and (self.railCore or RAIL_W) or (self.railBed or RAIL_W + 2)
+    local half = w / 2
+    t:ClearAllPoints()
+    if g.y1 == g.y2 then
+        t:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", math.min(g.x1, g.x2) - half, -(g.y1 - half))
+        t:SetSize(math.abs(g.x2 - g.x1) + w, w)
+    else
+        t:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", g.x1 - half, -(math.min(g.y1, g.y2) - half))
+        t:SetSize(w, math.abs(g.y2 - g.y1) + w)
+    end
+end
+
+function Instance:RefitRails()
+    self:railWidths()
+    for _, t in ipairs(self.rails) do
+        if t:IsShown() then self:placeRail(t) end
+    end
+end
+
 function Instance:SetZoom(z)
     self.nodeZoom = z
     self:RefitNodes()
+    self:RefitRails()
 end
 
 local function onNodeClick(self, button)
@@ -556,23 +595,19 @@ function Instance:Render(quests, filterFn, selected)
         return t
     end
     local function lit(k) return { math.min(1, railColor[1] * k), math.min(1, railColor[2] * k), math.min(1, railColor[3] * k), 1 } end
+    self:railWidths()
     local function rail(x1, y1, x2, y2)
         if x1 == x2 and y1 == y2 then return end
         for pass = 1, 2 do
             railCount = railCount + 1
             local core = pass == 2
             local t = tex(rails, railCount, "BORDER", core and 2 or 1)
-            local w = core and RAIL_W or RAIL_W + 2
-            local half = w / 2
             t.isCore = core
-            if y1 == y2 then
-                t:SetPoint("TOPLEFT", canvas, "TOPLEFT", math.min(x1, x2) - half, -(y1 - half))
-                t:SetSize(math.abs(x2 - x1) + w, w)
-                if core then T.Gradient(t, "VERTICAL", lit(0.62), lit(1.2)) end
-            else
-                t:SetPoint("TOPLEFT", canvas, "TOPLEFT", x1 - half, -(math.min(y1, y2) - half))
-                t:SetSize(w, math.abs(y2 - y1) + w)
-                if core then T.Gradient(t, "HORIZONTAL", lit(1.2), lit(0.62)) end
+            t.geo = { x1 = x1, y1 = y1, x2 = x2, y2 = y2, core = core }
+            self:placeRail(t)
+            if core then
+                if y1 == y2 then T.Gradient(t, "VERTICAL", lit(0.62), lit(1.2))
+                else T.Gradient(t, "HORIZONTAL", lit(1.2), lit(0.62)) end
             end
             if not core then t:SetColorTexture(0, 0, 0, 0.6) end
             t:SetAlpha(railAlpha)
@@ -596,26 +631,23 @@ function Instance:Render(quests, filterFn, selected)
             t:SetAlpha(railAlpha)
         end
     end
-    -- the arrowhead: two short bars as a "v" (and their shadow), the tip at (x, y), the top of the card
-    local q = math.pi / 4
-    local ARMS = { { -3, 3, -q }, { 3, 3, q } }
+    -- where a link enters a card: no arrowhead (the tree always reads downward) but a small bronze-gold diamond set
+    -- on the card's top edge, as a rivet, with its shadow
     local function arrow(x, y)
         for pass = 1, 2 do
             local core = pass == 2
-            for _, a in ipairs(ARMS) do
-                arrowCount = arrowCount + 1
-                local t = tex(arrows, arrowCount, "ARTWORK", core and 4 or 3)
-                t:SetSize(core and 10 or 12, core and 3 or 5)
-                t:SetPoint("CENTER", canvas, "TOPLEFT", x + a[1], -(y - a[2] - 1))
-                if t.SetRotation then pcall(t.SetRotation, t, a[3]) end
-                if core then
-                    local c = lit(1.2)
-                    t:SetColorTexture(c[1], c[2], c[3], 1)
-                else
-                    t:SetColorTexture(0, 0, 0, 0.65)
-                end
-                t:SetAlpha(railAlpha)
+            arrowCount = arrowCount + 1
+            local t = tex(arrows, arrowCount, "OVERLAY", core and 4 or 3)
+            t:SetSize(core and 7 or 10, core and 7 or 10)
+            t:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+            if t.SetRotation then pcall(t.SetRotation, t, math.pi / 4) end
+            if core then
+                local c = lit(1.3)
+                t:SetColorTexture(c[1], c[2], c[3], 1)
+            else
+                t:SetColorTexture(0, 0, 0, 0.75)
             end
+            t:SetAlpha(railAlpha)
         end
     end
     local function lane(k) return ((k % 5) - 2) * 5 end
@@ -727,7 +759,7 @@ function Instance:Render(quests, filterFn, selected)
                 rail(xB, y, xB, yB)
             end
         end
-        arrow(xB, yB - 1)
+        arrow(xB, yB - 6)
     end
 
     for _, e in ipairs(layout.edges) do

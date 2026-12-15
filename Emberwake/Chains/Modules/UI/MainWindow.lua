@@ -412,8 +412,14 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
     b.roundGlow:SetPoint("CENTER", b.roundIcon, "CENTER")
     b.roundGlow:SetSize(S * 1.9, S * 1.9)
     b.ring:ClearAllPoints()
-    b.ring:SetPoint("CENTER", b.roundIcon, "CENTER")
-    if b.modernFrame then b.ring:SetSize(S * 1.02, S * 1.02) else b.ring:SetSize(S * 1.78, S * 1.78) end
+    if b.modernFrame then
+        -- as on the game's action buttons: the frame from the icon's top-left corner, 46 by 45 for a 45 icon
+        b.ring:SetPoint("TOPLEFT", b.roundIcon, "TOPLEFT", 0, 0)
+        b.ring:SetSize(S * 46 / 45, S)
+    else
+        b.ring:SetPoint("CENTER", b.roundIcon, "CENTER")
+        b.ring:SetSize(S * 1.78, S * 1.78)
+    end
     b.roundIcon:SetTexture(icon)
     b.ringOn = on and true or false
     b:paintRing()
@@ -480,7 +486,7 @@ local function getHeaderButton(i)
     b.expander:SetPoint("RIGHT", -8, 0)
     b.text = T.Text(b, "heading", "gold")
     b.count = T.Text(b, "small", "muted")
-    b.count:SetPoint("RIGHT", b, "RIGHT", -24, 0)
+    b.count:SetPoint("RIGHT", b, "RIGHT", -34, 0)
     b:SetScript("OnClick", onHeaderClick)
     b:SetScript("OnEnter", showSideTooltip)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -670,6 +676,7 @@ local function refreshList()
             h.count:Hide()
             h.icon:Hide()
             h.iconFrame:Hide()
+            if h.fold then h.fold:Hide() end
             T.SetGlyph(h, nil)
         else
             -- expanded: words only (the section icons stay for the narrow strip, where they are all there is)
@@ -693,7 +700,20 @@ local function refreshList()
                 T.Gradient(h.band, "VERTICAL", { 0.05, 0.04, 0.03, 0.95 }, { 0.17, 0.14, 0.09, 0.95 })
             end
             h.expander:Hide()
-            T.SetGlyph(h, open and "chevronDown" or "chevronRight", "RIGHT", -12, 0, "gold")
+            -- (1.4.12) the game's own quest log fold buttons (+ / -) where the client has them, else a chevron
+            local foldAtlas = open and "QuestLog-icon-shrink" or "QuestLog-icon-expand"
+            if T.HasAtlas(foldAtlas) then
+                T.SetGlyph(h, nil)
+                if not h.fold then h.fold = h:CreateTexture(nil, "OVERLAY") end
+                h.fold:SetAtlas(foldAtlas)
+                h.fold:SetSize(16, 16)
+                h.fold:ClearAllPoints()
+                h.fold:SetPoint("CENTER", h, "RIGHT", -16, 0)
+                h.fold:Show()
+            else
+                if h.fold then h.fold:Hide() end
+                T.SetGlyph(h, open and "chevronDown" or "chevronRight", "RIGHT", -14, 0, "gold")
+            end
             h.count:Show()
         end
         h.text:SetShown(not narrow)
