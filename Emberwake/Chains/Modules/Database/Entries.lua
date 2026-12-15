@@ -13,12 +13,12 @@ ns.entryList = {}
 local ICONS = "Interface\\Icons\\"
 ns.categories = {
     { id = "dungeons", name = ns.L["Dungeons"], sortByLevel = true, icon = ICONS .. "INV_Misc_Bone_HumanSkull_01" },
-    { id = "raids",    name = ns.L["Raids"], sortByLevel = true, icon = ICONS .. "INV_Misc_Head_Dragon_Black" },
-    { id = "battlegrounds", name = ns.L["Battlegrounds"], icon = ICONS .. "Ability_Warrior_BattleShout" },
-    { id = "zones",    name = ns.L["Zones"], icon = ICONS .. "Ability_Hunter_Pathfinding" },
+    { id = "raids",    name = ns.L["Raids"], sortByLevel = true, icon = ICONS .. "INV_Misc_Head_Dragon_Green" },
+    { id = "battlegrounds", name = ns.L["Battlegrounds"], icon = ICONS .. "Ability_DualWield" },
+    { id = "zones",    name = ns.L["Zones"], icon = ICONS .. "INV_Misc_Map02" },
     { id = "classes",  name = ns.L["Class Quests"], icon = ICONS .. "INV_Misc_Book_11" },
     { id = "professions", name = ns.L["Professions"], icon = ICONS .. "Trade_Engineering" },
-    { id = "races",    name = ns.L["Races"], icon = ICONS .. "Spell_Holy_PrayerOfSpirit" },
+    { id = "races",    name = ns.L["Races"], icon = ICONS .. "INV_Misc_Head_Dwarf_01" },
     { id = "events",   name = ns.L["Events"], icon = ICONS .. "INV_Misc_Gift_02" },
     { id = "misc",     name = ns.L["Miscellaneous"], icon = ICONS .. "INV_Misc_Note_02" },
 }

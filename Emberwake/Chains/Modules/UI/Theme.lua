@@ -970,10 +970,39 @@ local function shapeUsable(kind)
     end
     return true
 end
+-- the arrows: the game's own small gold menu arrow (as in its chat and drop-down menus), turned to point the way
+local ARROW_FILE = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+local ARROW_TURN = { chevronRight = 0, chevronDown = -math.pi / 2, chevronLeft = math.pi }
+local arrowOK
+local function arrowUsable(glyph)
+    if not ARROW_TURN[glyph] then return false end
+    if arrowOK == nil then
+        local ok, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(ARROW_FILE) end)
+        arrowOK = (ok and id ~= nil and shapeUsable("close")) and true or false
+    end
+    return arrowOK
+end
 function T.SetGlyph(b, glyph, anchor, ox, oy, color)
     b.glyphAnchor = anchor or b.glyphAnchor or "CENTER"
     b.glyphX, b.glyphY = ox or b.glyphX or 0, oy or b.glyphY or 0
     b.glyphColor = color or b.glyphColor
+    if b.arrowTex then b.arrowTex:Hide() end
+    if arrowUsable(glyph) then
+        for _, l in ipairs(b.glyphLines or {}) do l:Hide() end
+        for _, t in ipairs(b.shapeBars or {}) do t:Hide() end
+        b.shape = nil
+        if not b.arrowTex then b.arrowTex = b:CreateTexture(nil, "OVERLAY", nil, 3) end
+        local t = b.arrowTex
+        t:SetTexture(ARROW_FILE)
+        t:SetSize(16, 16)
+        t:ClearAllPoints()
+        t:SetPoint("CENTER", b, b.glyphAnchor, b.glyphX, b.glyphY)
+        pcall(t.SetRotation, t, ARROW_TURN[glyph])
+        if b.hovered then t:SetVertexColor(1, 1, 0.85) else t:SetVertexColor(1, 0.92, 0.70) end
+        t:Show()
+        b.glyph = glyph
+        return
+    end
     if shapeUsable(glyph) then
         for _, l in ipairs(b.glyphLines or {}) do l:Hide() end
         T.SetShape(b, glyph)

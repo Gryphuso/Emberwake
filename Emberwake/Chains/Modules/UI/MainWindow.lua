@@ -23,7 +23,7 @@ local STATUS_LABELS = {
 }
 ns.STATUS_COLORS, ns.STATUS_LABELS = STATUS_COLORS, STATUS_LABELS
 
-local HEADER_H, ENTRY_H, ENTRY_INDENT = 32, 40, 8
+local HEADER_H, ENTRY_H, ENTRY_INDENT = 40, 40, 8 -- (1.4.12) room round the framed section icon
 local NAV_H = 26 -- the four views at the top of the side panel
 local BAR_H = 58 -- the window's header: the game's title strip (TITLE_H) and a row of controls under it
 local TITLE_H = 22
@@ -374,7 +374,7 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
         -- (1.4.12) square, in the bevelled frame of the game's action buttons (its own art where the client has
         -- it, else the classic quick slot frame); the corners rounded off by the action buttons' own mask
         b.disc = b:CreateTexture(nil, "BACKGROUND", nil, 3)
-        b.disc:SetColorTexture(0, 0, 0, 0.9)
+        b.disc:SetColorTexture(0, 0, 0, 0)
         b.roundGlow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
         b.roundGlow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
         b.roundGlow:SetBlendMode("ADD")
@@ -413,7 +413,7 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
     b.roundGlow:SetSize(S * 1.9, S * 1.9)
     b.ring:ClearAllPoints()
     b.ring:SetPoint("CENTER", b.roundIcon, "CENTER")
-    if b.modernFrame then b.ring:SetSize(S * 1.06, S * 1.06) else b.ring:SetSize(S * 1.78, S * 1.78) end
+    if b.modernFrame then b.ring:SetSize(S * 1.02, S * 1.02) else b.ring:SetSize(S * 1.78, S * 1.78) end
     b.roundIcon:SetTexture(icon)
     b.ringOn = on and true or false
     b:paintRing()
@@ -675,11 +675,11 @@ local function refreshList()
             -- expanded: words only (the section icons stay for the narrow strip, where they are all there is)
             -- (1.4.12) a plate: the section's icon in a dark frame, its name in gold, the count and a chevron
             -- (1.4.12) the section's icon round in its small gold ring, as on the collapsed strip
-            ns.UI_RoundIcon(h, cat.icon, open, 20, 24)
+            ns.UI_RoundIcon(h, cat.icon, open, 22, 26)
             h.icon:Hide()
             h.iconFrame:Hide()
             h.mark:Hide()
-            h.text:SetPoint("LEFT", h, "LEFT", 40, 0)
+            h.text:SetPoint("LEFT", h, "LEFT", 44, 0)
             h.text:SetPoint("RIGHT", h.count, "LEFT", -4, 0)
             h.text:SetJustifyH("LEFT")
             h.text:SetWordWrap(false)
@@ -1428,7 +1428,7 @@ local function createFrame()
 
     -- Preferences: the game's gear (as on its own map and options), grey, gold on hover
     local gear = T.CreateToolButton(bar, nil, 24, ns.L["Preferences"],
-        { file = "Interface\\WorldMap\\Gear_64", coords = { 0, 0.5, 0, 0.5 }, inset = 6 })
+        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 8 })
     gear:SetPoint("RIGHT", minimize, "LEFT", -6, 0)
     gear:SetScript("OnClick", function() ns.Prefs_Toggle() end)
 
@@ -1443,8 +1443,16 @@ local function createFrame()
     local pillIcon = switch:CreateTexture(nil, "ARTWORK")
     pillIcon:SetSize(16, 16)
     pillIcon:SetPoint("CENTER")
-    pillIcon:SetTexture("Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend")
-    pillIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- (1.4.12) the game's own "friends" picture (two figures), not the old addon's icon
+    do
+        local pick = "Interface\\Icons\\INV_Misc_GroupNeedMore"
+        for _, f in ipairs({ "Interface\\FriendsFrame\\UI-Toast-FriendOnlineIcon", "Interface\\FriendsFrame\\UI-Toast-ChatInviteIcon" }) do
+            local ok, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(f) end)
+            if ok and id then pick = f break end
+        end
+        pillIcon:SetTexture(pick)
+        if pick:find("Icons") then pillIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    end
     local pillCheck = switch:CreateTexture(nil, "OVERLAY")
     pillCheck:SetSize(12, 12)
     pillCheck:SetPoint("BOTTOMRIGHT", 3, -3)
