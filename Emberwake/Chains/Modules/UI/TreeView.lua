@@ -80,7 +80,8 @@ function ns.TreeIconText(kind, size)
 end
 
 -- zoomed out, the title is drawn bigger so it stays about 10 px on screen (sharp, not a blur); up to 28 (at 35 %)
-local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 30
+-- (1.4.12) at most 22: three lines of it still fit inside the card's height, so far out the name never runs out of it
+local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 22
 function ns.UI_NodeTitleSize(zoom)
     local base = T.fonts.quest[2]
     if zoom >= COMPACT_ZOOM then return base end
@@ -190,8 +191,8 @@ function Instance:fitNodeText(b)
             -- title in the rest of the card
             b.statusIcon:SetPoint("LEFT", 10, 0)
             b.statusIcon:SetSize(40, 40)
-            b.text:SetPoint("LEFT", 56, 0)
-            b.text:SetPoint("RIGHT", -18, 0)
+            b.text:SetPoint("LEFT", 58, 0)
+            b.text:SetPoint("RIGHT", -22, 0)
             b.strip:SetWidth(3)
         else
             b.strip:SetWidth(3)
@@ -205,13 +206,25 @@ function Instance:fitNodeText(b)
         -- the whole name: up to three lines zoomed out, two on the full card
         b.text:SetWordWrap(true)
         if b.text.SetMaxLines then b.text:SetMaxLines(compact and 3 or 2) end
+        -- zoomed out the name may not grow past the card: what doesn't fit ends in "..."
+        b.text:SetHeight(compact and (NODE_H - 18) or 0)
         b.veil:SetPoint("BOTTOMRIGHT", compact and b.text or b.sub, "BOTTOMRIGHT", 6, -2)
         b.sub:SetShown(not compact)
         b.xp:SetShown(not compact)
         b.money:SetShown(not compact)
     end
-    -- the edge: 1.5 px on screen at any zoom (the canvas is scaled, so its width here is divided by the zoom)
+    -- the edge: a whole number of screen pixels at any zoom (about 1.5 UI px), so all four sides come out exactly as
+    -- thick (a fractional width got rounded differently per side)
     local t = 1.5 / math.max(0.1, self.nodeZoom or 1)
+    local okPx, px = pcall(function()
+        local _, physH = GetPhysicalScreenSize()
+        local eff = b:GetEffectiveScale()
+        if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
+        local perUnit = physH / 768 -- screen pixels per UI unit at scale 1
+        local n = math.max(1, math.floor(1.5 * perUnit + 0.5))
+        return n / (perUnit * eff)
+    end)
+    if okPx and px then t = px end
     if b.edgeWidth ~= t then
         b.edgeWidth = t
         b.edges[1]:SetHeight(t) b.edges[2]:SetHeight(t) b.edges[3]:SetWidth(t) b.edges[4]:SetWidth(t)

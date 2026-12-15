@@ -234,6 +234,40 @@ function T.Gradient(tex, orient, c1, c2)
     return ok
 end
 
+-- A soft light with no visible edges: it fades in on the left, out to the right, and out at the top and bottom,
+-- built from thin strips (a texture takes only a two-colour gradient). Returns a placeholder region to anchor
+-- (SetPoint/ClearAllPoints) and to show or hide; `height` is the band's fixed height.
+function T.SoftBand(parent, layer, sub, height, r, g, b, a, fadeIn)
+    local box = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+    box:SetColorTexture(0, 0, 0, 0)
+    box:SetHeight(height)
+    fadeIn = fadeIn or 60
+    local strips, n = {}, math.max(4, math.floor(height / 2))
+    local step = height / n
+    for i = 1, n do
+        local f = math.sin(math.pi * (i - 0.5) / n)
+        f = f * f
+        local y = -(i - 1) * step
+        local left = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+        left:SetPoint("TOPLEFT", box, "TOPLEFT", 0, y)
+        left:SetSize(fadeIn, step)
+        T.Gradient(left, "HORIZONTAL", { r, g, b, 0 }, { r, g, b, a * f })
+        local rest = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+        rest:SetPoint("TOPLEFT", left, "TOPRIGHT")
+        rest:SetPoint("RIGHT", box, "RIGHT")
+        rest:SetHeight(step)
+        T.Gradient(rest, "HORIZONTAL", { r, g, b, a * f }, { r, g, b, 0 })
+        strips[#strips + 1] = left
+        strips[#strips + 1] = rest
+    end
+    local show, hide = box.Show, box.Hide
+    box.Show = function(self) show(self); for _, t in ipairs(strips) do t:Show() end end
+    box.Hide = function(self) hide(self); for _, t in ipairs(strips) do t:Hide() end end
+    box.SetShown = function(self, on) if on then self:Show() else self:Hide() end end
+    box.ewStrips = strips
+    return box
+end
+
 -- A thin divider line, as between the sections of the game's own panels: its divider art where the client has it,
 -- else a line that fades out at both ends.
 function T.Divider(parent, layer)
@@ -272,20 +306,70 @@ function T.SkinScrollBar(scroll)
             if r ~= thumb and r.GetObjectType and r:GetObjectType() == "Texture" then r:SetAlpha(0) end
         end
     end
-    local track = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
-    track:SetPoint("TOP", bar, "TOP", 0, 10)
-    track:SetPoint("BOTTOM", bar, "BOTTOM", 0, -10)
-    track:SetWidth(6)
-    track:SetColorTexture(0, 0, 0, 0.55)
+    -- (1.4.12) an engraved groove: a dark channel, a shadow on its left and a faint light on its right (cut into the
+    -- panel), its ends fading out instead of stopping square
+    local function grooveStrip(w, x, c1, c2)
+        local t = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+        t:SetPoint("TOP", bar, "TOP", x, 8)
+        t:SetPoint("BOTTOM", bar, "BOTTOM", x, -8)
+        t:SetWidth(w)
+        T.Gradient(t, "HORIZONTAL", c1, c2)
+        return t
+    end
+    local track = grooveStrip(8, 0, { 0, 0, 0, 0.70 }, { 0.03, 0.02, 0.01, 0.55 })
+    grooveStrip(1, -4.5, { 0, 0, 0, 0.85 }, { 0, 0, 0, 0.85 })
+    grooveStrip(1, 4.5, { 0.55, 0.45, 0.30, 0.22 }, { 0.55, 0.45, 0.30, 0.22 })
+    for _, top in ipairs({ true, false }) do
+        local cap = bar:CreateTexture(nil, "BACKGROUND", nil, 2)
+        cap:SetWidth(10)
+        cap:SetHeight(10)
+        if top then
+            cap:SetPoint("TOP", bar, "TOP", 0, 8)
+            T.Gradient(cap, "VERTICAL", { 0.07, 0.055, 0.035, 0 }, { 0.07, 0.055, 0.035, 1 })
+        else
+            cap:SetPoint("BOTTOM", bar, "BOTTOM", 0, -8)
+            T.Gradient(cap, "VERTICAL", { 0.07, 0.055, 0.035, 1 }, { 0.07, 0.055, 0.035, 0 })
+        end
+        cap:SetAlpha(0.8)
+    end
     bar.ewTrack = track
     if thumb then
-        thumb:SetColorTexture(0.62, 0.50, 0.22, 0.95)
-        thumb:SetWidth(6)
-        thumb:SetHeight(36)
+        -- the grip: a rounded bronze bar (lit on its left, shaded on its right), a gold rim and a light line on top
+        thumb:SetWidth(8)
+        thumb:SetHeight(40)
         thumb:SetAlpha(1)
+        local parts = {}
+        local function paint(hover)
+            local k = hover and 1.25 or 1
+            T.Gradient(thumb, "HORIZONTAL", { 0.78 * k, 0.60 * k, 0.28 * k, 1 }, { 0.34 * k, 0.24 * k, 0.10 * k, 1 })
+            for _, p in ipairs(parts) do p:SetAlpha(hover and 1 or 0.8) end
+        end
+        local function rim(p1, p2, w, h, r, g, b, a)
+            local t = bar:CreateTexture(nil, "OVERLAY")
+            t:SetPoint(p1, thumb, p1)
+            if p2 then t:SetPoint(p2, thumb, p2) end
+            if w then t:SetWidth(w) end
+            if h then t:SetHeight(h) end
+            t:SetColorTexture(r, g, b, a)
+            parts[#parts + 1] = t
+            return t
+        end
+        rim("TOPLEFT", "TOPRIGHT", nil, 1, 1, 0.86, 0.50, 0.9)      -- light on top
+        rim("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1, 0.10, 0.06, 0.02, 1) -- shadow underneath
+        rim("TOPLEFT", "BOTTOMLEFT", 1, nil, 0.95, 0.78, 0.40, 0.7)  -- lit left edge
+        rim("TOPRIGHT", "BOTTOMRIGHT", 1, nil, 0.12, 0.08, 0.03, 1)  -- dark right edge
+        -- three grip notches in the middle
+        for n = -1, 1 do
+            local g = bar:CreateTexture(nil, "OVERLAY")
+            g:SetPoint("CENTER", thumb, "CENTER", 0, n * 3)
+            g:SetSize(4, 1)
+            g:SetColorTexture(0.18, 0.12, 0.05, 0.9)
+            parts[#parts + 1] = g
+        end
+        paint(false)
         if bar.HookScript then
-            bar:HookScript("OnEnter", function() thumb:SetColorTexture(0.90, 0.74, 0.30, 1) end)
-            bar:HookScript("OnLeave", function() thumb:SetColorTexture(0.62, 0.50, 0.22, 0.95) end)
+            bar:HookScript("OnEnter", function() paint(true) end)
+            bar:HookScript("OnLeave", function() paint(false) end)
         end
     end
     return bar
@@ -750,8 +834,13 @@ local GLYPHS = {
     collapseLeft = { { -1, 6, -7, 0 }, { -7, 0, -1, -6 }, { 6, 6, 0, 0 }, { 0, 0, 6, -6 } },
     expandRight = { { 1, 6, 7, 0 }, { 7, 0, 1, -6 }, { -6, 6, 0, 0 }, { 0, 0, -6, -6 } },
     chevronDown = { { -4, 2, 0, -2 }, { 0, -2, 4, 2 } },
-    expand = { { 1, 4, 4, 4 }, { 4, 4, 4, 1 }, { -1, -4, -4, -4 }, { -4, -4, -4, -1 }, { -4, -4, 4, 4 } },
-    collapse = { { -1, 4, -1, 1 }, { -1, 1, -4, 1 }, { 1, -4, 1, -1 }, { 1, -1, 4, -1 }, { -4, 4, -1, 1 }, { 4, -4, 1, -1 } },
+    -- (1.4.12) full screen: four corner brackets pointing out; back: the same brackets pointing in
+    expand = { { -5, 5, -2, 5 }, { -5, 5, -5, 2 }, { 5, 5, 2, 5 }, { 5, 5, 5, 2 },
+        { -5, -5, -2, -5 }, { -5, -5, -5, -2 }, { 5, -5, 2, -5 }, { 5, -5, 5, -2 } },
+    collapse = { { -5, 2, -2, 2 }, { -2, 2, -2, 5 }, { 5, 2, 2, 2 }, { 2, 2, 2, 5 },
+        { -5, -2, -2, -2 }, { -2, -2, -2, -5 }, { 5, -2, 2, -2 }, { 2, -2, 2, -5 } },
+    plusBold = { { -5, 0, 5, 0 }, { 0, -5, 0, 5 } },
+    minusBold = { { -5, 0, 5, 0 } },
 }
 function T.SetGlyph(b, glyph, anchor, ox, oy, color)
     b.glyphLines = b.glyphLines or {}
@@ -800,6 +889,69 @@ function T.CreateIconButton(parent, glyph, size, tip)
     return b
 end
 
+-- (1.4.12) A small square control on the same ember plate as every other button: a picture from the game's own
+-- art where the client has the file (`path`), else a glyph drawn in gold lines. Gold-light under the mouse.
+function T.CreateToolButton(parent, glyph, size, tip, path)
+    local b = flatButton(parent, nil, size or 24, size or 24, "ghost")
+    b.glyphThickness, b.glyphColor = 2, "gold"
+    local fileOK = false
+    if path then
+        local okID, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(path) end)
+        fileOK = okID and id ~= nil
+    end
+    if fileOK then
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize((size or 24) - 8, (size or 24) - 8)
+        b.icon:SetPoint("CENTER", 0, 0)
+        b.icon:SetTexture(path)
+    elseif glyph then
+        T.SetGlyph(b, glyph)
+    end
+    b.tip = tip
+    b:HookScript("OnEnter", function(self)
+        if self.glyph then T.SetGlyph(self, self.glyph) end
+        if self.icon then self.icon:SetVertexColor(1, 1, 1) end
+        if self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(type(self.tip) == "function" and self.tip() or self.tip)
+            GameTooltip:Show()
+        end
+    end)
+    b:HookScript("OnLeave", function(self)
+        if self.glyph then T.SetGlyph(self, self.glyph) end
+        if self.icon then self.icon:SetVertexColor(0.90, 0.85, 0.75) end
+        GameTooltip_Hide()
+    end)
+    if b.icon then b.icon:SetVertexColor(0.90, 0.85, 0.75) end
+    return b
+end
+
+-- (1.4.12) The game's own round page-arrow button (the spell book's), "prev" or "next", where the client has the art;
+-- else a tool plate with a chevron. For collapsing and opening the side panel.
+function T.CreateArrowButton(parent, dir, size, tip)
+    local base = dir == "prev" and "Interface\\Buttons\\UI-SpellbookIcon-PrevPage" or "Interface\\Buttons\\UI-SpellbookIcon-NextPage"
+    local okID, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(base .. "-Up") end)
+    if not (okID and id) then
+        return T.CreateToolButton(parent, dir == "prev" and "chevronLeft" or "chevronRight", size or 24, tip)
+    end
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size or 26, size or 26)
+    b:SetNormalTexture(base .. "-Up")
+    b:SetPushedTexture(base .. "-Down")
+    b:SetDisabledTexture(base .. "-Disabled")
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    b.tip = tip
+    b:SetScript("OnEnter", function(self)
+        if self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(type(self.tip) == "function" and self.tip() or self.tip)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
+
 ---------------------------------------------------------------------------------------------------------- bars
 
 -- A thin bar: a dark track and a fill. :SetProgress(done, total) or :SetValue(0-1); :SetFillColor(name).
@@ -845,8 +997,10 @@ end
 -- The game's search box (SearchBoxTemplate: magnifier, grey hint text, clear button); a plain dark box where the
 -- client lacks the template. box.Instructions is the hint, box.clearButton the clear button, as the callers expect.
 function T.CreateSearchBox(parent, w, placeholder)
-    local box, native = T.TryTemplate("EditBox", nil, parent, "SearchBoxTemplate", "BackdropTemplate")
-    box:SetSize(w or 200, 20)
+    -- (1.4.12) always our own box, on the same ember plate as the buttons beside it and as high (24): the game's
+    -- search box art is lower and its end caps stick out past the frame, so it never lined up with them
+    local box, native = CreateFrame("EditBox", nil, parent, "BackdropTemplate"), false
+    box:SetSize(w or 200, 24)
     box:SetAutoFocus(false)
     if native then
         local hint = box.Instructions
@@ -872,20 +1026,20 @@ function T.CreateSearchBox(parent, w, placeholder)
         box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
         return box
     end
-    T.Style(box, "obsidian", "brass")
+    T.EmberBox(box)
     box:SetFontObject("GameFontHighlightSmall")
-    box:SetTextInsets(20, 18, 0, 0)
+    box:SetTextInsets(24, 20, 0, 0)
     local icon = box:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(12, 12)
-    icon:SetPoint("LEFT", 5, 0)
+    icon:SetSize(13, 13)
+    icon:SetPoint("LEFT", 7, 0)
     icon:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
     icon:SetVertexColor(T.rgba("muted"))
     local hint = T.Text(box, "small", "locked", "ARTWORK")
-    hint:SetPoint("LEFT", 20, 0)
+    hint:SetPoint("LEFT", 24, 0)
     hint:SetText(placeholder or "")
     box.Instructions = hint
     local clear = T.CreateIconButton(box, "close", 16)
-    clear:SetPoint("RIGHT", -2, 0)
+    clear:SetPoint("RIGHT", -4, 0)
     clear:Hide()
     clear:SetScript("OnClick", function()
         box:SetText("")

@@ -1286,7 +1286,7 @@ local function createFrame()
     -- Preferences: the game's gear (as on its own map and options), grey, gold on hover
     local gear = CreateFrame("Button", nil, bar)
     gear:SetSize(20, 20)
-    gear:SetPoint("RIGHT", minimize, "LEFT", -6, 0)
+    gear:SetPoint("RIGHT", minimize, "LEFT", -8, 0)
     local gearTexture = "Interface\\WorldMap\\Gear_64"
     gear:SetNormalTexture(gearTexture)
     gear:GetNormalTexture():SetTexCoord(0, 0.5, 0, 0.5)
@@ -1308,13 +1308,13 @@ local function createFrame()
     -- "Consolidate alts": a pill with the account's icon, for the whole addon (so in the header and not with the
     -- tree's filters). On: green border and text, and a check.
     local switch = CreateFrame("Button", nil, bar, "BackdropTemplate")
-    switch:SetSize(26, 26)
+    switch:SetSize(24, 24)
     switch:SetPoint("RIGHT", gear, "LEFT", -10, 0)
     T.EmberBox(switch)
     switch:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
     switch:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.10)
     local pillIcon = switch:CreateTexture(nil, "ARTWORK")
-    pillIcon:SetSize(18, 18)
+    pillIcon:SetSize(16, 16)
     pillIcon:SetPoint("CENTER")
     pillIcon:SetTexture("Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend")
     pillIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -1352,8 +1352,8 @@ local function createFrame()
     frame.consolidateSwitch = switch
 
     -- Global progress, from the portrait to the controls: the character's quests done over all of them.
-    local progress = T.CreateProgressBar(bar, 14, "gold", true)
-    progress:SetPoint("RIGHT", switch, "LEFT", -16, 0)
+    local progress = T.CreateProgressBar(bar, 16, "gold", true) -- 24 with its frame, as the rest of the row
+    progress:SetPoint("RIGHT", switch, "LEFT", -14, 0)
     progress:SetWidth(240)
     progress:EnableMouse(true)
     progress:SetScript("OnEnter", function(self)
@@ -1411,9 +1411,7 @@ local function createFrame()
     sideLine:SetColorTexture(T.rgba("brass"))
     sideLine:SetWidth(1)
     -- collapses the side panel: a double arrow in ink in the parchment's top-right corner, its name in the tooltip
-    local collapseButton = T.CreateIconButton(body, nil, 26, ns.L["Collapse menu"])
-    collapseButton.glyphThickness, collapseButton.glyphHover = 2.2, "sienna"
-    T.SetGlyph(collapseButton, "collapseLeft", "CENTER", 0, 0, "ink")
+    local collapseButton = T.CreateArrowButton(body, "prev", 26, ns.L["Collapse menu"])
     collapseButton:SetFrameLevel(body:GetFrameLevel() + 5)
     collapseButton:SetScript("OnClick", function() ns.UI_SetSideCollapsed(true) end)
     frame.collapseButton = collapseButton
@@ -1444,8 +1442,8 @@ local function createFrame()
     frame.headerLine = T.Divider(body)
     -- the banner: a warm light behind the title that fades to the right, and the section's icon in a gold frame
     ns.BANNER_H = 42
-    frame.headerBand = body:CreateTexture(nil, "BACKGROUND", nil, 2)
-    T.Gradient(frame.headerBand, "HORIZONTAL", { 0.45, 0.25, 0.06, 0.30 }, { 0.45, 0.25, 0.06, 0 })
+    -- (soft on every side: a plain gradient showed its rectangle's top and bottom edges)
+    frame.headerBand = T.SoftBand(body, "BACKGROUND", 2, ns.BANNER_H + 2, 0.45, 0.25, 0.06, 0.34, 70)
     frame.bannerIcon = CreateFrame("Frame", nil, body, "BackdropTemplate")
     frame.bannerIcon:SetSize(34, 34)
     T.EmberBox(frame.bannerIcon, true)
@@ -1460,7 +1458,7 @@ local function createFrame()
     local toolbarItems = {}
     local box = T.CreateSearchBox(body, 200, ns.L["Search by title"])
     searchBox = box
-    toolbarItems[#toolbarItems + 1] = { frame = box, w = 204, h = 24, dy = -2 }
+    toolbarItems[#toolbarItems + 1] = { frame = box, w = 200, h = 24, dy = 0 }
     -- only a change by the player counts: the game also tells of the box being emptied by the addon (opening a quest),
     -- and later than that, which would undo the chain view just opened
     box:HookScript("OnTextChanged", function(self, userInput)
@@ -1727,8 +1725,13 @@ local function createFrame()
     -- collapsed, the first row of the strip expands the panel back (a double arrow, its name in the tooltip)
     sideToggle = CreateFrame("Button", nil, frame.listChild)
     sideToggle:SetHeight(TOGGLE_H)
-    sideToggle.glyphThickness, sideToggle.glyphHover = 2.2, "sienna"
-    T.SetGlyph(sideToggle, "expandRight", "CENTER", 0, 0, "ink")
+    -- (1.4.12) the game's round page arrow in the middle of the row, as the button that collapsed the panel
+    do
+        local arrow = T.CreateArrowButton(sideToggle, "next", 24)
+        arrow:SetPoint("CENTER")
+        arrow:EnableMouse(false)
+        sideToggle.arrow = arrow
+    end
     sideToggle:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
     sideToggle:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.08)
     sideToggle:SetScript("OnClick", function() ns.UI_SetSideCollapsed(false) end)
@@ -1812,7 +1815,8 @@ local function createFrame()
         toolbarLeft = mainLeft()
         -- search, filters and Tree | List in the header bar, after the portrait (Emberwake 1.4.12: they used to be
         -- rows of their own over the tree)
-        local x, y = MEDALLION + 8, -(TITLE_H + math.floor((BAR_H - TITLE_H - 24) / 2))
+        -- (1.4.12) everything in this row 24 high on one centre line, 10 apart, clear of the portrait
+        local x, y = MEDALLION + 16, -(TITLE_H + math.floor((BAR_H - TITLE_H - 24) / 2))
         ns.HEADER_TOOL_X, ns.HEADER_TOOL_Y = x, y -- the tables' search and filters go in the same place
         local lastRight = x
         for _, it in ipairs(toolbarItems) do
@@ -1820,11 +1824,11 @@ local function createFrame()
             f:ClearAllPoints()
             f:SetPoint("TOPLEFT", body, "TOPLEFT", x, y - (it.dy or 0))
             if f:IsShown() then lastRight = x + it.w end
-            x = x + it.w + 8
+            x = x + it.w + 10
         end
-        -- the character's progress fills what is left before the controls on the right (at most 240)
-        local room = (frame:GetWidth() or 0) - lastRight - 24 - 110
-        progress:SetWidth(math.max(1, math.min(240, room)))
+        -- the character's progress fills what is left before the controls on the right (at most 260)
+        local room = (frame:GetWidth() or 0) - lastRight - 24 - 112
+        progress:SetWidth(math.max(1, math.min(260, room)))
         frame.updateProgress()
         -- the banner of the entry: its icon and name, the levels and done; under it a line of the filters on
         local h = 0
@@ -1865,7 +1869,7 @@ local function createFrame()
         frame.headerStats:SetPoint("RIGHT", body, "RIGHT", textRight, 0)
         frame.headerBand:ClearAllPoints()
         frame.headerBand:SetPoint("TOPLEFT", body, "TOPLEFT", mainLeft() - 4, -(top - 4))
-        frame.headerBand:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", right + 6, -(top + ns.BANNER_H - 2))
+        frame.headerBand:SetPoint("TOPRIGHT", body, "TOPRIGHT", right + 6, -(top - 4))
         frame.headerLine:ClearAllPoints()
         frame.headerLine:SetPoint("TOPLEFT", body, "TOPLEFT", mainLeft() - 4, -(top + ns.BANNER_H - 2))
         frame.headerLine:SetPoint("RIGHT", body, "RIGHT", right + 6, 0)
@@ -1935,7 +1939,7 @@ local function createFrame()
 
     local zoomLabel -- the zoom controls' "100%" (below)
     local function showZoom()
-        if zoomLabel then zoomLabel:SetText(("%d%%"):format(math.floor(zoom * 100 + 0.5))) end
+        if zoomLabel then zoomLabel:SetText(("%d%%"):format(math.floor(zoom / ZOOM_MAX * 1200 + 0.5))) end
     end
 
     function ns.UI_SetZoom(z)
@@ -2015,41 +2019,39 @@ local function createFrame()
 
     -- Zoom controls in the tree's bottom-right corner: center, -, the zoom (a click goes back to 100 %), +.
     -- under the tree's bottom-right corner, beside the legend (over the tree it covered quests)
-    local zoomBar = CreateFrame("Frame", nil, body, "BackdropTemplate")
-    T.EmberBox(zoomBar)
-    zoomBar:SetSize(5 * 22 + 18, 24)
+    -- (1.4.12) one row of matching ember plates, evenly spaced: no box round them (a box in a box), the zoom
+    -- in its own plate in the middle
+    local zoomBar = CreateFrame("Frame", nil, body)
+    local TOOL, GAP, ZW = 24, 4, 54
+    zoomBar:SetSize(4 * TOOL + ZW + 4 * GAP, TOOL)
     zoomBar:SetPoint("TOPRIGHT", treeScroll, "BOTTOMRIGHT", -14, -3) -- clear of the resize grip
     zoomBar:SetFrameLevel(treeScroll:GetFrameLevel() + 20)
-    local centerButton = T.CreateIconButton(zoomBar, "center", 20, ns.L["Center on my current quest"])
-    centerButton:SetPoint("LEFT", 2, 0)
+    local centerButton = T.CreateToolButton(zoomBar, "center", TOOL, ns.L["Center on my current quest"],
+        "Interface\\GossipFrame\\AvailableQuestIcon")
+    centerButton:SetPoint("LEFT", 0, 0)
     centerButton:SetScript("OnClick", centerOnCurrent)
-    local zoomOut = T.CreateIconButton(zoomBar, "minus", 20, ns.L["Zoom out"])
-    zoomOut:SetPoint("LEFT", centerButton, "RIGHT", 2, 0)
+    local zoomOut = T.CreateToolButton(zoomBar, "minusBold", TOOL, ns.L["Zoom out"])
+    zoomOut:SetPoint("LEFT", centerButton, "RIGHT", GAP, 0)
     zoomOut:SetScript("OnClick", function() zoomAtCenter(zoom / ZOOM_STEP) end)
-    local zoomReset = CreateFrame("Button", nil, zoomBar)
-    zoomReset:SetSize(38, 20)
-    zoomReset:SetPoint("LEFT", zoomOut, "RIGHT", 2, 0)
-    zoomLabel = T.Text(zoomReset, "data", "muted")
-    zoomLabel:SetPoint("CENTER")
+    local zoomReset = T.CreateGhostButton(zoomBar, "", ZW, TOOL)
+    zoomReset:SetPoint("LEFT", zoomOut, "RIGHT", GAP, 0)
+    zoomLabel = zoomReset:GetFontString()
+    T.Font(zoomLabel, "data")
     zoomReset:SetScript("OnClick", function() zoomAtCenter(1) end)
-    zoomReset:SetScript("OnEnter", function(self)
-        zoomLabel:SetTextColor(T.rgba("goldLight"))
+    zoomReset:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(ns.L["Reset zoom"])
         GameTooltip:Show()
     end)
-    zoomReset:SetScript("OnLeave", function()
-        zoomLabel:SetTextColor(T.rgba("muted"))
-        GameTooltip_Hide()
-    end)
-    local zoomIn = T.CreateIconButton(zoomBar, "plus", 20, ns.L["Zoom in"])
-    zoomIn:SetPoint("LEFT", zoomReset, "RIGHT", 2, 0)
+    zoomReset:HookScript("OnLeave", function() GameTooltip_Hide() end)
+    local zoomIn = T.CreateToolButton(zoomBar, "plusBold", TOOL, ns.L["Zoom in"])
+    zoomIn:SetPoint("LEFT", zoomReset, "RIGHT", GAP, 0)
     zoomIn:SetScript("OnClick", function() zoomAtCenter(zoom * ZOOM_STEP) end)
     -- the tree on the whole screen (and back)
-    local fullButton = T.CreateIconButton(zoomBar, "expand", 20, function()
+    local fullButton = T.CreateToolButton(zoomBar, "expand", TOOL, function()
         return fullscreen and ns.L["Exit full screen"] or ns.L["Full-screen tree"]
     end)
-    fullButton:SetPoint("LEFT", zoomIn, "RIGHT", 2, 0)
+    fullButton:SetPoint("LEFT", zoomIn, "RIGHT", GAP, 0)
     fullButton:SetScript("OnClick", function() ns.UI_SetTreeFullscreen(not fullscreen) end)
     frame.fullButton = fullButton
     treeScroll:HookScript("OnSizeChanged", syncHolder) -- a smaller or bigger view centers the tree again

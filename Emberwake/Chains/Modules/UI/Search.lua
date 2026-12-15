@@ -979,9 +979,9 @@ function ns.Search_Create(parent)
             local holder = panel:GetParent()
             box:SetWidth(200)
             box:ClearAllPoints()
-            box:SetPoint("TOPLEFT", holder, "TOPLEFT", ns.HEADER_TOOL_X, ns.HEADER_TOOL_Y + 2)
+            box:SetPoint("TOPLEFT", holder, "TOPLEFT", ns.HEADER_TOOL_X, ns.HEADER_TOOL_Y)
             filters:ClearAllPoints()
-            filters:SetPoint("TOPLEFT", holder, "TOPLEFT", ns.HEADER_TOOL_X + 212, ns.HEADER_TOOL_Y)
+            filters:SetPoint("TOPLEFT", holder, "TOPLEFT", ns.HEADER_TOOL_X + 210, ns.HEADER_TOOL_Y)
         elseif formed then
             h = ns.FlowLayout(panel, formItems, 8, 28, width, 12, 6)
         end
