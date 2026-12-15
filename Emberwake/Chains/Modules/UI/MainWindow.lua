@@ -71,17 +71,28 @@ local holder
 -- A tree smaller than the view sits in its middle: the holder is at least as big as the view, with the canvas
 -- centered in it (offX, offY: where the canvas starts, in the view's units). Bigger, it starts at the top-left.
 local offX, offY = 0, 0
+ns.treeGoHome = true -- the first tree drawn starts at its top
 local function syncHolder()
     if not holder then return end
     local scale = canvas:GetScale() or 1
     local cw, ch = canvas:GetWidth() * scale, canvas:GetHeight() * scale
     local view = frame and frame.treeScroll
-    local w = math.max(cw, view and view:GetWidth() or 0)
-    local h = math.max(ch, view and view:GetHeight() or 0)
+    local vw, vh = view and view:GetWidth() or 0, view and view:GetHeight() or 0
+    -- (1.4.12) room around the tree, half a view on every side, so a drag moves it freely in every direction (also a
+    -- small tree, which used to sit still); "home" is where the view used to start
+    local mx, my = math.floor(vw / 2), math.floor(vh / 2)
+    local w = math.max(cw, vw) + 2 * mx
+    local h = math.max(ch, vh) + 2 * my
     holder:SetSize(math.max(1, w), math.max(1, h))
     offX, offY = (w - cw) / 2, (h - ch) / 2
+    ns.TREE_HOME_X, ns.TREE_HOME_Y = mx, my
     canvas:ClearAllPoints()
     canvas:SetPoint("TOPLEFT", holder, "TOPLEFT", offX / scale, -offY / scale)
+    if ns.treeGoHome and view then
+        ns.treeGoHome = nil
+        view:SetHorizontalScroll(mx)
+        view:SetVerticalScroll(my)
+    end
 end
 local openedWithLog = false -- the quest log opened the window (see the end)
 -- Global search (Search.lua): with searchMode, the main area shows the form and the results table
@@ -293,8 +304,7 @@ local function selectEntry(id)
     if searchBox then searchBox:SetText("") end
     selectedId = id
     ns.char.selected = id
-    frame.treeScroll:SetHorizontalScroll(0)
-    frame.treeScroll:SetVerticalScroll(0)
+    ns.treeGoHome = true -- the new tree starts at its top (syncHolder)
 end
 
 -- Collapsed side panel: a section's icon opens a menu with its entries, next to the strip.
@@ -748,8 +758,9 @@ function ns.UI_Refresh()
         if d and c.id == d.category then catIcon = c.icon end
     end
     frame.bannerIcon.tex:SetTexture(catIcon)
-    if frame.bannerIcon:IsShown() ~= (catIcon ~= nil) then
-        frame.bannerIcon:SetShown(catIcon ~= nil)
+    frame.bannerIcon:SetShown(catIcon ~= nil)
+    if frame.bannerIcon.hasIcon ~= (catIcon ~= nil) then
+        frame.bannerIcon.hasIcon = catIcon ~= nil
         ns.UI_DrawerChanged()
     end
     if frame.treeMap then frame.treeMap:SetMap(d and ns.EntryMap(d)) end
@@ -870,6 +881,7 @@ end
 -- Back from the chain view to the whole tree, with the quest whose details are open in view.
 function ns.UI_LeaveChain()
     focusChain = nil
+    ns.treeGoHome = true
     ns.UI_Refresh()
     local cur = ns.Detail_Current()
     if cur and frame and frame.scrollToQuest then frame.scrollToQuest(cur.id) end
@@ -1356,6 +1368,23 @@ local function createFrame()
     sideBg:SetFrameLevel(body:GetFrameLevel()) -- under the list and everything else of the body
     T.Parchment(sideBg, "BACKGROUND", 3, true)
     frame.sideParchment = sideBg
+    do
+        -- (1.4.12) not plain black: the game's stone, warm and faint (quieter than the map behind the tree), and a
+        -- soft ember light from the top
+        local stone = sideBg:CreateTexture(nil, "BACKGROUND", nil, 5)
+        stone:SetAllPoints()
+        if pcall(stone.SetTexture, stone, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
+            stone:SetHorizTile(true)
+            stone:SetVertTile(true)
+            stone:SetVertexColor(0.85, 0.68, 0.48)
+            stone:SetAlpha(0.30)
+        end
+        local glow = sideBg:CreateTexture(nil, "BACKGROUND", nil, 6)
+        glow:SetPoint("TOPLEFT")
+        glow:SetPoint("TOPRIGHT")
+        glow:SetHeight(220)
+        T.Gradient(glow, "VERTICAL", { 0.40, 0.20, 0.05, 0 }, { 0.40, 0.20, 0.05, 0.16 })
+    end
     local sideLine = body:CreateTexture(nil, "BORDER")
     sideLine:SetColorTexture(T.rgba("brass"))
     sideLine:SetWidth(1)
@@ -1752,7 +1781,8 @@ local function createFrame()
         treeScroll:SetPoint("BOTTOMRIGHT", -(ns.TREE_RIGHT + drawerInset()), 30)
         ns.Detail_Layout()
     end, function()
-        return (canvas:GetHeight() or 0) * (canvas:GetScale() or 1) - (treeScroll:GetHeight() or 0) > 1
+        -- (1.4.12) no scroll bar: the tree moves freely by dragging (and the wheel with Shift / Ctrl)
+        return false
     end)
 
     -- filters in rows by width; the tree starts under the last row
@@ -1798,7 +1828,7 @@ local function createFrame()
         local icon = frame.bannerIcon
         icon:ClearAllPoints()
         icon:SetPoint("TOPLEFT", body, "TOPLEFT", x + 2, -(top + 3))
-        if icon:IsShown() then x = x + 40 end
+        if icon.hasIcon ~= false then x = x + 40 end -- (not IsShown: the search hides it, and the title stays put)
         -- Back and Pin on the banner's right, in the chain view
         frame.pinButton:ClearAllPoints()
         frame.pinButton:SetPoint("TOPRIGHT", body, "TOPRIGHT", right, -(top + 5))
@@ -1893,7 +1923,7 @@ local function createFrame()
         setNodeZoom(zoom)
         syncHolder()
         treeBarUpdate()
-        scrollTo(treeScroll, 0, 0)
+        scrollTo(treeScroll, ns.TREE_HOME_X or 0, ns.TREE_HOME_Y or 0)
         showZoom()
     end
 

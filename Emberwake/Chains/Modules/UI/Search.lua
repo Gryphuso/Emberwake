@@ -10,7 +10,7 @@ local T = ns.Theme
 -- race and faction, as the tree). Options: title, include low-level, too-high and completed quests (off by
 -- default), only quests with item rewards, and the reward's item type (the game's class and subclass,
 -- e.g. Weapon > Wand). Clicking a result opens its tree with the quest selected (MainWindow.lua).
-local ROW_H, ICON = 22, 18
+local ROW_H, ICON = 26, 18 -- (1.4.12) a little taller: a quest list, not a spreadsheet
 local IGNORED_ALPHA = 0.45 -- an ignored quest's row (QuestState.lua), as its node in the tree
 local GROUP_H, GROUP_GAP = 28, 8 -- a group's header row, and the space above it (but the first one)
 local LEVEL_W, XP_W, MONEY_W, DIST_W, MAX_ICONS, MIN_NAME_W = 44, 56, 84, 60, 6, 190
@@ -340,8 +340,14 @@ local function getRow(i)
     row = CreateFrame("Button", nil, panel.content, "BackdropTemplate")
     row:SetHeight(ROW_H)
     T.Style(row, "obsidian", false)
-    row:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
-    row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
+    -- (1.4.12) the game's own quest log highlight under the mouse, and a faint warm line between the rows
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row:GetHighlightTexture():SetAlpha(0.55)
+    row.line = row:CreateTexture(nil, "BORDER")
+    row.line:SetPoint("BOTTOMLEFT", 6, 0)
+    row.line:SetPoint("BOTTOMRIGHT", -6, 0)
+    row.line:SetHeight(1)
+    T.Gradient(row.line, "HORIZONTAL", { 0.55, 0.42, 0.22, 0.35 }, { 0.55, 0.42, 0.22, 0.05 })
     row.status = row:CreateTexture(nil, "ARTWORK")
     row.status:SetSize(STATUS_W - 4, STATUS_W - 4)
     row.name = T.Text(row, "quest")
@@ -720,22 +726,24 @@ local function getGroupRow()
     row:SetBackdrop(BACKDROP)
     -- a band of parchment, as the table's header, with a dark brass frame and a sienna bar on its left: nothing
     -- else in the table looks like it
-    T.Style(row, "obsidian", "gold")
+    T.EmberBox(row) -- (1.4.12) the same plate as the category buttons
+    row:SetBackdropColor(0, 0, 0, 0)
     row.band = row:CreateTexture(nil, "BACKGROUND", nil, 2)
-    row.band:SetColorTexture(1, 0.82, 0, 0.08) -- a faint gold band: a group heading, as in the game's lists
-    row.band:SetPoint("TOPLEFT", 1, -1)
-    row.band:SetPoint("BOTTOMRIGHT", -1, 1)
+    T.Gradient(row.band, "VERTICAL", { 0.16, 0.07, 0.02, 0.95 }, { 0.40, 0.20, 0.05, 0.95 })
+    row.band:SetPoint("TOPLEFT", 3, -3)
+    row.band:SetPoint("BOTTOMRIGHT", -3, 3)
     row.mark = row:CreateTexture(nil, "ARTWORK")
     row.mark:SetPoint("TOPLEFT", 1, -1)
     row.mark:SetPoint("BOTTOMLEFT", 1, 1)
     row.mark:SetWidth(4)
     row.mark:SetColorTexture(T.rgba("sienna"))
+    row.mark:Hide()
     row:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
     row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.12)
     row.toggle = CreateFrame("Frame", nil, row)
     row.toggle:SetSize(14, 14)
     row.toggle:SetPoint("LEFT", 12, 0)
-    row.text = T.Text(row, "title", "ink")
+    row.text = T.Text(row, "title", "gold")
     row.text:SetPoint("LEFT", 32, 0)
     row.text:SetPoint("RIGHT", -6, 0)
     row.text:SetJustifyH("LEFT")
@@ -750,8 +758,8 @@ end
 
 local function fillGroupRow(row, g, y)
     row.fold, row.group = g.fold, g.key
-    T.SetGlyph(row.toggle, folded[g.fold] and "chevronRight" or "chevronDown", "CENTER", 0, 0, "ink")
-    row.text:SetText(("%s  |cff5a3e22(%d)|r"):format(g.name, g.last - g.first + 1))
+    T.SetGlyph(row.toggle, folded[g.fold] and "chevronRight" or "chevronDown", "CENTER", 0, 0, "gold")
+    row.text:SetText(("%s  |cffb0a080(%d)|r"):format(g.name, g.last - g.first + 1))
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 0, -y)
     row:SetPoint("RIGHT", panel.content, "RIGHT", 0, 0)
@@ -779,7 +787,8 @@ local function fillRow(row, i, y, focusTag)
     row:SetPoint("RIGHT", panel.content, "RIGHT", 0, 0)
     -- zebra: card and obsidian, by turns
     -- zebra, translucent enough for the sigil behind to show through
-    row:SetBackdropColor(T.rgba(i % 2 == 0 and "card" or "obsidian", i % 2 == 0 and 0.72 or 0.5))
+    -- (1.4.12) warm, see-through bands over the map behind the table, by turns
+    if i % 2 == 0 then row:SetBackdropColor(0.12, 0.08, 0.04, 0.55) else row:SetBackdropColor(0.04, 0.03, 0.02, 0.45) end
     -- the quest whose step has the waypoint: gold border
     if focusTag and focusTag:find(q.id .. ":", 1, true) == 1 then
         row:SetBackdropBorderColor(T.rgba("gold"))
@@ -1059,14 +1068,13 @@ function ns.Search_Create(parent)
 
     -- table header, with the same columns as the rows (placeRow)
     local head = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    head:SetHeight(22)
-    head:SetBackdrop(BACKDROP)
-    T.Style(head, "slate", "brass")
-    -- a band of parchment, the column names in ink
+    head:SetHeight(24)
+    T.EmberBox(head) -- (1.4.12) the window's bronze-edged plate, the column names in gold on an ember band
+    head:SetBackdropColor(0, 0, 0, 0)
     local band = head:CreateTexture(nil, "BACKGROUND", nil, 2)
-    band:SetColorTexture(0.2, 0.2, 0.2, 0.9) -- the game's column header grey
-    band:SetPoint("TOPLEFT", 1, -1)
-    band:SetPoint("BOTTOMRIGHT", -1, 1)
+    T.Gradient(band, "VERTICAL", { 0.16, 0.07, 0.02, 0.95 }, { 0.40, 0.20, 0.05, 0.95 })
+    band:SetPoint("TOPLEFT", 3, -3)
+    band:SetPoint("BOTTOMRIGHT", -3, 3)
     -- sortable columns: a click sorts by them; another click reverses the order (arrow next to the name)
     local sortable = {}
     local function updateSortLabels()
@@ -1081,7 +1089,7 @@ function ns.Search_Create(parent)
         if sortKey then
             local b = CreateFrame("Button", nil, head)
             b:SetHeight(20)
-            fs = T.Text(b, "heading", "ink")
+            fs = T.Text(b, "heading", "gold")
             fs:SetAllPoints()
             b:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
             b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.05)
@@ -1102,7 +1110,7 @@ function ns.Search_Create(parent)
             fs:SetText(text)
             return b
         end
-        fs = T.Text(head, "heading", "ink")
+        fs = T.Text(head, "heading", "gold")
         fs:SetJustifyH(justify or "LEFT")
         fs:SetWordWrap(false)
         fs:SetText(text)
@@ -1136,6 +1144,14 @@ function ns.Search_Create(parent)
     panel.back:SetPoint("BOTTOMRIGHT")
     panel.back:SetFrameLevel(panel:GetFrameLevel())
     panel.sigil = T.SigilBackground(panel.back)
+    -- (1.4.12) the world's map behind the table, fainter than behind the tree
+    panel.map = T.MapBackdrop(panel.back)
+    panel.map:SetVeil(0.55)
+    if C_Map then
+        local ok, world = false, nil
+        if C_Map.GetFallbackWorldMapID then ok, world = pcall(C_Map.GetFallbackWorldMapID) end
+        panel.map:SetMap(ok and world or 947)
+    end
     layoutForm()
 
     panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")

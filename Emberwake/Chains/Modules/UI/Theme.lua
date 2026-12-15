@@ -415,6 +415,7 @@ function T.MapBackdrop(f)
     clip:SetScript("OnSizeChanged", fit)
     local api = {}
     api.frame = clip
+    function api:SetVeil(alpha) veil:SetColorTexture(0.02, 0.015, 0.01, alpha) end
     function api:SetMap(mapID)
         if mapID == self.mapID then return end
         self.mapID = mapID
