@@ -213,15 +213,15 @@ function Instance:fitNodeText(b)
         b.xp:SetShown(not compact)
         b.money:SetShown(not compact)
     end
-    -- the edge: a whole number of screen pixels at any zoom (about 1.5 UI px), so all four sides come out exactly as
-    -- thick (a fractional width got rounded differently per side)
+    -- the edge: a whole number of screen pixels at any zoom (thin), so all four sides come out exactly as
+    -- thick (a fractional width got rounded differently per side); one pixel on a common screen, two on a 4K one
     local t = 1.5 / math.max(0.1, self.nodeZoom or 1)
     local okPx, px = pcall(function()
         local _, physH = GetPhysicalScreenSize()
         local eff = b:GetEffectiveScale()
         if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
         local perUnit = physH / 768 -- screen pixels per UI unit at scale 1
-        local n = math.max(1, math.floor(1.5 * perUnit + 0.5))
+        local n = math.max(1, math.floor(perUnit * 0.75 + 0.5)) -- (thin: one screen pixel on a 1080p screen)
         return n / (perUnit * eff)
     end)
     if okPx and px then t = px end
@@ -450,7 +450,8 @@ function Instance:Render(quests, filterFn, selected)
         if b.cardState ~= state then
             local look = LOOKS[lookKey]
             local e = picked and PICKED_EDGE or look.edge
-            b:SetEdgeColor(e[1], e[2], e[3], 1)
+            -- (1.4.12) only the picked card's edge stands out; the others' edges are quiet
+            b:SetEdgeColor(e[1], e[2], e[3], picked and 1 or 0.45)
             T.Gradient(b.shade, "VERTICAL", { look.bottom[1], look.bottom[2], look.bottom[3], 0.96 },
                 { look.top[1], look.top[2], look.top[3], 0.96 })
             b.strip:SetColorTexture(look.strip[1], look.strip[2], look.strip[3], 0.9)

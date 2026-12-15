@@ -31,7 +31,7 @@ local MEDALLION = 62 -- the round portrait in the top-left corner (the game's wi
 ns.TOOLBAR_Y = 44 -- the toolbar's first row, under the title, its line of levels and progress, and the divider
 local LIST_TOP = 68 -- the side panel's list starts under the header bar (the collapse button sits beside its filter)
 -- The side panel collapses to a strip of icons (a tooltip gives each one's name)
-local COLLAPSED_W, ICON_BTN_H, TOGGLE_H = 64, 30, 20
+local COLLAPSED_W, ICON_BTN_H, TOGGLE_H = 64, 38, 26 -- (1.4.12) room for the round icons
 local function collapsed() return ns.char and ns.char.sideCollapsed and true or false end
 local function sideW() return collapsed() and COLLAPSED_W or LIST_W end
 -- The side list's scroll bar sits between the list and the main area; when the list fits, there is no bar and
@@ -361,6 +361,52 @@ local function addSelection(b)
     b.sel:Hide()
 end
 
+-- (1.4.12) A section's icon for the collapsed strip: round (masked), in the gold ring of the minimap's buttons,
+-- on a dark disc; lit (gold ring and a soft glow) for the section you are on. icon nil hides it.
+function ns.UI_RoundIcon(b, icon, on)
+    if not icon then
+        if b.ring then b.ring:Hide() b.roundIcon:Hide() b.disc:Hide() b.roundGlow:Hide() end
+        if b.GetHighlightTexture and b:GetHighlightTexture() then b:GetHighlightTexture():SetAlpha(1) end
+        return
+    end
+    if not b.ring then
+        local S = 22
+        local k = S / 17
+        b.disc = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+        b.disc:SetSize(S + 4, S + 4)
+        b.disc:SetPoint("CENTER", 0, 0)
+        b.disc:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+        b.disc:SetVertexColor(0, 0, 0, 0.9)
+        b.roundGlow = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+        b.roundGlow:SetSize(S * 2.2, S * 2.2)
+        b.roundGlow:SetPoint("CENTER", 0, 0)
+        b.roundGlow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+        b.roundGlow:SetBlendMode("ADD")
+        b.roundGlow:SetVertexColor(1, 0.75, 0.3, 0.9)
+        b.roundIcon = b:CreateTexture(nil, "ARTWORK")
+        b.roundIcon:SetSize(S, S)
+        b.roundIcon:SetPoint("CENTER", 0, 0)
+        if b.roundIcon.SetMask then
+            pcall(b.roundIcon.SetMask, b.roundIcon, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        end
+        b.ring = b:CreateTexture(nil, "OVERLAY")
+        b.ring:SetSize(53 * k, 53 * k)
+        b.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        b.ring:SetPoint("TOPLEFT", b.roundIcon, "CENTER", -15.5 * k, 14.5 * k)
+        function b:paintRing()
+            if self.ringOn then self.ring:SetVertexColor(1, 0.86, 0.45) else self.ring:SetVertexColor(0.72, 0.60, 0.42) end
+        end
+    end
+    b.roundIcon:SetTexture(icon)
+    b.ringOn = on and true or false
+    b:paintRing()
+    b.roundIcon:SetDesaturated(false)
+    b.roundIcon:SetAlpha(on and 1 or 0.85)
+    b.roundGlow:SetShown(on and true or false)
+    b.ring:Show() b.roundIcon:Show() b.disc:Show()
+    if b.GetHighlightTexture and b:GetHighlightTexture() then b:GetHighlightTexture():SetAlpha(0) end
+end
+
 local function getHeaderButton(i)
     local b = headerButtons[i]
     if b then return b end
@@ -378,9 +424,18 @@ local function getHeaderButton(i)
     b:GetHighlightTexture():ClearAllPoints()
     b:GetHighlightTexture():SetPoint("TOPLEFT", 3, -3)
     b:GetHighlightTexture():SetPoint("BOTTOMRIGHT", -3, 3)
-    b:HookScript("OnEnter", function(self) if not self.narrow then self:SetBackdropBorderColor(T.rgba("gold")) end end)
+    b:HookScript("OnEnter", function(self)
+        if self.narrow then
+            if self.ring then self.ring:SetVertexColor(1, 0.92, 0.6) end
+            return
+        end
+        self:SetBackdropBorderColor(T.rgba("gold"))
+    end)
     b:HookScript("OnLeave", function(self)
-        if self.narrow then return end
+        if self.narrow then
+            if self.paintRing then self:paintRing() end
+            return
+        end
         if self.open then self:SetBackdropBorderColor(T.rgba("gold")) else self:SetBackdropBorderColor(unpack(T.BRONZE)) end
     end)
     b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -556,8 +611,15 @@ local function refreshList()
     zoneBox:SetShown(not narrow)
     if not narrow then
         -- (the search box's rounded left end reaches past its frame: it starts a little in, or the list's edge cuts it)
-        zoneBox:SetPoint("TOPLEFT", 7, -(y + 2))
-        zoneBox:SetWidth(listW - 40) -- the collapse button is on its right
+        zoneBox:SetPoint("TOPLEFT", 4, -(y + 2))
+        zoneBox:SetWidth(listW - 36) -- the collapse button is on its right, in the same row
+        local cb = frame.collapseButton
+        if cb then
+            if cb:GetParent() ~= frame.listChild then cb:SetParent(frame.listChild) end
+            cb:ClearAllPoints()
+            cb:SetPoint("LEFT", zoneBox, "RIGHT", 6, 0)
+            cb:SetFrameLevel(zoneBox:GetFrameLevel() + 1)
+        end
         y = y + zoneBox:GetHeight() + 10
     end
 
@@ -580,25 +642,23 @@ local function refreshList()
         h.icon:ClearAllPoints()
         h.text:ClearAllPoints()
         if narrow then
-            h.icon:SetPoint("CENTER", 0, 0)
-            h.icon:SetSize(22, 22)
-            -- the section of the entry you are on: a darker band and the sienna bar, on the parchment itself
+            -- (1.4.12) collapsed: each section a round icon in the game's gold ring (as the buttons round the
+            -- minimap), the one you are on lit, with a soft glow; no square plates or bars
             local on = current and current.category == cat.id and not searchMode
-            h:SetBackdrop(nil)
-            if h.SetBackdrop then h:SetBackdrop(T.BACKDROP) end
-            h:SetBackdropColor(1, 0.82, 0, on and 0.12 or 0)
-            h:SetBackdropBorderColor(0, 0, 0, 0)
-            h.mark:SetShown(on)
+            if h.SetBackdrop then h:SetBackdrop(nil) end
+            ns.UI_RoundIcon(h, cat.icon, on)
+            h.mark:Hide()
             h.divider:Hide()
             h.band:Hide()
             h.expander:Hide()
             h.count:Hide()
-            h.icon:Show()
-            h.iconFrame:Show()
+            h.icon:Hide()
+            h.iconFrame:Hide()
             T.SetGlyph(h, nil)
         else
             -- expanded: words only (the section icons stay for the narrow strip, where they are all there is)
             -- (1.4.12) a plate: the section's icon in a dark frame, its name in gold, the count and a chevron
+            ns.UI_RoundIcon(h, nil)
             h.icon:SetPoint("LEFT", 7, 0)
             h.icon:SetSize(20, 20)
             h.icon:Show()
@@ -1411,7 +1471,8 @@ local function createFrame()
     sideLine:SetColorTexture(T.rgba("brass"))
     sideLine:SetWidth(1)
     -- collapses the side panel: a double arrow in ink in the parchment's top-right corner, its name in the tooltip
-    local collapseButton = T.CreateArrowButton(body, "prev", 26, ns.L["Collapse menu"])
+    -- (1.4.12) in the zone filter's row, left of the list's scroll bar (refreshList places it)
+    local collapseButton = T.CreateArrowButton(body, "prev", 24, ns.L["Collapse menu"])
     collapseButton:SetFrameLevel(body:GetFrameLevel() + 5)
     collapseButton:SetScript("OnClick", function() ns.UI_SetSideCollapsed(true) end)
     frame.collapseButton = collapseButton
@@ -1423,8 +1484,6 @@ local function createFrame()
         sideLine:ClearAllPoints()
         sideLine:SetPoint("TOPLEFT", body, "TOPLEFT", right, -BAR_H)
         sideLine:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", right, 0)
-        collapseButton:ClearAllPoints()
-        collapseButton:SetPoint("TOPRIGHT", body, "TOPLEFT", right - 12, -(BAR_H + 7))
     end
     placeSide()
 
