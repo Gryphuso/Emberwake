@@ -87,9 +87,10 @@ local function syncHolder()
     local cw, ch = canvas:GetWidth() * scale, canvas:GetHeight() * scale
     local view = frame and frame.treeScroll
     local vw, vh = view and view:GetWidth() or 0, view and view:GetHeight() or 0
-    -- (1.4.12) room around the tree, half a view on every side, so a drag moves it freely in every direction (also a
-    -- small tree, which used to sit still); "home" is where the view used to start
-    local mx, my = math.floor(vw / 2), math.floor(vh / 2)
+    -- (1.4.12) room around the tree, so a drag moves it freely in every direction (also a small tree, which used to
+    -- sit still); "home" is where the view used to start. (1.5.3) a whole view on every side: with half, zooming at
+    -- the cursor near the view's edge ran into the end of the scroll range and the tree slid away from the cursor
+    local mx, my = math.floor(vw), math.floor(vh)
     local w = math.max(cw, vw) + 2 * mx
     local h = math.max(ch, vh) + 2 * my
     holder:SetSize(math.max(1, w), math.max(1, h))
@@ -2144,7 +2145,18 @@ local function createFrame()
         setNodeZoom(zoom)
         syncHolder()
         treeBarUpdate()
-        scrollTo(treeScroll, offX + contentX * zoom - cx, offY + contentY * zoom - cy)
+        -- (1.5.3) the scroll frame learns the new size of what it scrolls only later: told now, and the spot set
+        -- again on the next frame, else the scroll got cut to the old size and the zoom drifted off the cursor
+        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
+        local tx, ty = offX + contentX * zoom - cx, offY + contentY * zoom - cy
+        scrollTo(treeScroll, tx, ty)
+        local token = {}
+        treeScroll.zoomToken = token
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, function()
+                if treeScroll.zoomToken == token then scrollTo(treeScroll, tx, ty) end
+            end)
+        end
         showZoom()
     end
     local function zoomAtCenter(newZoom)

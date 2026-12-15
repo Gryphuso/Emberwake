@@ -46,7 +46,7 @@ local LOOKS = {
     -- (1.4.12) fuller colours, so the cards stand out on the map behind them
     available = { edge = { 0.90, 0.72, 0.28 }, strip = { 1.00, 0.82, 0.00 }, bottom = { 0.10, 0.07, 0.02 }, top = { 0.34, 0.25, 0.07 }, title = { 1.00, 0.85, 0.20 }, icon = "available" },
     active = { edge = { 1.00, 0.62, 0.12 }, strip = { 1.00, 0.66, 0.10 }, bottom = { 0.12, 0.06, 0.01 }, top = { 0.40, 0.22, 0.04 }, title = { 1.00, 1.00, 1.00 }, icon = "active" },
-    ready = { edge = { 0.95, 0.80, 0.20 }, strip = { 0.20, 1.00, 0.20 }, bottom = { 0.04, 0.10, 0.02 }, top = { 0.12, 0.32, 0.06 }, title = { 0.50, 1.00, 0.50 }, icon = "ready" },
+    ready = { edge = { 0.36, 0.86, 0.30 }, strip = { 0.20, 1.00, 0.20 }, bottom = { 0.04, 0.10, 0.02 }, top = { 0.12, 0.32, 0.06 }, title = { 0.50, 1.00, 0.50 }, icon = "ready" },
     done = { edge = { 0.42, 0.58, 0.40 }, strip = { 0.30, 0.80, 0.30 }, bottom = { 0.04, 0.07, 0.04 }, top = { 0.13, 0.20, 0.12 }, title = { 0.78, 0.92, 0.76 }, icon = "done" },
     locked = { edge = { 0.40, 0.40, 0.40 }, strip = { 0.40, 0.40, 0.40 }, bottom = { 0.05, 0.05, 0.05 }, top = { 0.15, 0.15, 0.15 }, title = { 0.70, 0.70, 0.70 }, icon = "locked" },
     missed = { edge = { 0.60, 0.20, 0.18 }, strip = { 0.85, 0.18, 0.15 }, bottom = { 0.07, 0.02, 0.02 }, top = { 0.22, 0.07, 0.06 }, title = { 0.75, 0.60, 0.60 }, icon = "missed" },

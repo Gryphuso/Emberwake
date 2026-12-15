@@ -1,3 +1,4 @@
+- 1.5.3: wheel zoom keeps the spot under the cursor in place; quests ready to turn in have a green edge.
 - 1.5.2: no extra yellow pin of its own on the world map any more; the waypoint shows with TomTom's marker or the game's own.
 - 1.5.1: zoomed out, the quest icon and title on a quest card sit inside its edge instead of on it.
 - 1.5: the quest chain window redesigned in the game's own look (all of 1.4.12 below), and several side-panel sections can now be open at the same time (each opens and closes on its own; the open ones are remembered).
