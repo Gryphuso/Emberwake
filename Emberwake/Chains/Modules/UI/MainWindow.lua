@@ -662,7 +662,7 @@ local function refreshList()
             -- minimap), the one you are on lit, with a soft glow; no square plates or bars
             local on = current and current.category == cat.id and not searchMode
             if h.SetBackdrop then h:SetBackdrop(nil) end
-            ns.UI_RoundIcon(h, cat.icon, on)
+            ns.UI_RoundIcon(h, cat.icon, on, nil, 28)
             h.mark:Hide()
             h.divider:Hide()
             h.band:Hide()
@@ -675,11 +675,11 @@ local function refreshList()
             -- expanded: words only (the section icons stay for the narrow strip, where they are all there is)
             -- (1.4.12) a plate: the section's icon in a dark frame, its name in gold, the count and a chevron
             -- (1.4.12) the section's icon round in its small gold ring, as on the collapsed strip
-            ns.UI_RoundIcon(h, cat.icon, open, 19, 16)
+            ns.UI_RoundIcon(h, cat.icon, open, 20, 24)
             h.icon:Hide()
             h.iconFrame:Hide()
             h.mark:Hide()
-            h.text:SetPoint("LEFT", h, "LEFT", 38, 0)
+            h.text:SetPoint("LEFT", h, "LEFT", 40, 0)
             h.text:SetPoint("RIGHT", h.count, "LEFT", -4, 0)
             h.text:SetJustifyH("LEFT")
             h.text:SetWordWrap(false)
@@ -855,7 +855,7 @@ function ns.UI_Refresh()
         if d and c.id == d.category then catIcon = c.icon end
     end
     frame.bannerIcon.tex:Hide()
-    ns.UI_RoundIcon(frame.bannerIcon, catIcon, false, 17, 24)
+    ns.UI_RoundIcon(frame.bannerIcon, catIcon, false, 17, 30)
     frame.bannerIcon:SetShown(catIcon ~= nil)
     if frame.bannerIcon.hasIcon ~= (catIcon ~= nil) then
         frame.bannerIcon.hasIcon = catIcon ~= nil
