@@ -62,6 +62,15 @@ local treeBarUpdate -- re-checks whether the tree needs its scroll bar (see crea
 local MIN_W, MIN_H, DEFAULT_W, DEFAULT_H = 700, 380, 1120, 620
 
 local selectedId, expandedCat, listInitialized, viewRestored
+-- (1.5) expandedCat: the set of open sections ({ [catId] = true }); several may be open at once. Kept per character
+-- in ns.char.categories (ns.char.category, the one open section of older versions, is read once).
+expandedCat = {}
+function ns.UI_SaveOpenSections()
+    local saved = {}
+    for id in pairs(expandedCat) do saved[id] = true end
+    ns.char.categories = saved
+    ns.char.category = nil
+end
 local headerButtons, listButtons = {}, {}
 local frame, canvas, emptyText
 local mainTreeView -- ns.NewTreeView instance (TreeView.lua) that draws the tree onto `canvas`
@@ -318,8 +327,8 @@ local function openEntryMenu(self)
     end
     ns.PopupMenu(self, options, function(_, i)
         searchMode = false
-        expandedCat = self.cat.id
-        ns.char.category = expandedCat
+        expandedCat[self.cat.id] = true
+        ns.UI_SaveOpenSections()
         selectEntry(items[i].id)
         ns.UI_Refresh()
     end, 230, "right")
@@ -331,10 +340,10 @@ local function onHeaderClick(self)
         return
     end
     local catId = self.cat.id
-    if expandedCat == catId then
-        expandedCat = nil
+    if expandedCat[catId] then
+        expandedCat[catId] = nil
     else
-        expandedCat = catId
+        expandedCat[catId] = true
         local cur = ns.entries[selectedId]
         -- with the search open, opening a section only expands it (the search stays in view)
         if not searchMode and not (cur and cur.category == catId) then
@@ -342,7 +351,7 @@ local function onHeaderClick(self)
             selectEntry(items[1] and items[1].id or nil)
         end
     end
-    ns.char.category = expandedCat or false
+    ns.UI_SaveOpenSections()
     ns.UI_Refresh()
 end
 
@@ -657,7 +666,7 @@ local function refreshList()
     for _, shown in ipairs(visibleCategories()) do
         local cat, items = shown.cat, shown.items
         -- filtering, every section with a match is open
-        local open = (cat.id == expandedCat or filtering) and not narrow
+        local open = (expandedCat[cat.id] or filtering) and not narrow
 
         hi = hi + 1
         local h = getHeaderButton(hi)
@@ -1020,8 +1029,8 @@ end
 function ns.UI_SetSearchMode(on, kind)
     searchMode = on and true or false
     if searchMode then
-        expandedCat = nil -- going to the search or the log collapses the sections
-        ns.char.category = false
+        for k in pairs(expandedCat) do expandedCat[k] = nil end -- going to the search or the log collapses the sections
+        ns.UI_SaveOpenSections()
         ns.Detail_Hide()
         ns.Search_SetMode(kind or "search")
     end
@@ -1034,8 +1043,8 @@ function ns.UI_SelectEntry(id)
     local d = ns.entries[id]
     if not (d and frame) then return false end
     searchMode = false
-    expandedCat = d.category
-    ns.char.category = expandedCat
+    expandedCat[d.category] = true
+    ns.UI_SaveOpenSections()
     selectEntry(id)
     ns.UI_Refresh()
     return true
@@ -1047,8 +1056,8 @@ function ns.UI_OpenQuest(entryId, questId)
     local d = ns.entries[entryId]
     if not d then return end
     searchMode = false
-    expandedCat = d.category
-    ns.char.category = expandedCat
+    expandedCat[d.category] = true
+    ns.UI_SaveOpenSections()
     selectEntry(entryId)
     focusChain = chainFor(d, questId)
     ns.UI_Refresh()
@@ -2259,11 +2268,14 @@ local function createFrame()
         if not listInitialized then
             listInitialized = true
             local cur = ns.entries[selectedId]
-            local savedCat = ns.char.category
-            if savedCat ~= nil then
-                expandedCat = savedCat or nil
+            for k in pairs(expandedCat) do expandedCat[k] = nil end
+            local saved, savedCat = ns.char.categories, ns.char.category
+            if type(saved) == "table" then
+                for id in pairs(saved) do expandedCat[id] = true end
+            elseif savedCat ~= nil then
+                if savedCat then expandedCat[savedCat] = true end
             else
-                expandedCat = (cur and cur.category) or ns.categories[1].id
+                expandedCat[(cur and cur.category) or ns.categories[1].id] = true
             end
         end
         -- Preferences -> "Always open on the Quest Log": every time it opens. Otherwise, the first time in
