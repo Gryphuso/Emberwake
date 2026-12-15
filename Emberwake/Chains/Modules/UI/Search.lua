@@ -367,6 +367,9 @@ local function getRow(i)
     row.chain.tex = row.chain:CreateTexture(nil, "ARTWORK")
     row.chain.tex:SetAllPoints()
     T.SetActionIcon(row.chain.tex, "chain")
+    -- quiet until pointed at: grey and faint, in colour under the mouse
+    row.chain.tex:SetDesaturated(true)
+    row.chain.tex:SetAlpha(0.45)
     row.chain:SetScript("OnClick", function(self)
         local q = self:GetParent().quest
         if q and q.entryId then ns.UI_OpenQuest(q.entryId, q.id) end
@@ -377,6 +380,8 @@ local function getRow(i)
         GameTooltip:Show()
     end)
     row.chain:SetScript("OnLeave", GameTooltip_Hide)
+    row.chain:HookScript("OnEnter", function(self) self.tex:SetDesaturated(false) self.tex:SetAlpha(1) end)
+    row.chain:HookScript("OnLeave", function(self) self.tex:SetDesaturated(true) self.tex:SetAlpha(0.45) end)
     row.chain:Hide()
     row.money:SetJustifyH("RIGHT")
     row.money:SetWordWrap(false)

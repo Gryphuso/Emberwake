@@ -4,7 +4,7 @@ if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains
 local C_QuestLog = ns.QuestLog or C_QuestLog -- never the game's table directly (QuestLogCompat.lua)
 local T = ns.Theme
 
-local LIST_W = 210
+local LIST_W = 250
 -- the node size (kept in sync with TreeView.lua, which owns the rest of the node/connector layout constants):
 -- scrollToQuest needs it to center a quest in the view.
 local NODE_W, NODE_H = ns.TREE_NODE_W, ns.TREE_NODE_H
@@ -28,6 +28,7 @@ local NAV_H = 26 -- the four views at the top of the side panel
 local BAR_H = 58 -- the window's header: the game's title strip (TITLE_H) and a row of controls under it
 local TITLE_H = 22
 local MEDALLION = 62 -- the round portrait in the top-left corner (the game's window template)
+ns.TOOLBAR_Y = 44 -- the toolbar's first row, under the title, its line of levels and progress, and the divider
 local LIST_TOP = 102 -- the side panel's list starts under the header and the collapse button
 -- The side panel collapses to a strip of icons (a tooltip gives each one's name)
 local COLLAPSED_W, ICON_BTN_H, TOGGLE_H = 64, 30, 20
@@ -38,9 +39,21 @@ local function sideW() return collapsed() and COLLAPSED_W or LIST_W end
 -- height.
 local SCROLL_W = 22
 local fullscreen = false -- the tree on the whole screen (ns.UI_SetTreeFullscreen)
+local searchMode = false -- a table view is open (the quest log, the search...) instead of the tree
 local sideScrolls = false
+-- The window's left column holds one thing at a time: the zones and categories ("side"), or the details of the quest
+-- picked ("details", QuestPanel.lua), or nothing ("none": a table view with no quest open, or the tree on the whole
+-- screen). Whatever is right of it (the tree, a table) always has the rest of the window.
+local function leftColumn()
+    if ns.Detail_IsOpen and ns.Detail_IsOpen() then return "details" end
+    if fullscreen or searchMode then return "none" end
+    return "side"
+end
+ns.UI_LeftColumn = leftColumn
 local function mainLeft()
-    if fullscreen then return 14 end -- no side panel
+    local col = leftColumn()
+    if col == "none" then return 14 end
+    if col == "details" then return LIST_W + 30 end
     return sideW() + 30 - (sideScrolls and 0 or SCROLL_W)
 end
 local function treeLeft() return mainLeft() - 4 end
@@ -73,7 +86,6 @@ end
 local openedWithLog = false -- the quest log opened the window (see the end)
 -- Global search (Search.lua): with searchMode, the main area shows the form and the results table
 -- instead of the tree; treeWidgets is what gets hidden then.
-local searchMode = false
 local treeWidgets = {}
 local searchButtons = {}
 local nodePos -- = mainTreeView.nodePos, once it exists (where canvas is created)
@@ -378,7 +390,7 @@ local function getHeaderButton(i)
     b.expander:SetPoint("RIGHT", -8, 0)
     b.text = T.Text(b, "heading", "gold")
     b.count = T.Text(b, "small", "muted")
-    b.count:SetPoint("RIGHT", b.expander, "LEFT", -6, 0)
+    b.count:SetPoint("RIGHT", b, "RIGHT", -24, 0)
     b:SetScript("OnClick", onHeaderClick)
     b:SetScript("OnEnter", showSideTooltip)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -460,7 +472,7 @@ local function refreshList()
 
     -- expanded, the panel collapses with the double arrow in its top-right corner; collapsed (that corner is under the
     -- emblem), it expands with the first icon of the strip
-    frame.collapseButton:SetShown(not narrow and not fullscreen)
+    frame.collapseButton:SetShown(not narrow and leftColumn() == "side")
     sideToggle:SetShown(narrow)
     if narrow then
         sideToggle:ClearAllPoints()
@@ -473,7 +485,9 @@ local function refreshList()
     -- first block: the four views (the global search, the quest log, the tracked quests and the ones to turn in, all in
     -- the same table, Search.lua), the one open marked with a gold bar, each with its count
     local counts = navCounts()
-    for _, b in ipairs(searchButtons) do
+    if frame.updateTabs then frame.updateTabs(counts) end
+    for _, b in ipairs(searchButtons) do b:Hide() end
+    for _, b in ipairs(frame.tabs and {} or searchButtons) do
         local on = searchMode and ns.Search_Mode() == b.kind
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 0, -y)
@@ -494,9 +508,10 @@ local function refreshList()
             b.badge:SetWidth(math.max(20, b.badge.text:GetStringWidth() + 10))
             b.badge.text:SetTextColor(T.rgba(b.kind == "turnin" and "ready" or "muted"))
         end
+        b:Show()
         y = y + b:GetHeight() + 2
     end
-    y = y + 6
+    if not frame.tabs then y = y + 6 end
 
     -- second block: the catalogue, with the mini filter on top (not on the strip of icons)
     zoneBox:ClearAllPoints()
@@ -537,11 +552,17 @@ local function refreshList()
             h.band:Hide()
             h.expander:Hide()
             h.count:Hide()
+            h.icon:Show()
+            h.iconFrame:Show()
+            T.SetGlyph(h, nil)
         else
+            -- expanded: words only (the section icons stay for the narrow strip, where they are all there is)
             h.icon:SetPoint("LEFT", 6, 0)
             h.icon:SetSize(16, 16)
+            h.icon:Hide()
+            h.iconFrame:Hide()
             h.mark:Hide()
-            h.text:SetPoint("LEFT", 28, 0)
+            h.text:SetPoint("LEFT", 10, 0)
             h.text:SetPoint("RIGHT", h.count, "LEFT", -4, 0)
             h.text:SetJustifyH("LEFT")
             h.text:SetWordWrap(false)
@@ -549,8 +570,8 @@ local function refreshList()
             h:SetBackdropBorderColor(0, 0, 0, 0)
             h.divider:Show()
             h.band:Show()
-            h.expander:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
-            h.expander:Show()
+            h.expander:Hide()
+            T.SetGlyph(h, open and "chevronDown" or "chevronRight", "RIGHT", -12, 0, "gold")
             h.count:Show()
         end
         h.text:SetShown(not narrow)
@@ -624,8 +645,14 @@ local function headerStats(d, chain)
     return level .. ns.L["%s done"]:format(count)
 end
 
+local appliedColumn -- the left column as last laid out (see leftColumn)
+
 function ns.UI_Refresh()
     if not frame then return end
+    if leftColumn() ~= appliedColumn and ns.UI_ApplySideWidth then
+        appliedColumn = leftColumn()
+        ns.UI_ApplySideWidth()
+    end
     if frame.consolidateSwitch then frame.consolidateSwitch.Update() end
     if frame.updateProgress then frame.updateProgress() end
     ns.RefreshFilterMenus() -- each view has its own filters: the menus show those of the one on show
@@ -1297,7 +1324,7 @@ local function createFrame()
     T.Font(frame.header, "logo", "gold")
     -- on the title's right, in grey: the entry's levels and how much of it is done (in a chain: the chain's)
     frame.headerStats = T.Text(body, "small", "muted")
-    frame.headerStats:SetJustifyH("RIGHT")
+    frame.headerStats:SetJustifyH("LEFT")
     frame.headerStats:SetWordWrap(false)
     -- a fine line under the title, as under the headings of the game's own panels
     frame.headerLine = T.Divider(body)
@@ -1499,6 +1526,71 @@ local function createFrame()
     sideButton("saved", "Interface\\Icons\\INV_Misc_Book_09", ns.L["Saved Quests"])
     sideButton("turnin", "Interface\\RaidFrame\\ReadyCheck-Ready", ns.L["Quests to Turn In"])
 
+    -- The views as tabs under the window, as the game's own windows have them (Character, Collections...): the
+    -- quest chains, then the tables. The open one is raised; the tables' tabs count their quests.
+    local TABS = {
+        { kind = "chains", label = ns.L["Quest Chains"] },
+        { kind = "log", label = ns.L["Quest Log"] },
+        { kind = "tracked", label = ns.L["Tracked"] },
+        { kind = "turnin", label = ns.L["To Turn In"] },
+        { kind = "saved", label = ns.L["Saved"] },
+        { kind = "search", label = ns.L["Search"] },
+    }
+    frame.tabs = {}
+    local function paintTab(tab, on)
+        if tab.native then
+            local fn = on and _G.PanelTemplates_SelectTab or _G.PanelTemplates_DeselectTab
+            if fn then pcall(fn, tab) end
+        else
+            tab:SetBackdropColor(on and 0.16 or 0.05, on and 0.13 or 0.05, on and 0.06 or 0.05, 0.95)
+            tab:SetBackdropBorderColor(T.rgba(on and "gold" or "edge"))
+            local fs = tab:GetFontString()
+            if fs then fs:SetTextColor(T.rgba(on and "goldLight" or "gold")) end
+        end
+    end
+    for i, spec in ipairs(TABS) do
+        local tab, native = T.TryTemplate("Button", "EmberwakeChainsFrameTab" .. i, body, "PanelTabButtonTemplate", "BackdropTemplate")
+        tab.native, tab.kind, tab.label = native, spec.kind, spec.label
+        if not native then
+            tab:SetBackdrop(T.TOOLTIP_BACKDROP)
+            tab:SetHeight(26)
+            local fs = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            tab:SetFontString(fs)
+            fs:SetPoint("CENTER", 0, 1)
+        end
+        tab:SetID(i)
+        if i == 1 then
+            tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 12, native and 2 or 0)
+        else
+            tab:SetPoint("LEFT", frame.tabs[i - 1], "RIGHT", native and -14 or 2, 0)
+        end
+        tab:SetScript("OnClick", function(self)
+            if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+            if self.kind == "chains" then
+                ns.UI_SetSearchMode(false)
+            else
+                ns.UI_SetSearchMode(true, self.kind)
+            end
+        end)
+        frame.tabs[i] = tab
+    end
+    -- labels (with the counts), widths and which one is up; called with each refresh of the side panel
+    function frame.updateTabs(counts)
+        local open = searchMode and ns.Search_Mode() or "chains"
+        if open == "entry" then open = "chains" end
+        for _, tab in ipairs(frame.tabs) do
+            local n = counts and counts[tab.kind]
+            tab:SetText(n and n > 0 and ("%s (%d)"):format(tab.label, n) or tab.label)
+            if tab.native and _G.PanelTemplates_TabResize then
+                pcall(_G.PanelTemplates_TabResize, tab, 0)
+            else
+                local fs = tab:GetFontString()
+                tab:SetWidth(math.max(70, (fs and fs:GetStringWidth() or 60) + 24))
+            end
+            paintTab(tab, tab.kind == open)
+        end
+    end
+
     -- the catalogue's mini filter: by name, in every section at once (34 zones are a long scroll)
     zoneBox = T.CreateSearchBox(frame.listChild, 180, ns.L["Filter zone..."])
     zoneBox:HookScript("OnTextChanged", function(self)
@@ -1557,14 +1649,19 @@ local function createFrame()
     frame.treeSigil = T.SigilBackground(treeScroll)
 
     -- the chain view's way back to the whole tree: in the toolbar, after the filters (never over the tree)
-    local back = T.CreateGoldButton(body, ns.L["Back to all quests"], 150, 22)
+    local back = T.CreateGhostButton(body, ns.L["Back to all quests"], 150, 22)
+    do
+        local fs = back:GetFontString()
+        if fs then fs:SetPoint("LEFT", 18, 0) end
+        T.SetGlyph(back, "chevronLeft", "LEFT", 10, 0)
+    end
     toolbarItems[#toolbarItems + 1] = { frame = back, w = 150, h = 24, dy = 1 }
     back:SetScript("OnClick", function() ns.UI_LeaveChain() end)
     back:Hide()
     frame.chainBack = back
 
     -- beside it, in the chain view: pins the chain into its own small floating window (PinnedChains.lua)
-    local pin = T.CreateGoldButton(body, ns.L["Pin"], 90, 22)
+    local pin = T.CreateGhostButton(body, ns.L["Pin"], 90, 22)
     toolbarItems[#toolbarItems + 1] = { frame = pin, w = 90, h = 24, dy = 1 }
     pin:SetScript("OnClick", function()
         local d, cur = ns.entries[selectedId], ns.Detail_Current()
@@ -1590,14 +1687,14 @@ local function createFrame()
     local function layoutToolbar()
         toolbarLeft = mainLeft() -- always where the main area starts now (the side panel's bar may have come or gone)
         local width = frame:GetWidth() - toolbarLeft - 32 - drawerInset()
-        local h = ns.FlowLayout(body, toolbarItems, toolbarLeft, top + 28, width, 10, 2, true)
+        local h = ns.FlowLayout(body, toolbarItems, toolbarLeft, top + ns.TOOLBAR_Y, width, 10, 4, true)
         if summaryOn then
             filterSummary:ClearAllPoints()
-            filterSummary:SetPoint("TOPLEFT", body, "TOPLEFT", toolbarLeft + 2, -(top + 28 + h + 4))
+            filterSummary:SetPoint("TOPLEFT", body, "TOPLEFT", toolbarLeft + 2, -(top + ns.TOOLBAR_Y + h + 4))
             filterSummary:SetPoint("RIGHT", body, "RIGHT", -(32 + drawerInset()), 0)
             h = h + 18
         end
-        ns.TREE_TOP = top + 28 + h + 8
+        ns.TREE_TOP = top + ns.TOOLBAR_Y + h + 8
         treeScroll:SetPoint("TOPLEFT", treeLeft(), -ns.TREE_TOP)
         frame.placeSearchPanel()
         ns.Detail_Layout()
@@ -1609,13 +1706,14 @@ local function createFrame()
     -- what ends at the right edge of the main area: the title, the hint and the toolbar's rows
     local function placeRight()
         local right = -(16 + drawerInset())
-        frame.headerStats:ClearAllPoints()
-        frame.headerStats:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", right, -(top + 17))
         frame.header:ClearAllPoints()
         frame.header:SetPoint("TOPLEFT", mainLeft(), -top)
-        frame.header:SetPoint("RIGHT", frame.headerStats, "LEFT", -12, 0)
+        frame.header:SetPoint("RIGHT", body, "RIGHT", right, 0)
+        frame.headerStats:ClearAllPoints()
+        frame.headerStats:SetPoint("TOPLEFT", body, "TOPLEFT", mainLeft(), -(top + 20))
+        frame.headerStats:SetPoint("RIGHT", body, "RIGHT", right, 0)
         frame.headerLine:ClearAllPoints()
-        frame.headerLine:SetPoint("TOPLEFT", body, "TOPLEFT", mainLeft() - 4, -(top + 22))
+        frame.headerLine:SetPoint("TOPLEFT", body, "TOPLEFT", mainLeft() - 4, -(top + 36))
         frame.headerLine:SetPoint("RIGHT", body, "RIGHT", right + 6, 0)
         hint:ClearAllPoints()
         hint:SetPoint("BOTTOMLEFT", mainLeft(), 11)
@@ -1629,10 +1727,12 @@ local function createFrame()
 
     -- everything that starts where the side panel ends moves with it when it collapses or expands
     function ns.UI_ApplySideWidth()
-        -- on the whole screen, no side panel
-        listScroll:SetShown(not fullscreen)
-        sideBg:SetShown(not fullscreen)
-        sideLine:SetShown(not fullscreen)
+        -- the zones only when the left column holds them; its background and edge also behind the quest's details
+        local col = ns.UI_LeftColumn()
+        listScroll:SetShown(col == "side")
+        sideBg:SetShown(col == "side")
+        sideLine:SetShown(col ~= "none")
+        collapseButton:SetShown(col == "side" and not (ns.char and ns.char.sideCollapsed))
         toolbarLeft = mainLeft()
         placeSide()
         placeRight()

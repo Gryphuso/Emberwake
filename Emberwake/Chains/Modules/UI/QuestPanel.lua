@@ -465,24 +465,25 @@ local function createMaxButton(parent, anchorTo, onToggle)
     return function(isMax) T.SetGlyph(btn, isMax and "collapse" or "expand") end
 end
 
--- The drawer: on the right of the main area, from under the header bar to the bottom, so the table or the tree
--- stays in sight beside it (they end at its left edge). Maximized, it takes the whole main area.
-local DRAWER_W = 340
+-- The quest's page: in the window's left column, where the zones are (MainWindow.lua's leftColumn), from under the
+-- header bar to the bottom, so the tree or the table keeps the rest of the window beside it. Closing it brings the
+-- zones back. Maximized, it takes the whole window under the header bar.
+local columnOpen = false
 local function layout()
     local right = ns.TREE_RIGHT or 32 -- where the tree ends (its scroll bar takes room only when it shows)
     local shown = detail:IsShown()
     if not shown then maximized = false end
-    local inset = shown and not maximized and (DRAWER_W + 8) or 0
-    local top = ns.CONTENT_TOP or 56
+    local inset = 0
+    local top = (ns.CONTENT_TOP or 56) - 10
     detail:ClearAllPoints()
     if maximized then
-        detail:SetPoint("TOPLEFT", parentFrame, "TOPLEFT", leftOff, -top)
+        detail:SetPoint("TOPLEFT", parentFrame, "TOPLEFT", 4, -top)
         detail:SetPoint("BOTTOMRIGHT", parentFrame, "BOTTOMRIGHT", -8, 8)
         treeScroll:Hide()
     else
-        detail:SetPoint("TOPRIGHT", parentFrame, "TOPRIGHT", -8, -top)
-        detail:SetPoint("BOTTOMRIGHT", parentFrame, "BOTTOMRIGHT", -8, 8)
-        detail:SetWidth(DRAWER_W)
+        detail:SetPoint("TOPLEFT", parentFrame, "TOPLEFT", 4, -top)
+        detail:SetPoint("BOTTOMLEFT", parentFrame, "BOTTOMLEFT", 4, 4)
+        detail:SetWidth(math.max(200, (leftOff or 260) - 12))
         -- the tree only belongs to the tree view: under a table (search, log, tracked) it would show through it
         treeScroll:SetShown(not ns.UI_IsSearchMode() and not (ns.UI_IsListMode and ns.UI_IsListMode()))
         treeScroll:SetPoint("BOTTOMRIGHT", parentFrame, "BOTTOMRIGHT", -(right + inset), 30)
@@ -492,10 +493,19 @@ local function layout()
         companion:SetPoint("BOTTOMRIGHT", parentFrame, "BOTTOMRIGHT", -(8 + inset), 30)
     end
     if setMaxState then setMaxState(maximized) end
-    if inset ~= (ns.DETAIL_INSET or 0) then
-        ns.DETAIL_INSET = inset
-        if ns.UI_DrawerChanged then ns.UI_DrawerChanged() end
+    ns.DETAIL_INSET = 0
+    -- opened or closed: the left column changes between the zones and this page, and the window's middle with it
+    if shown ~= columnOpen then
+        columnOpen = shown
+        if ns.UI_ApplySideWidth then ns.UI_ApplySideWidth() end
+        if shown and not maximized then
+            detail:SetWidth(math.max(200, (leftOff or 260) - 12))
+        end
     end
+end
+
+function ns.Detail_IsOpen()
+    return detail ~= nil and detail:IsShown() and current ~= nil
 end
 
 -- The side panel changed width (collapsed / expanded): the panel starts where the main area does.
@@ -723,7 +733,8 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     function detail.layoutButtons()
         local width = detail:GetWidth() - 16
         if width <= 0 then return end
-        local per = math.floor((width - 2 * 6) / 3)
+        local perRow = width >= 330 and 3 or 2
+        local per = math.floor((width - (perRow - 1) * 6) / perRow)
         if maximized then per = BTN_W end
         per = math.max(80, per)
         for _, it in ipairs(actionOrder) do
