@@ -25,6 +25,7 @@ T.colors = {
     gold = rgb(1.00, 0.82, 0.00),       -- NORMAL_FONT_COLOR: headings, selected tab, progress
     goldLight = rgb(1.00, 0.93, 0.55),
     brass = rgb(0.33, 0.31, 0.28),      -- thin borders and dividers (as the game's inset edges)
+    edge = rgb(0.45, 0.45, 0.45),       -- the edge of drop-downs and boxes (the game's tooltip edge grey)
     ready = rgb(0.10, 1.00, 0.10),      -- GREEN_FONT_COLOR: done objectives, ready to turn in
     active = rgb(1.00, 0.66, 0.10),     -- in progress
     locked = rgb(0.50, 0.50, 0.50),     -- GRAY_FONT_COLOR
@@ -197,6 +198,8 @@ function T.HaloColor(parts, r, g, b, a)
     a = a or 1
     for _, tex in ipairs(parts) do
         local ok = false
+        -- the colour goes first: a vertex colour set after the gradient would replace it (a solid band)
+        tex:SetVertexColor(1, 1, 1, 1)
         if tex.SetGradient and CreateColor then
             local inner, outer = CreateColor(r, g, b, a * 0.6), CreateColor(r, g, b, 0)
             local orient = tex.horizontal and "HORIZONTAL" or "VERTICAL"
@@ -209,11 +212,83 @@ function T.HaloColor(parts, r, g, b, a)
             end
             ok = pcall(tex.SetGradient, tex, orient, first, second)
         end
-        tex:SetVertexColor(1, 1, 1, 1)
         if not ok then
             tex:SetVertexColor(r, g, b, a * 0.25)
         end
     end
+end
+
+-- A colour gradient on a texture: "VERTICAL" goes from the bottom colour (c1) to the top one (c2), "HORIZONTAL" from
+-- left to right. Where the client can't, the texture gets the colour halfway between.
+function T.Gradient(tex, orient, c1, c2)
+    tex:SetTexture(WHITE)
+    tex:SetVertexColor(1, 1, 1, 1)
+    local ok = false
+    if tex.SetGradient and CreateColor then
+        ok = pcall(tex.SetGradient, tex, orient, CreateColor(c1[1], c1[2], c1[3], c1[4] or 1),
+            CreateColor(c2[1], c2[2], c2[3], c2[4] or 1))
+    end
+    if not ok then
+        tex:SetVertexColor((c1[1] + c2[1]) / 2, (c1[2] + c2[2]) / 2, (c1[3] + c2[3]) / 2, ((c1[4] or 1) + (c2[4] or 1)) / 2)
+    end
+    return ok
+end
+
+-- A thin divider line, as between the sections of the game's own panels: its divider art where the client has it,
+-- else a line that fades out at both ends.
+function T.Divider(parent, layer)
+    local d = parent:CreateTexture(nil, layer or "ARTWORK")
+    if T.HasAtlas and T.HasAtlas("Options_HorizontalDivider") then
+        d:SetAtlas("Options_HorizontalDivider")
+        d:SetHeight(2)
+    else
+        d:SetHeight(1)
+        T.Gradient(d, "HORIZONTAL", { 0.45, 0.40, 0.30, 0.9 }, { 0.45, 0.40, 0.30, 0.15 })
+    end
+    return d
+end
+
+-- The game's scroll bar made slim, as in its newer panels: no arrow buttons, a dark track and a gold-brown thumb
+-- that lights up under the mouse. The wheel and dragging the thumb still work as before.
+function T.SkinScrollBar(scroll)
+    local name = scroll.GetName and scroll:GetName()
+    local bar = scroll.ScrollBar or (name and _G[name .. "ScrollBar"])
+    if type(bar) ~= "table" or bar.ewSkinned then return bar end
+    bar.ewSkinned = true
+    local barName = bar.GetName and bar:GetName()
+    local up = bar.ScrollUpButton or (barName and _G[barName .. "ScrollUpButton"])
+    local down = bar.ScrollDownButton or (barName and _G[barName .. "ScrollDownButton"])
+    for _, b in ipairs({ up, down }) do
+        if type(b) == "table" and b.SetAlpha then
+            b:SetAlpha(0)
+            b:EnableMouse(false)
+        end
+    end
+    local thumb = bar.GetThumbTexture and bar:GetThumbTexture()
+    -- whatever else the template draws on the bar (its old track art) goes
+    local ok, regions = pcall(function() return { bar:GetRegions() } end)
+    if ok and regions then
+        for _, r in ipairs(regions) do
+            if r ~= thumb and r.GetObjectType and r:GetObjectType() == "Texture" then r:SetAlpha(0) end
+        end
+    end
+    local track = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    track:SetPoint("TOP", bar, "TOP", 0, 10)
+    track:SetPoint("BOTTOM", bar, "BOTTOM", 0, -10)
+    track:SetWidth(6)
+    track:SetColorTexture(0, 0, 0, 0.55)
+    bar.ewTrack = track
+    if thumb then
+        thumb:SetColorTexture(0.62, 0.50, 0.22, 0.95)
+        thumb:SetWidth(6)
+        thumb:SetHeight(36)
+        thumb:SetAlpha(1)
+        if bar.HookScript then
+            bar:HookScript("OnEnter", function() thumb:SetColorTexture(0.90, 0.74, 0.30, 1) end)
+            bar:HookScript("OnLeave", function() thumb:SetColorTexture(0.62, 0.50, 0.22, 0.95) end)
+        end
+    end
+    return bar
 end
 
 -- A sunken dark panel filling `f`, as the game's inset panels (dark middle, a darker edge top and left, a lighter one
@@ -245,14 +320,32 @@ end
 function T.SigilBackground(f)
     local shade = f:CreateTexture(nil, "BACKGROUND", nil, -2)
     shade:SetAllPoints()
-    shade:SetColorTexture(0, 0, 0, 0.55)
+    shade:SetColorTexture(0.015, 0.015, 0.02, 0.82)
     -- a faint tiled stone, as behind the game's own panels
     local rock = f:CreateTexture(nil, "BACKGROUND", nil, -1)
     rock:SetAllPoints()
     if pcall(rock.SetTexture, rock, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
         rock:SetHorizTile(true)
         rock:SetVertTile(true)
-        rock:SetAlpha(0.35)
+        rock:SetAlpha(0.16)
+    end
+    -- a soft light from the top, so the area doesn't look flat
+    local light = f:CreateTexture(nil, "BACKGROUND", nil, 0)
+    light:SetPoint("TOPLEFT")
+    light:SetPoint("TOPRIGHT")
+    light:SetHeight(90)
+    T.Gradient(light, "VERTICAL", { 0.30, 0.25, 0.15, 0 }, { 0.30, 0.25, 0.15, 0.10 })
+    -- and the game's tooltip edge round it, over its contents (it takes no clicks)
+    if f.GetFrameLevel then
+        local edge = CreateFrame("Frame", nil, f, "BackdropTemplate")
+        edge:SetAllPoints()
+        edge:SetFrameLevel(f:GetFrameLevel() + 8)
+        if edge.SetBackdrop then
+            edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+            edge:SetBackdropBorderColor(0.42, 0.40, 0.36, 1)
+        end
+        if edge.EnableMouse then edge:EnableMouse(false) end
+        f.ewEdge = edge
     end
     return rock, shade
 end
@@ -334,7 +427,7 @@ local function paintButton(b)
     local fs = b:GetFontString()
     local danger = b.themeStyle == "danger"
     b.fill:SetColorTexture(T.rgba(hover and "cardHover" or "card"))
-    local border = not enabled and "brass" or hover and (danger and "danger" or "gold") or (danger and "dangerDim" or "brass")
+    local border = not enabled and "brass" or hover and (danger and "danger" or "gold") or (danger and "dangerDim" or "edge")
     b:SetBackdropBorderColor(T.rgba(border))
     if fs then
         if not enabled then fs:SetTextColor(T.rgba("locked"))
@@ -464,7 +557,9 @@ end
 function T.CreatePlateButton(parent, text, w, h, material, iconKind)
     h = h or 24
     local b = nativeButton(parent, nil, w or 150, h)
-    if iconKind then
+    -- Emberwake: the game's own buttons carry a word only (an icon on a red button mixes two styles); the icon
+    -- kind is kept for callers that ask for it, but not drawn
+    if iconKind and false then
         b.icon = b:CreateTexture(nil, "OVERLAY")
         b.icon:SetSize(h - 8, h - 8)
         b.icon:SetPoint("LEFT", 6, 0)

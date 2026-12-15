@@ -47,6 +47,7 @@ end
 function ns.AutoScrollBar(scroll, place, needed)
     local name = scroll.GetName and scroll:GetName()
     local bar = scroll.ScrollBar or (name and _G[name .. "ScrollBar"])
+    if ns.Theme and ns.Theme.SkinScrollBar then ns.Theme.SkinScrollBar(scroll) end
     local shown
     local function update()
         local need

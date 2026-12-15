@@ -37,14 +37,45 @@ end
 -- files is not guaranteed), never snapshotted into a local at this top level.
 local REPEATABLE_COLOR = { 0.45, 0.80, 1.00 }
 
--- A node is a card in the game's tooltip style; its edge colour says its state (r, g, b, a).
-local EDGES = {
-    open = { 0.62, 0.62, 0.62, 1 },      -- available / not started
-    done = { 0.35, 0.75, 0.30, 1 },      -- completed
-    locked = { 0.30, 0.30, 0.30, 1 },    -- locked or missed
-    picked = { 1.00, 0.82, 0.00, 1 },    -- the selected quest
+-- A node is a card in the game's tooltip style. Its state shows four ways at once, so it reads at any zoom: the
+-- quest icon on its left (! to take, ? in progress, a gold ? ready to turn in, a tick done, a lock locked), a colour
+-- strip along its left edge, the colour of its title and its edge. Each look: edge, strip, the card's bottom and top
+-- colours, the title's colour.
+local LOOKS = {
+    available = { edge = { 0.55, 0.47, 0.25 }, strip = { 1.00, 0.82, 0.00 }, bottom = { 0.05, 0.04, 0.02 }, top = { 0.17, 0.14, 0.07 }, title = { 1.00, 0.82, 0.00 }, icon = "available" },
+    active = { edge = { 0.80, 0.55, 0.12 }, strip = { 1.00, 0.66, 0.10 }, bottom = { 0.06, 0.04, 0.01 }, top = { 0.20, 0.13, 0.03 }, title = { 1.00, 1.00, 1.00 }, icon = "active" },
+    ready = { edge = { 0.85, 0.72, 0.15 }, strip = { 0.20, 1.00, 0.20 }, bottom = { 0.04, 0.06, 0.02 }, top = { 0.12, 0.18, 0.05 }, title = { 0.45, 1.00, 0.45 }, icon = "ready" },
+    done = { edge = { 0.24, 0.42, 0.20 }, strip = { 0.25, 0.70, 0.25 }, bottom = { 0.03, 0.04, 0.03 }, top = { 0.08, 0.11, 0.07 }, title = { 0.62, 0.80, 0.58 }, icon = "done" },
+    locked = { edge = { 0.26, 0.26, 0.26 }, strip = { 0.35, 0.35, 0.35 }, bottom = { 0.03, 0.03, 0.03 }, top = { 0.08, 0.08, 0.08 }, title = { 0.55, 0.55, 0.55 }, icon = "locked" },
+    missed = { edge = { 0.40, 0.14, 0.14 }, strip = { 0.75, 0.15, 0.15 }, bottom = { 0.04, 0.02, 0.02 }, top = { 0.11, 0.05, 0.05 }, title = { 0.60, 0.50, 0.50 }, icon = "missed" },
 }
-local CARD_BG = { open = 0.10, done = 0.06, locked = 0.05, picked = 0.14 }
+local PICKED_EDGE = { 1.00, 0.82, 0.00 }
+ns.TREE_LOOKS = LOOKS -- the legend under the tree (MainWindow.lua) uses the same colours and icons
+
+-- The quest icons of the looks, from the game's own art.
+local ICONS = {
+    available = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon" },
+    active = { atlas = { "QuestTurnin" }, file = "Interface\\GossipFrame\\ActiveQuestIcon", grey = true },
+    ready = { atlas = { "QuestTurnin" }, file = "Interface\\GossipFrame\\ActiveQuestIcon" },
+    done = { file = "Interface\\RaidFrame\\ReadyCheck-Ready" },
+    locked = { file = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK" },
+    missed = { file = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
+}
+function ns.SetTreeIcon(tex, kind)
+    local i = ICONS[kind] or ICONS.available
+    T.SetArt(tex, i.atlas, i.file)
+    if tex.SetDesaturated then tex:SetDesaturated(i.grey == true) end
+    tex:SetVertexColor(1, 1, 1, i.grey and 0.85 or 1)
+end
+function ns.TreeIconText(kind, size)
+    local i = ICONS[kind] or ICONS.available
+    for _, name in ipairs(i.atlas or {}) do
+        if T.HasAtlas(name) then
+            return i.grey and ("|A:%s:%d:%d:0:0:160:160:160|a"):format(name, size, size) or ("|A:%s:%d:%d|a"):format(name, size, size)
+        end
+    end
+    return ("|T%s:%d:%d|t"):format(i.file, size, size)
+end
 
 local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 22
 function ns.UI_NodeTitleSize(zoom)
@@ -150,10 +181,15 @@ function Instance:fitNodeText(b)
     if b.compact ~= compact then
         b.compact = compact
         b.text:ClearAllPoints()
+        b.statusIcon:ClearAllPoints()
         if compact then
-            b.text:SetPoint("LEFT", NODE_PAD_X - 6, 0)
-            b.text:SetPoint("RIGHT", -(NODE_PAD_X - 6), 0)
+            b.text:SetPoint("LEFT", NODE_PAD_X + 6, 0)
+            b.text:SetPoint("RIGHT", -(NODE_PAD_X - 2), 0)
+            b.statusIcon:SetPoint("LEFT", 9, 0)
+            b.statusIcon:SetSize(22, 22)
         else
+            b.statusIcon:SetPoint("TOPLEFT", 8, -10)
+            b.statusIcon:SetSize(18, 18)
             b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
             b.text:SetPoint("TOPRIGHT", -NODE_PAD_X, -NODE_PAD_TOP)
         end
@@ -213,8 +249,21 @@ function Instance:getNodeButton(i)
     b.pulse:SetLooping("BOUNCE")
     -- the card: the game's tooltip edge and a dark middle, on the button itself (under its text)
     b:SetBackdrop(T.TOOLTIP_BACKDROP)
+    b:SetBackdropColor(0, 0, 0, 0.95)
     b.card = b
     b.cardState = nil
+    -- the card's colour: darker at the bottom, as the game's own buttons and frames are lit from above
+    b.shade = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.shade:SetPoint("TOPLEFT", 3, -3)
+    b.shade:SetPoint("BOTTOMRIGHT", -3, 3)
+    -- the state's colour strip along the left edge, and its quest icon
+    b.strip = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.strip:SetPoint("TOPLEFT", 3, -3)
+    b.strip:SetPoint("BOTTOMLEFT", 3, 3)
+    b.strip:SetWidth(3)
+    b.statusIcon = b:CreateTexture(nil, "OVERLAY")
+    b.statusIcon:SetSize(18, 18)
+    b.statusIcon:SetPoint("TOPLEFT", 8, -10)
     b.text = T.Text(b, "quest")
     b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
     b.text:SetPoint("TOPRIGHT", -NODE_PAD_X, -NODE_PAD_TOP)
@@ -349,15 +398,20 @@ function Instance:Render(quests, filterFn, selected)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", canvas, "TOPLEFT", nx, -ny)
         local picked = ns.Detail_Current() and ns.Detail_Current().id == n.quest.id
-        local state = picked and "picked" or status == "done" and "done"
-            or (status == "locked" or status == "missed") and "locked" or "open"
+        local ready = status == "active" and ns.IsReadyToTurnIn(n.quest.id)
+        local lookKey = ready and "ready" or LOOKS[status] and status or "available"
+        local state = lookKey .. (picked and ":picked" or "")
         if b.cardState ~= state then
-            local e = EDGES[state]
-            b.card:SetBackdropBorderColor(e[1], e[2], e[3], e[4])
-            local g = CARD_BG[state]
-            b.card:SetBackdropColor(g, g, g, 0.95)
+            local look = LOOKS[lookKey]
+            local e = picked and PICKED_EDGE or look.edge
+            b.card:SetBackdropBorderColor(e[1], e[2], e[3], 1)
+            T.Gradient(b.shade, "VERTICAL", { look.bottom[1], look.bottom[2], look.bottom[3], 0.96 },
+                { look.top[1], look.top[2], look.top[3], 0.96 })
+            b.strip:SetColorTexture(look.strip[1], look.strip[2], look.strip[3], 0.9)
+            ns.SetTreeIcon(b.statusIcon, look.icon)
             b.cardState = state
         end
+        b.look = LOOKS[lookKey]
         -- a soft glow only where it helps: the selected quest (gold) and the quest in progress (amber, pulsing)
         local halo, haloAlpha
         if picked then halo, haloAlpha = "gold", 0.9
@@ -384,8 +438,8 @@ function Instance:Render(quests, filterFn, selected)
         else
             b.badge:Hide()
         end
-        b.readyToTurnIn = status == "active" and ns.IsReadyToTurnIn(n.quest.id)
-        b.ready:SetShown(b.readyToTurnIn)
+        b.readyToTurnIn = ready
+        b.ready:Hide() -- the quest icon says it now (a gold ?)
         b.text:SetText(ns.QuestTitle(n.quest.id, n.quest.name))
         local sub, subColor = nodeSubtitle(n.quest, status, b.readyToTurnIn)
         b.sub:SetText(sub)
@@ -409,12 +463,13 @@ function Instance:Render(quests, filterFn, selected)
             end
         end
         self:fitNodeText(b)
-        if status == "locked" or status == "missed" or ns.QuestSetAside(n.quest.id) then
+        if ns.QuestSetAside(n.quest.id) then
             b.text:SetTextColor(T.rgba("muted"))
-        elseif n.quest.repeatable then
+        elseif n.quest.repeatable and status ~= "done" and status ~= "locked" and status ~= "missed" then
             b.text:SetTextColor(REPEATABLE_COLOR[1], REPEATABLE_COLOR[2], REPEATABLE_COLOR[3])
         else
-            b.text:SetTextColor(T.rgba("text"))
+            local c = b.look.title
+            b.text:SetTextColor(c[1], c[2], c[3])
         end
         local alpha = 1
         if status ~= "done" and status ~= "active" then

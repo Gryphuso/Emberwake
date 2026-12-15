@@ -510,8 +510,19 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     -- the panel is maximized over a table, the table must not show through
     detail:SetFrameLevel(parent:GetFrameLevel() + 60)
     detail:EnableMouse(true) -- and it takes the clicks, so nothing under it gets them
-    T.Style(detail, "slate", "brass")
+    -- the game's tooltip edge round a dark panel, with a lit strip on top for its name
+    detail:SetBackdrop(T.TOOLTIP_BACKDROP)
+    detail:SetBackdropColor(0.03, 0.03, 0.03, 0.97)
+    detail:SetBackdropBorderColor(0.50, 0.46, 0.38, 1)
     detail:Hide()
+    local band = detail:CreateTexture(nil, "BACKGROUND", nil, 2)
+    band:SetPoint("TOPLEFT", 3, -3)
+    band:SetPoint("TOPRIGHT", -3, -3)
+    band:SetHeight(26)
+    T.Gradient(band, "VERTICAL", { 0.06, 0.05, 0.03, 0.9 }, { 0.20, 0.17, 0.10, 0.9 })
+    local bandLine = T.Divider(detail)
+    bandLine:SetPoint("TOPLEFT", band, "BOTTOMLEFT", 0, 0)
+    bandLine:SetPoint("TOPRIGHT", band, "BOTTOMRIGHT", 0, 0)
 
     -- a dark strip on top: what the drawer is, maximize and close
     local heading = T.Text(detail, "heading", "gold")
@@ -542,8 +553,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     end)
     detail.page:SetScript("OnHyperlinkLeave", GameTooltip_Hide)
 
-    detail.title = T.Text(detail.page, "title", "ink")
-    detail.title:SetShadowOffset(0, 0)
+    detail.title = T.Text(detail.page, "logo", "gold")
     detail.title:SetPoint("TOPLEFT", PAGE_MARGIN, -PAGE_MARGIN)
     detail.title:SetPoint("RIGHT", -PAGE_MARGIN, 0)
     detail.title:SetJustifyH("LEFT")
@@ -559,7 +569,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     divider:SetHeight(1)
     divider:SetPoint("TOPLEFT", detail.meta, "BOTTOMLEFT", 0, -8)
     divider:SetPoint("RIGHT", -PAGE_MARGIN, 0)
-    divider:SetColorTexture(T.rgba("inkMuted", 0.6))
+    T.Gradient(divider, "HORIZONTAL", { 0.55, 0.48, 0.30, 0.9 }, { 0.55, 0.48, 0.30, 0 })
 
     detail.scroll = CreateFrame("ScrollFrame", nil, detail.page, "UIPanelScrollFrameTemplate")
     detail.scroll:SetPoint("TOPLEFT", divider, "BOTTOMLEFT", 0, -8)
@@ -620,7 +630,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     -- tooltip): on the left the wooden ones, what is done most (Focus, Waypoint, Chain); on the right the stone ones
     -- (Save, Map, Abandon). Waypoint is a split button: the plate goes to the chosen step (the next one by default),
     -- the arrow lists every step to pick another.
-    local BTN_W, BTN_H = 159, 28
+    local BTN_W, BTN_H = 159, 24
     detail.wayGroup = CreateFrame("Frame", nil, detail)
     detail.wayGroup:SetSize(BTN_W, BTN_H)
     detail.btnWay = T.CreatePlateButton(detail.wayGroup, L["Waypoint"], BTN_W - 28, BTN_H, "wood", "waypoint")
@@ -704,9 +714,29 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
         { frame = detail.wayGroup, w = BTN_W }, { frame = detail.btnMap, w = BTN_W },
         { frame = detail.btnChain, w = BTN_W }, { frame = detail.btnAbandon, w = BTN_W },
     }
+    -- in the drawer, three to a row and all as wide (Waypoint and its step menu count as one); maximized, as many
+    -- as fit at their own width
+    local actionOrder = {
+        { frame = detail.wayGroup }, { frame = detail.btnMap }, { frame = detail.btnFocus },
+        { frame = detail.btnChain }, { frame = detail.btnSave }, { frame = detail.btnAbandon },
+    }
     function detail.layoutButtons()
         local width = detail:GetWidth() - 16
         if width <= 0 then return end
+        local per = math.floor((width - 2 * 6) / 3)
+        if maximized then per = BTN_W end
+        per = math.max(80, per)
+        for _, it in ipairs(actionOrder) do
+            it.w = per
+            if it.frame == detail.wayGroup then
+                detail.wayGroup:SetSize(per, BTN_H)
+                detail.btnWay:SetWidth(per - 24)
+                detail.btnWayMenu:SetWidth(22)
+            else
+                it.frame:SetSize(per, BTN_H)
+            end
+        end
+        buttons = actionOrder
         local h = ns.FlowLayout(detail, buttons, 8, 8, width, 6, 5, true, true)
         scrollBottom = 8 + h + 6
         anchorScroll()

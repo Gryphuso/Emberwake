@@ -330,6 +330,15 @@ local function onEntryClick(self)
     ns.UI_Refresh()
 end
 
+-- The selected row of the side panel (an entry, a view): a gold glow from its left edge, fading out to the right,
+-- and a gold bar on that edge, as the game marks the selected line of its own lists.
+local function addSelection(b)
+    b.sel = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+    b.sel:SetAllPoints()
+    T.Gradient(b.sel, "HORIZONTAL", { 1, 0.82, 0, 0.22 }, { 1, 0.82, 0, 0 })
+    b.sel:Hide()
+end
+
 local function getHeaderButton(i)
     local b = headerButtons[i]
     if b then return b end
@@ -359,7 +368,17 @@ local function getHeaderButton(i)
     b.mark:SetWidth(3)
     b.mark:SetColorTexture(T.rgba("sienna"))
     b.mark:Hide()
+    -- a dark band, lighter at its top, as the headers of the game's quest log
+    b.band = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.band:SetAllPoints()
+    T.Gradient(b.band, "VERTICAL", { 0.04, 0.04, 0.04, 0.9 }, { 0.17, 0.15, 0.11, 0.9 })
+    -- open / closed: the game's + and - buttons
+    b.expander = b:CreateTexture(nil, "ARTWORK")
+    b.expander:SetSize(14, 14)
+    b.expander:SetPoint("RIGHT", -8, 0)
     b.text = T.Text(b, "heading", "gold")
+    b.count = T.Text(b, "small", "muted")
+    b.count:SetPoint("RIGHT", b.expander, "LEFT", -6, 0)
     b:SetScript("OnClick", onHeaderClick)
     b:SetScript("OnEnter", showSideTooltip)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -381,16 +400,21 @@ local function getEntryButton(i)
     b.mark:SetPoint("TOPLEFT")
     b.mark:SetPoint("BOTTOMLEFT")
     b.mark:SetWidth(3)
-    b.mark:SetColorTexture(T.rgba("sienna"))
+    b.mark:SetColorTexture(T.rgba("gold"))
+    addSelection(b)
+    -- how many of its quests are done, on the right of the name
+    b.count = T.Text(b, "small", "muted")
+    b.count:SetPoint("TOPRIGHT", -6, -6)
+    b.count:SetJustifyH("RIGHT")
     b.name = T.Text(b, "body", "ink")
     b.name:SetPoint("TOPLEFT", 9, -5)
-    b.name:SetPoint("RIGHT", -6, 0)
+    b.name:SetPoint("RIGHT", b.count, "LEFT", -4, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
     b.sub = T.Text(b, "small", "inkSoft")
     b.sub:SetPoint("BOTTOMLEFT", 9, 7)
     -- how much of it is done: a 2 px bar along its bottom edge
-    b.bar = T.CreateProgressBar(b, 2, "gold")
+    b.bar = T.CreateProgressBar(b, 3, "gold")
     b.bar.track:SetColorTexture(0, 0, 0, 0.5)
     b.bar:SetPoint("BOTTOMLEFT", 9, 2)
     b.bar:SetPoint("BOTTOMRIGHT", -6, 2)
@@ -459,15 +483,16 @@ local function refreshList()
         b.tex:SetPoint(narrow and "CENTER" or "LEFT", narrow and 0 or 10, 0)
         b.text:SetShown(not narrow)
         b.label = narrow and b.title or nil
-        b:SetBackdropColor(1, 0.82, 0, on and 0.12 or 0)
+        b:SetBackdropColor(0, 0, 0, 0)
+        b.sel:SetShown(on)
         b.mark:SetShown(on)
-        b.text:SetTextColor(T.rgba("ink"))
+        b.text:SetTextColor(T.rgba(on and "gold" or "ink"))
         local n = counts[b.kind]
         b.badge:SetShown(not narrow and n ~= nil and n > 0)
         if n then
             b.badge.text:SetText(tostring(n))
             b.badge:SetWidth(math.max(20, b.badge.text:GetStringWidth() + 10))
-            b.badge.text:SetTextColor(T.rgba(b.kind == "turnin" and "ready" or "gold"))
+            b.badge.text:SetTextColor(T.rgba(b.kind == "turnin" and "ready" or "muted"))
         end
         y = y + b:GetHeight() + 2
     end
@@ -509,19 +534,28 @@ local function refreshList()
             h:SetBackdropBorderColor(0, 0, 0, 0)
             h.mark:SetShown(on)
             h.divider:Hide()
-            T.SetGlyph(h, nil)
+            h.band:Hide()
+            h.expander:Hide()
+            h.count:Hide()
         else
             h.icon:SetPoint("LEFT", 6, 0)
             h.icon:SetSize(16, 16)
             h.mark:Hide()
             h.text:SetPoint("LEFT", 28, 0)
+            h.text:SetPoint("RIGHT", h.count, "LEFT", -4, 0)
+            h.text:SetJustifyH("LEFT")
+            h.text:SetWordWrap(false)
             h:SetBackdropColor(T.rgba("slate", 0))
             h:SetBackdropBorderColor(0, 0, 0, 0)
             h.divider:Show()
-            T.SetGlyph(h, open and "chevronDown" or "chevronRight", "RIGHT", -10, 0, "ink")
+            h.band:Show()
+            h.expander:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+            h.expander:Show()
+            h.count:Show()
         end
         h.text:SetShown(not narrow)
-        h.text:SetText(("%s (%d)"):format(cat.name, #items))
+        h.text:SetText(cat.name)
+        h.count:SetText(tostring(#items))
         h:Show()
         y = y + h:GetHeight() + 2
 
@@ -540,15 +574,19 @@ local function refreshList()
                     local lv = (d.minLevel == d.maxLevel) and tostring(d.minLevel) or ("%s-%s"):format(d.minLevel, d.maxLevel or "?")
                     level = ns.L["Lv"] .. " " .. lv .. "   "
                 end
-                b.sub:SetText(("%s%s%s%d/%d"):format(
+                b.sub:SetText(("%s%s%s"):format(
                     d.new and (T.code("inkGreen") .. ns.L["NEW"] .. "|r  ") or "", level,
-                    d.size and (ns.L["%d-man"]:format(d.size) .. "   ") or "", done, total))
+                    d.size and (ns.L["%d-man"]:format(d.size) .. "   ") or ""))
+                local complete = total > 0 and done >= total
+                b.count:SetText(("%d/%d"):format(done, total))
+                b.count:SetTextColor(T.rgba(complete and "ready" or "muted"))
                 b.bar:SetProgress(done, total)
-                b.bar:SetFillColor(total > 0 and done >= total and "inkGreen" or "sienna")
+                b.bar:SetFillColor(complete and "ready" or "gold", complete and 0.8 or 0.9)
                 local sel = d.id == selectedId and not searchMode
-                b:SetBackdropColor(1, 0.82, 0, sel and 0.12 or 0)
+                b:SetBackdropColor(0, 0, 0, 0)
+                b.sel:SetShown(sel)
                 b.mark:SetShown(sel)
-                b.name:SetTextColor(T.rgba("ink"))
+                b.name:SetTextColor(T.rgba(sel and "gold" or "ink"))
                 b:Show()
                 y = y + ENTRY_H + 2
             end
@@ -563,6 +601,27 @@ local function refreshList()
         sideScrolls = needed
         if ns.UI_ApplySideWidth then ns.UI_ApplySideWidth() end
     end
+end
+
+-- The header's right side: "Lv 17-30   38 / 52 done", or in a chain view "Chain: 3 / 11 done" (green once all are).
+local function headerStats(d, chain)
+    local done, total = 0, 0
+    if chain then
+        for id in pairs(chain) do
+            total = total + 1
+            if ns.IsQuestDone(id) then done = done + 1 end
+        end
+    else
+        done, total = ns.EntryProgress(d)
+    end
+    local count = (total > 0 and done >= total and T.code("ready") or T.code("text")) .. ("%d / %d"):format(done, total) .. "|r"
+    if chain then return ns.L["Chain:"] .. " " .. ns.L["%s done"]:format(count) end
+    local level = ""
+    if d.minLevel then
+        local lv = (d.minLevel == d.maxLevel) and tostring(d.minLevel) or ("%s-%s"):format(d.minLevel, d.maxLevel or "?")
+        level = ns.L["Lv"] .. " " .. lv .. "     "
+    end
+    return level .. ns.L["%s done"]:format(count)
 end
 
 function ns.UI_Refresh()
@@ -605,6 +664,7 @@ function ns.UI_Refresh()
     -- in the chain view the title says which chain: its first quest
     local head = focusChain and chainHead(focusChain)
     frame.header:SetText(d and (ns.EntryName(d) .. (head and ("  -  " .. ns.QuestTitle(head.id, head.name)) or "")) or "")
+    frame.headerStats:SetText(d and headerStats(d, focusChain) or "")
     frame.placeSearchPanel()
     if list then
         -- the List view: the entry's quests in the table, under the toolbar
@@ -616,6 +676,7 @@ function ns.UI_Refresh()
     end
     frame.searchPanel:Hide()
     renderTree(d or { quests = {} })
+    if frame.placeHelp then frame.placeHelp() end
     ns.Detail_Refresh()
 end
 
@@ -1127,7 +1188,11 @@ local function createFrame()
     local switch = CreateFrame("Button", nil, bar, "BackdropTemplate")
     switch:SetHeight(22)
     switch:SetPoint("RIGHT", gear, "LEFT", -10, 0)
-    T.Style(switch, "obsidian", "brass")
+    switch:SetBackdrop(T.TOOLTIP_BACKDROP)
+    switch:SetBackdropColor(0.04, 0.04, 0.04, 0.9)
+    switch:SetBackdropBorderColor(0.45, 0.45, 0.45, 1)
+    switch:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
+    switch:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
     local pillIcon = switch:CreateTexture(nil, "ARTWORK")
     pillIcon:SetSize(16, 16)
     pillIcon:SetPoint("LEFT", 4, 0)
@@ -1143,8 +1208,8 @@ local function createFrame()
     function switch.Update()
         local on = ns.Consolidated()
         switch.on = on
-        switch:SetBackdropBorderColor(T.rgba(on and "ready" or "brass"))
-        switchLabel:SetTextColor(T.rgba(on and "ready" or "muted"))
+        switch:SetBackdropBorderColor(T.rgba(on and "gold" or "locked"))
+        switchLabel:SetTextColor(T.rgba(on and "gold" or "muted"))
         pillIcon:SetDesaturated(not on)
         pillCheck:SetShown(on)
         switch:SetWidth(4 + 16 + 5 + switchLabel:GetStringWidth() + (on and 22 or 8))
@@ -1171,9 +1236,16 @@ local function createFrame()
 
     -- Global progress, from the portrait to the controls: the character's quests done over all of them.
     local progress = T.CreateProgressBar(bar, 14, "gold", true)
-    progress:SetPoint("LEFT", bar, "LEFT", MEDALLION + 4, 0)
-    progress:SetPoint("RIGHT", switch, "LEFT", -12, 0)
+    progress:SetPoint("LEFT", bar, "LEFT", MEDALLION + 8, 0)
+    progress:SetPoint("RIGHT", switch, "LEFT", -16, 0)
     progress.track:SetColorTexture(T.rgba("obsidian", 0.85))
+    -- a frame round it, as round the game's experience and reputation bars
+    local progressEdge = CreateFrame("Frame", nil, progress, "BackdropTemplate")
+    progressEdge:SetPoint("TOPLEFT", -4, 4)
+    progressEdge:SetPoint("BOTTOMRIGHT", 4, -4)
+    progressEdge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 })
+    progressEdge:SetBackdropBorderColor(0.55, 0.50, 0.40, 1)
+    progress.fill:SetVertexColor(0.85, 0.62, 0.05, 1)
     frame.progress = progress
     function frame.updateProgress()
         local done, total = globalProgress()
@@ -1222,6 +1294,13 @@ local function createFrame()
     frame.header:SetPoint("RIGHT", body, "RIGHT", -(16 + drawerInset()), 0)
     frame.header:SetJustifyH("LEFT")
     frame.header:SetWordWrap(false)
+    T.Font(frame.header, "logo", "gold")
+    -- on the title's right, in grey: the entry's levels and how much of it is done (in a chain: the chain's)
+    frame.headerStats = T.Text(body, "small", "muted")
+    frame.headerStats:SetJustifyH("RIGHT")
+    frame.headerStats:SetWordWrap(false)
+    -- a fine line under the title, as under the headings of the game's own panels
+    frame.headerLine = T.Divider(body)
 
     -- Filter bar under the title: search by title and the filters, placed in rows that rearrange with the
     -- window's width (layoutToolbar, below).
@@ -1261,13 +1340,26 @@ local function createFrame()
     end
 
     -- Tree | List: how the entry's quests are shown (saved per character); the chain view is always a tree
-    local switchBox = CreateFrame("Frame", nil, body)
+    -- one dark box with two halves, the one on show lit (gold text, a gold line under it), as the game's tabs
+    local switchBox = CreateFrame("Frame", nil, body, "BackdropTemplate")
     switchBox:SetSize(128, 22)
+    switchBox:SetBackdrop(T.TOOLTIP_BACKDROP)
+    switchBox:SetBackdropColor(0.04, 0.04, 0.04, 0.9)
+    switchBox:SetBackdropBorderColor(0.45, 0.45, 0.45, 1)
     local function viewButton(kind, label, tip, x)
-        local b = CreateFrame("Button", nil, switchBox, "BackdropTemplate")
-        b:SetSize(64, 22)
-        b:SetPoint("LEFT", x, 0)
+        local b = CreateFrame("Button", nil, switchBox)
+        b:SetSize(62, 18)
+        b:SetPoint("LEFT", x + 2, 0)
         b.kind, b.tip = kind, tip
+        b.fill = b:CreateTexture(nil, "BACKGROUND")
+        b.fill:SetAllPoints()
+        b.under = b:CreateTexture(nil, "ARTWORK")
+        b.under:SetPoint("BOTTOMLEFT", 4, 0)
+        b.under:SetPoint("BOTTOMRIGHT", -4, 0)
+        b.under:SetHeight(2)
+        b.under:SetColorTexture(T.rgba("gold"))
+        b:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
+        b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
         b.text = T.Text(b, "small")
         b.text:SetPoint("CENTER")
         b.text:SetText(label)
@@ -1281,12 +1373,18 @@ local function createFrame()
         return b
     end
     switchBox.tree = viewButton("tree", ns.L["Tree"], ns.L["The quests as chain trees"], 0)
-    switchBox.list = viewButton("list", ns.L["List"], ns.L["The quests as a list, like the search"], 64)
+    switchBox.list = viewButton("list", ns.L["List"], ns.L["The quests as a list, like the search"], 62)
+    -- the thin line between the halves
+    local split = switchBox:CreateTexture(nil, "ARTWORK")
+    split:SetSize(1, 14)
+    split:SetPoint("CENTER", 0, 0)
+    split:SetColorTexture(0.45, 0.45, 0.45, 0.8)
     function switchBox.Update()
         local list = listMode()
         for _, b in ipairs({ switchBox.tree, switchBox.list }) do
             local on = (b.kind == "list") == list
-            T.Style(b, on and "card" or "obsidian", on and "gold" or "brass")
+            T.Gradient(b.fill, "VERTICAL", { 0.10, 0.08, 0.02, on and 0.9 or 0 }, { 0.28, 0.22, 0.06, on and 0.9 or 0 })
+            b.under:SetShown(on)
             b.text:SetTextColor(T.rgba(on and "gold" or "muted"))
         end
     end
@@ -1300,7 +1398,51 @@ local function createFrame()
     hint:SetPoint("BOTTOMRIGHT", -(26 + drawerInset()), 12)
     hint:SetJustifyH("LEFT")
     hint:SetWordWrap(false)
-    hint:SetText(ns.L["Drag: pan  |  Wheel: zoom  |  Shift+wheel: sideways  |  Ctrl+wheel: vertical"])
+    -- under the tree: what its icons mean (the same icons as on the quests), and how to move around in it in the
+    -- tooltip of the "i" after it
+    local legendParts = {}
+    for _, it in ipairs({
+        { "available", ns.L["Available"] }, { "active", ns.L["In progress"] }, { "ready", ns.L["Ready to turn in"] },
+        { "done", ns.L["Completed"] }, { "locked", ns.L["Locked"] },
+    }) do
+        legendParts[#legendParts + 1] = (ns.TreeIconText and ns.TreeIconText(it[1], 14) or "") .. " " .. it[2]
+    end
+    local function legendText(n) return table.concat(legendParts, "     ", 1, n or #legendParts) end
+    hint:SetText(legendText())
+    hint:SetTextColor(T.rgba("muted"))
+    local help = CreateFrame("Button", nil, body)
+    help:SetSize(16, 16)
+    help:SetPoint("LEFT", hint, "LEFT", 0, 0) -- placed after the text by placeRight
+    help.tex = help:CreateTexture(nil, "ARTWORK")
+    help.tex:SetAllPoints()
+    help.tex:SetTexture("Interface\\FriendsFrame\\InformationIcon")
+    help:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(ns.L["Moving around the tree"])
+        for _, line in ipairs({
+            ns.L["Drag: pan"], ns.L["Wheel: zoom"], ns.L["Shift+wheel: sideways"], ns.L["Ctrl+wheel: vertical"],
+            ns.L["Click a quest: its details"], ns.L["Right-click a quest: more options"],
+        }) do
+            GameTooltip:AddLine(line, 1, 1, 1)
+        end
+        GameTooltip:Show()
+    end)
+    help:SetScript("OnLeave", GameTooltip_Hide)
+    frame.treeHelp, frame.treeLegend = help, hint
+    -- the "i" right after the legend's text (or at its end, when the text is cut)
+    -- as many of the legend's states as fit whole (never one cut in half), then the "i"
+    function frame.placeHelp()
+        local room = (hint:GetWidth() or 0) - 24
+        local measure = hint.GetUnboundedStringWidth or hint.GetStringWidth
+        local n = #legendParts
+        hint:SetText(legendText(n))
+        while n > 1 and room > 0 and (measure(hint) or 0) > room do
+            n = n - 1
+            hint:SetText(legendText(n))
+        end
+        help:ClearAllPoints()
+        help:SetPoint("LEFT", hint, "LEFT", math.min(measure(hint) or 0, math.max(0, room)) + 8, 0)
+    end
 
     local listScroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
     listScroll:SetPoint("TOPLEFT", 14, -LIST_TOP)
@@ -1328,7 +1470,8 @@ local function createFrame()
         b.mark:SetPoint("TOPLEFT")
         b.mark:SetPoint("BOTTOMLEFT")
         b.mark:SetWidth(3)
-        b.mark:SetColorTexture(T.rgba("sienna"))
+        b.mark:SetColorTexture(T.rgba("gold"))
+        addSelection(b)
         local tex = b:CreateTexture(nil, "ARTWORK")
         tex:SetSize(16, 16)
         tex:SetTexture(icon)
@@ -1338,11 +1481,12 @@ local function createFrame()
         text:SetPoint("LEFT", tex, "RIGHT", 7, 0)
         text:SetText(label)
         b.tex, b.text = tex, text
-        b.badge = T.CreateStyledFrame(b, "Frame", "obsidian", "brass")
+        -- the count: a plain number on the right, as the game's own lists show theirs
+        b.badge = CreateFrame("Frame", nil, b)
         b.badge:SetSize(20, 15)
-        b.badge:SetPoint("RIGHT", -6, 0)
-        b.badge.text = T.Text(b.badge, "small", "gold")
-        b.badge.text:SetPoint("CENTER", 0, 0)
+        b.badge:SetPoint("RIGHT", -8, 0)
+        b.badge.text = T.Text(b.badge, "small", "muted")
+        b.badge.text:SetPoint("RIGHT", 0, 0)
         b.badge:Hide()
         b:SetScript("OnClick", function() ns.UI_SetSearchMode(true, kind) end)
         b:SetScript("OnEnter", showSideTooltip)
@@ -1413,17 +1557,14 @@ local function createFrame()
     frame.treeSigil = T.SigilBackground(treeScroll)
 
     -- the chain view's way back to the whole tree: in the toolbar, after the filters (never over the tree)
-    local back = T.CreateGhostButton(body, ns.L["Back to all quests"], 150, 22)
+    local back = T.CreateGoldButton(body, ns.L["Back to all quests"], 150, 22)
     toolbarItems[#toolbarItems + 1] = { frame = back, w = 150, h = 24, dy = 1 }
-    local backText = back:GetFontString()
-    if backText then backText:SetPoint("LEFT", 18, 0) end
-    T.SetGlyph(back, "chevronLeft", "LEFT", 10, 0)
     back:SetScript("OnClick", function() ns.UI_LeaveChain() end)
     back:Hide()
     frame.chainBack = back
 
     -- beside it, in the chain view: pins the chain into its own small floating window (PinnedChains.lua)
-    local pin = T.CreateGhostButton(body, ns.L["Pin"], 90, 22)
+    local pin = T.CreateGoldButton(body, ns.L["Pin"], 90, 22)
     toolbarItems[#toolbarItems + 1] = { frame = pin, w = 90, h = 24, dy = 1 }
     pin:SetScript("OnClick", function()
         local d, cur = ns.entries[selectedId], ns.Detail_Current()
@@ -1447,6 +1588,7 @@ local function createFrame()
 
     -- filters in rows by width; the tree starts under the last row
     local function layoutToolbar()
+        toolbarLeft = mainLeft() -- always where the main area starts now (the side panel's bar may have come or gone)
         local width = frame:GetWidth() - toolbarLeft - 32 - drawerInset()
         local h = ns.FlowLayout(body, toolbarItems, toolbarLeft, top + 28, width, 10, 2, true)
         if summaryOn then
@@ -1466,12 +1608,23 @@ local function createFrame()
 
     -- what ends at the right edge of the main area: the title, the hint and the toolbar's rows
     local function placeRight()
+        local right = -(16 + drawerInset())
+        frame.headerStats:ClearAllPoints()
+        frame.headerStats:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", right, -(top + 17))
         frame.header:ClearAllPoints()
         frame.header:SetPoint("TOPLEFT", mainLeft(), -top)
-        frame.header:SetPoint("RIGHT", body, "RIGHT", -(16 + drawerInset()), 0)
+        frame.header:SetPoint("RIGHT", frame.headerStats, "LEFT", -12, 0)
+        frame.headerLine:ClearAllPoints()
+        frame.headerLine:SetPoint("TOPLEFT", body, "TOPLEFT", mainLeft() - 4, -(top + 22))
+        frame.headerLine:SetPoint("RIGHT", body, "RIGHT", right + 6, 0)
         hint:ClearAllPoints()
-        hint:SetPoint("BOTTOMLEFT", mainLeft(), 12)
-        hint:SetPoint("BOTTOMRIGHT", -(26 + drawerInset()), 12)
+        hint:SetPoint("BOTTOMLEFT", mainLeft(), 11)
+        if frame.zoomBar then
+            hint:SetPoint("RIGHT", frame.zoomBar, "LEFT", -30, 0)
+        else
+            hint:SetPoint("BOTTOMRIGHT", -(26 + drawerInset()), 11)
+        end
+        frame.placeHelp()
     end
 
     -- everything that starts where the side panel ends moves with it when it collapses or expands
@@ -1497,14 +1650,15 @@ local function createFrame()
     end
 
     -- what is hidden while the search is open
-    treeWidgets = { frame.header, searchBox, hint, treeScroll }
+    treeWidgets = { frame.header, frame.headerStats, frame.headerLine, searchBox, hint, help, treeScroll }
     treeWidgets[#treeWidgets + 1] = frame.filtersButton
     treeWidgets[#treeWidgets + 1] = frame.viewSwitch
     treeWidgets[#treeWidgets + 1] = frame.filterSummary
     frame.filterSummary.keepInList = true
     -- hidden with the tree on the whole screen: the hint and the Tree | List switch (it is always the tree there)
-    hint.hideFull, frame.viewSwitch.hideFull = true, true
+    hint.hideFull, help.hideFull, frame.viewSwitch.hideFull = true, true, true
     -- kept in the List view: the title, the search box, the filters and the Tree | List switch
+    frame.headerStats.keepInList, frame.headerLine.keepInList = true, true
     frame.header.keepInList, searchBox.keepInList, frame.filtersButton.keepInList, frame.viewSwitch.keepInList = true, true, true, true
 
     -- Tree zoom: the canvas is scaled; saved with the settings.
@@ -1605,9 +1759,13 @@ local function createFrame()
     end
 
     -- Zoom controls in the tree's bottom-right corner: center, -, the zoom (a click goes back to 100 %), +.
-    local zoomBar = T.CreateStyledFrame(body, "Frame", "slate", "brass")
+    -- under the tree's bottom-right corner, beside the legend (over the tree it covered quests)
+    local zoomBar = CreateFrame("Frame", nil, body, "BackdropTemplate")
+    zoomBar:SetBackdrop(T.TOOLTIP_BACKDROP)
+    zoomBar:SetBackdropColor(0.04, 0.04, 0.04, 0.9)
+    zoomBar:SetBackdropBorderColor(0.45, 0.45, 0.45, 1)
     zoomBar:SetSize(5 * 22 + 18, 24)
-    zoomBar:SetPoint("BOTTOMRIGHT", treeScroll, "BOTTOMRIGHT", -6, 6)
+    zoomBar:SetPoint("TOPRIGHT", treeScroll, "BOTTOMRIGHT", -14, -3) -- clear of the resize grip
     zoomBar:SetFrameLevel(treeScroll:GetFrameLevel() + 20)
     local centerButton = T.CreateIconButton(zoomBar, "center", 20, ns.L["Center on my current quest"])
     centerButton:SetPoint("LEFT", 2, 0)
@@ -1644,6 +1802,7 @@ local function createFrame()
     treeScroll:HookScript("OnSizeChanged", syncHolder) -- a smaller or bigger view centers the tree again
     frame.zoomBar, frame.centerOnCurrent = zoomBar, centerOnCurrent
     treeWidgets[#treeWidgets + 1] = zoomBar
+    placeRight() -- the legend now ends at the zoom controls
     showZoom()
 
     -- Drag with the left button to move the view: from the background, or from a quest (frame.startPan; a press that
@@ -1702,6 +1861,7 @@ local function createFrame()
         end
         viewRestored = true
         ns.UI_Refresh()
+        frame.placeHelp() -- the legend's "i" goes after its text, now that the text has a width
     end)
     ns.UI = frame
 end
