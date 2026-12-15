@@ -1,7 +1,8 @@
 -- QuestReady: the other addons' quest markers
 --   * Questie: its "available quest" icons are switched off once (its objective and turn-in icons stay)
 --   * Forever Quest Pins: its start markers are switched off (/fqp off)
---   * Completao: the bouncing pin it puts on the world map and its Focused Quest window are hidden
+--   * Completao: the bouncing pin it puts on the world map is made small and still (always); its Focused
+--     Quest window is hidden
 -- What was changed is remembered, and put back when the option is unticked or with
 -- "Restore other addons" in the settings.
 
@@ -31,13 +32,13 @@ function ns.SetupQuestie(quiet)
         end
         p.enableAvailable, p.enableAvailableItems = false, false
         if ns.QQuest then pcall(ns.QQuest.ToggleAvailableQuests, false) end
-        changed[#changed + 1] = "Questie's available-quest icons are off (QuestReady shows those)"
+        changed[#changed + 1] = "Questie's available-quest icons are off (Emberwake shows those)"
     end
     ns.db.questieSetupDone = true
     local trackerPending = ns.db.trackerMode and p.trackerEnabled ~= false
     if not quiet then
         if #changed == 0 and not trackerPending then
-            ns.Print("Questie is already set up for QuestReady.")
+            ns.Print("Questie is already set up for Emberwake.")
         end
         for _, line in ipairs(changed) do ns.Print(line .. ".") end
     end
@@ -153,6 +154,34 @@ local function canvas()
         or (WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child)
 end
 
+-- Sven (2.89): Completao's pin is kept (it shows where a step you click in Completao's chain is), but small
+-- and still: about half its size and without the bounce. Only its look is changed, never its place or data.
+local SMALL, BIG, ICON_SMALL, ICON_BIG = 24, 44, 12, 22
+local function iconOf(kid)
+    for _, r in ipairs({ kid:GetRegions() }) do
+        if r.GetDrawLayer and r:GetDrawLayer() == "OVERLAY" then return r end
+    end
+end
+
+local function setLook(f, small)
+    local kid = select(1, f:GetChildren())
+    if not kid then return end
+    local size = small and SMALL or BIG
+    kid:SetSize(size, size)
+    local icon = iconOf(kid)
+    if icon then
+        local isz = small and ICON_SMALL or ICON_BIG
+        icon:SetSize(isz, isz)
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER", kid, "TOP", 0, -math.floor(size * 18 / 44 + 0.5))
+    end
+    if kid.GetAnimationGroups then
+        for _, ag in ipairs({ kid:GetAnimationGroups() }) do
+            if small then ag:Stop() elseif not ag:IsPlaying() then ag:Play() end
+        end
+    end
+end
+
 local function scan()
     if not (ns.db and ns.db.hideCompletaoPin) then return end
     local cv = canvas()
@@ -160,10 +189,15 @@ local function scan()
     for _, f in ipairs({ cv:GetChildren() }) do
         if not hidden[f] and isCompletaoPin(f) then
             hidden[f] = true
-            f:Hide()
-            hooksecurefunc(f, "Show", function(self)
-                if ns.db.hideCompletaoPin then self:Hide() end
-            end)
+            setLook(f, true)
+            local kid = select(1, f:GetChildren())
+            if kid and kid.GetAnimationGroups then
+                for _, ag in ipairs({ kid:GetAnimationGroups() }) do
+                    hooksecurefunc(ag, "Play", function(self)
+                        if ns.db.hideCompletaoPin then self:Stop() end
+                    end)
+                end
+            end
         end
     end
 end
@@ -173,19 +207,30 @@ function ns.CompletaoPinInfo()
     local n = 0
     for _ in pairs(hidden) do n = n + 1 end
     if n == 0 then return "not seen yet (it is created the first time Completao marks a spot)" end
-    return ("hidden, recognised by its %s"):format(foundBy or "?")
+    return ("small and still, recognised by its %s"):format(foundBy or "?")
+end
+
+-- Completao's pin is on the world map now (shown and not faded out by Completao itself)
+function ns.CompletaoPinShown()
+    for f in pairs(hidden) do
+        if f:IsShown() and (f:GetAlpha() or 0) > 0 then return true end
+    end
+    return false
 end
 
 function ns.ApplyCompletaoPin()
     if ns.db.hideCompletaoPin then
         scan()
     else
-        for f in pairs(hidden) do f:Show() end
+        for f in pairs(hidden) do setLook(f, false) end
     end
 end
 
 function ns.HookCompletaoPin()
     if not ns.IsLoaded("Completao") then return end
+    -- Sven (2.88/2.89): Completao's pin is always made small and still (no option). Its waypoint and arrow
+    -- stay. Only "Restore other addons" gives it its own look back, until the next /reload.
+    ns.db.hideCompletaoPin = true
     local ticker
     local protectedScan = ns.Protect("completaoPin", scan)
     WorldMapFrame:HookScript("OnShow", function()
@@ -237,7 +282,7 @@ function ns.ApplyIntegrationsOnLogin()
     if not ns.db.questieSetupDone then
         local changed = ns.SetupQuestie(true)
         if #changed > 0 then
-            ns.Print("switched Questie's available-quest icons off, because QuestReady shows those. /qready restore puts them back.")
+            ns.Print("switched Questie's available-quest icons off, because Emberwake shows those. /emberwake restore puts them back.")
         end
     end
     ns.After(3, "fqp", function() ns.ApplyFQP(false) end)

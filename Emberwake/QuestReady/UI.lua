@@ -183,7 +183,7 @@ local LEGEND = {
 }
 
 local function buildSettings()
-    settings = window("QuestReadyFrame", "QuestReady " .. ns.VERSION, 400, 560)
+    settings = window("QuestReadyFrame", "Emberwake " .. (type(Emberwake_VERSION) == "string" and Emberwake_VERSION or ns.VERSION), 400, 560)
     local sf, c = scrollArea(settings, 12, -30, -32, 44)
     c:SetWidth(346)
     local y = -4
@@ -221,7 +221,7 @@ local function buildSettings()
     local hint = note("|cff999999Click a marker for a waypoint. Shift-click hides it.|r")
 
     header("Markers")
-    place(UI.Check(c, "Show QuestReady markers", nil, "enabled"))
+    place(UI.Check(c, "Show Emberwake quest markers", nil, "enabled"))
     place(UI.Check(c, "Also on the minimap", nil, "showMinimap"))
     note("|cff999999Which kinds of markers are shown: the round Show button at the top right of the map.|r")
     place(UI.Check(c, "Repeatable quests", nil, "showRepeatable"))
@@ -239,7 +239,7 @@ local function buildSettings()
     header("Look")
     place(UI.Slider(c, "Icon size", "iconSize", 12, 36, 1, function(v) return tostring(v) end, 338), 0, 6)
     place(UI.Check(c, "Use the game's own quest icons",
-        "The ! and ? of the game itself, where this client has them. Off: QuestReady's own drawings.", "nativeIcons"))
+        "The ! and ? of the game itself, where this client has them. Off: Emberwake's own drawings.", "nativeIcons"))
     place(UI.Check(c, "Colour markers by quest type",
         "The ! or ? is tinted for special quests: your class colour for class quests, copper for profession quests, red-orange for dungeon and raid quests, blue for repeatable quests. Ordinary quests stay yellow, and so does a marker with different kinds on it. The tooltip names the kind.",
         "typeColors"))
@@ -247,13 +247,13 @@ local function buildSettings()
         "The icon your waypoint arrow points to is drawn larger with a blue glow, on the map and the minimap; a spot without an icon gets a pin. TomTom's own dots on the map and minimap are switched off for this; its arrow stays.",
         "glowTarget"))
     place(UI.Check(c, "Quest info when you mouse over a quest giver", nil, "npcTooltip"))
-    place(UI.Check(c, "Own QuestReady button on the world map",
-        "QuestReady's marker types are in the map's own Show menu (the round button at the top right of the map). This adds a separate QuestReady button next to it as well.",
+    place(UI.Check(c, "Own Emberwake button on the world map",
+        "Emberwake's marker types are in the map's own Show menu (the round button at the top right of the map). This adds a separate Emberwake button next to it as well.",
         "mapButton"))
 
     header("Quest tracker")
     place(UI.Check(c, "Quest list by region, lowest level first",
-        "QuestReady's own quest list, in the place of the game's quest tracker (which is hidden while this is on). It shows the quests of the region you are in, lowest level first, and follows you from region to region. The quest you have selected is always on top, under its region's name. Click a quest's round icon to select it (on the map too, with the arrow; click again to unselect), its title to open it; shift-click stops tracking it, right-click gives a menu. The button at the top of the list lists your regions: tick more to have their quests listed underneath, each under its own name; untick to take them away. A quest the game files under a category (Cooking, Mage, ...) is also listed with the region it plays in, and can still be ticked by category. The quest you have selected is always listed, also from a region that isn't ticked. Untracking a quest by hand is remembered.\n\nQuestie's own tracker must be off for this (QuestReady asks). Switching this option off puts back what you were tracking.",
+        "Emberwake's own quest list, in the place of the game's quest tracker (which is hidden while this is on). It shows the quests of the region you are in, lowest level first, and follows you from region to region. The quest you have selected is always on top, under its region's name. Click a quest's round icon to select it (on the map too, with the arrow; click again to unselect), its title to open it; shift-click stops tracking it, right-click gives a menu. The button at the top of the list lists your regions: tick more to have their quests listed underneath, each under its own name; untick to take them away. A quest the game files under a category (Cooking, Mage, ...) is also listed with the region it plays in, and can still be ticked by category. The quest you have selected is always listed, also from a region that isn't ticked. Untracking a quest by hand is remembered.\n\nQuestie's own tracker must be off for this (Emberwake asks). Switching this option off puts back what you were tracking.",
         "trackerMode"))
     place(UI.Check(c, "Clearer text colours in the list",
         "Quest titles: red and orange above your level, yellow fine for you, pale blue too low to give experience, green when ready to hand in. Objectives are white when untouched, light blue when started and pale green when done.",
@@ -281,16 +281,14 @@ local function buildSettings()
         "learn"))
 
     header("Other addons")
-    local questie = UI.Button(c, "Set up Questie for QuestReady", 220, function() ns.SetupQuestie(false) end)
-    tooltipFor(questie, "Set up Questie for QuestReady",
-        "Changes Questie's settings, now, to what works best next to QuestReady:\n- Questie's available-quest icons off (QuestReady shows those)\n- with the tracker option above on: Questie's own tracker off (asks first, reloads the interface)\n\nNothing is enforced afterwards. Change Questie's settings as you like, and press this again if they get in QuestReady's way.")
+    local questie = UI.Button(c, "Set up Questie for Emberwake", 220, function() ns.SetupQuestie(false) end)
+    tooltipFor(questie, "Set up Questie for Emberwake",
+        "Changes Questie's settings, now, to what works best next to Emberwake:\n- Questie's available-quest icons off (Emberwake shows those)\n- with the tracker option above on: Questie's own tracker off (asks first, reloads the interface)\n\nNothing is enforced afterwards. Change Questie's settings as you like, and press this again if they get in Emberwake's way.")
     place(questie, 4, 6)
     if ns.IsLoaded("ForeverQuestPins") then
         place(UI.Check(c, "Hide Forever Quest Pins markers", "Those pins show many quests you can't take yet.", "hideFQP"))
     end
     if ns.IsLoaded("Completao") then
-        place(UI.Check(c, "Hide Completao's pin on the world map",
-            "The bouncing pin Completao puts on the map. Its waypoint arrow stays.", "hideCompletaoPin"))
         place(UI.Check(c, "Hide Completao's Focused Quest window",
             "The small window with the focused quest's next step. Completao keeps focusing quests and setting the waypoint; only the window is hidden.",
             "hideCompletaoFocus"))
@@ -301,7 +299,7 @@ local function buildSettings()
         UI.RefreshAll()
     end)
     tooltipFor(restore, "Restore other addons",
-        "Gives Questie, Forever Quest Pins, Completao and TomTom their own markers back, and switches QuestReady's tracker option off. Use this before removing QuestReady.")
+        "Gives Questie, Forever Quest Pins, Completao and TomTom their own markers back, and switches Emberwake's tracker option off. Use this before removing Emberwake.")
     place(restore, 4, 8)
     c:SetHeight(-y + 8)
 
@@ -315,7 +313,7 @@ local function buildSettings()
     refresh:SetPoint("LEFT", hiddenBtn, "RIGHT", 6, 0)
     local debug = UI.Button(settings, "Report", 80, function() ns.DebugCommand() end)
     debug:SetPoint("LEFT", refresh, "RIGHT", 6, 0)
-    tooltipFor(debug, "Report", "Prints QuestReady's status and any errors it logged, and saves them for a bug report.")
+    tooltipFor(debug, "Report", "Prints Emberwake's status and any errors it logged, and saves them for a bug report.")
 
     settings:SetScript("OnShow", ns.Protect("settingsShow", function(self)
         for _, line in ipairs(self.legend) do line:SetText(ns.IconTag(line.state, 16) .. "   " .. line.plain) end
@@ -414,7 +412,7 @@ end
 ns.RefreshHiddenPanel = fillPanel
 
 local function buildPanel()
-    panel = window("QuestReadyHiddenFrame", "QuestReady: hidden quests", 440, 440)
+    panel = window("QuestReadyHiddenFrame", "Emberwake: hidden quests", 440, 440)
     local intro = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     intro:SetPoint("TOPLEFT", 16, -32)
     intro:SetWidth(408)
@@ -540,11 +538,11 @@ local function hookShowMenu()
             if ns.db.mapButton then
                 ns.db.mapButton = false
                 ns.UpdateMapButton()
-                ns.Print("its marker types are in this menu now, under the game's own. The separate QuestReady button on the map is switched off (it can be switched back on in /qready).")
+                ns.Print("its marker types are in this menu now, under the game's own. The separate Emberwake button on the map is switched off (it can be switched back on in /emberwake).")
             end
         end
         root:CreateDivider()
-        root:CreateTitle("QuestReady: quests to pick up")
+        root:CreateTitle("Emberwake: quests to pick up")
         for _, def in ipairs(MENU_ROWS) do
             local icon, label, key, invert = def[1], def[2], def[3], def[4]
             root:CreateCheckbox((icon and (ns.IconTag(icon, 14) .. " ") or "") .. label,
@@ -559,7 +557,7 @@ local function hookShowMenu()
                 end))
         end
         root:CreateButton(("Hidden with Shift-click (%d)..."):format(ns.HiddenCount()), function() ns.ToggleHiddenPanel(true) end)
-        root:CreateButton("QuestReady settings...", openSettings)
+        root:CreateButton("Emberwake settings...", openSettings)
     end))
 end
 
@@ -627,7 +625,7 @@ local function buildMapButton()
     end))
     mapButton:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("QuestReady", 1, 0.82, 0)
+        GameTooltip:AddLine("Emberwake", 1, 0.82, 0)
         GameTooltip:AddLine("Click: marker types and hidden quests", 1, 1, 1)
         GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
         GameTooltip:Show()
@@ -662,6 +660,7 @@ end
 ---------------------------------------------------------------------------
 SLASH_QUESTREADY1 = "/qready"
 SLASH_QUESTREADY2 = "/questready"
+SLASH_QUESTREADY3 = "/emberwake"
 SlashCmdList.QUESTREADY = ns.Protect("slash", function(msg)
     msg = strtrim((msg or ""):lower())
     if msg == "refresh" then
@@ -681,7 +680,7 @@ SlashCmdList.QUESTREADY = ns.Protect("slash", function(msg)
         ns.Print("every hidden quest is shown again.")
     elseif msg:match("^why") then
         local id = tonumber(msg:match("(%d+)"))
-        if not (id and ns.ready) then ns.Print("/qready why <questID>") return end
+        if not (id and ns.ready) then ns.Print("/emberwake why <questID>") return end
         local reason = ns.WhyHidden(id)
         if reason then
             ns.Print(("%d %s: no marker because %s"):format(id, ns.QuestName(id), reason))
@@ -690,7 +689,7 @@ SlashCmdList.QUESTREADY = ns.Protect("slash", function(msg)
             ns.Print(("%d %s: shown as %s"):format(id, ns.QuestName(id), r and r.state or "?"))
         end
     elseif msg == "help" or msg == "?" then
-        ns.Print("/qready = settings, /qready hidden = hidden quests, /qready why <questID>, /qready refresh, /qready report, /qready questie, /qready restore")
+        ns.Print("/emberwake = settings, /emberwake hidden = hidden quests, /emberwake why <questID>, /emberwake refresh, /emberwake report, /emberwake questie, /emberwake restore")
     else
         QuestReady_Toggle()
     end

@@ -9,7 +9,7 @@ do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
 --         that isn't known, for instance because you typed the command yourself earlier).
 -- A tick always shows what the game really has at this moment, not what was asked for.
 local ADDON = ...
-local NAME = "ExtraGraphicSettings"
+local NAME = "Emberwake"   -- name shown in chat and in Options > AddOns
 local PREFIX = "|cff33ccff" .. NAME .. "|r: "
 local function Print(msg) print(PREFIX .. msg) end
 
@@ -152,7 +152,7 @@ end
 ---------------------------------------------------------------------------
 -- The page in the game's options (Options > AddOns)
 ---------------------------------------------------------------------------
-local panel, category
+local panel, category, win   -- win: own window when part of Emberwake
 local widgets = {}
 
 local function refresh()
@@ -265,7 +265,7 @@ local function build()
 
     local head = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     head:SetPoint("TOPLEFT", 16, -14)
-    head:SetText(NAME)
+    head:SetText(NAME .. ": extra graphics settings")
     local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", 16, -36)
     sub:SetPoint("RIGHT", -24, 0)
@@ -341,6 +341,30 @@ local function build()
     c:SetHeight(-y + 10)
     panel:SetScript("OnShow", refresh)
 
+    -- inside Emberwake: no entry of its own under Options > AddOns (the Emberwake page has a
+    -- button for it); the page opens in its own window instead
+    if rawget(_G, "Emberwake_SettingsCategory") then
+        local ok, w = pcall(CreateFrame, "Frame", "EmberwakeGraphicsWindow", UIParent, "BasicFrameTemplateWithInset")
+        if ok and w then
+            w:SetSize(660, 600)
+            w:SetPoint("CENTER")
+            w:SetFrameStrata("DIALOG")
+            w:SetMovable(true); w:EnableMouse(true); w:RegisterForDrag("LeftButton")
+            w:SetScript("OnDragStart", w.StartMoving)
+            w:SetScript("OnDragStop", w.StopMovingOrSizing)
+            local title = w.TitleText or w.title
+            if type(title) == "table" and title.SetText then title:SetText(NAME .. ": extra graphics settings") end
+            if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "EmberwakeGraphicsWindow") end   -- Escape closes it
+            panel:SetParent(w)
+            panel:ClearAllPoints()
+            panel:SetPoint("TOPLEFT", 4, -22)
+            panel:SetPoint("BOTTOMRIGHT", -4, 4)
+            panel:Show()
+            w:Hide()
+            win = w
+            return
+        end
+    end
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
         category = Settings.RegisterCanvasLayoutCategory(panel, NAME)
         Settings.RegisterAddOnCategory(category)
@@ -353,6 +377,13 @@ function ExtraGraphicSettings_Open()
     if not panel then return end
     if InCombatLockdown and InCombatLockdown() then
         Print("the options window can't be opened in combat. Try again afterwards.")
+        return
+    end
+    if win then
+        if SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown() then
+            if not pcall(HideUIPanel, SettingsPanel) then pcall(SettingsPanel.Hide, SettingsPanel) end
+        end
+        if win:IsShown() then win:Hide() else win:Show() end
         return
     end
     if category and Settings and Settings.OpenToCategory then
