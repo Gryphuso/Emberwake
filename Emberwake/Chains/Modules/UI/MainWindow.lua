@@ -363,48 +363,53 @@ end
 
 -- (1.4.12) A section's icon for the collapsed strip: round (masked), in the gold ring of the minimap's buttons,
 -- on a dark disc; lit (gold ring and a soft glow) for the section you are on. icon nil hides it.
-function ns.UI_RoundIcon(b, icon, on)
+function ns.UI_RoundIcon(b, icon, on, x, size)
     if not icon then
         if b.ring then b.ring:Hide() b.roundIcon:Hide() b.disc:Hide() b.roundGlow:Hide() end
         if b.GetHighlightTexture and b:GetHighlightTexture() then b:GetHighlightTexture():SetAlpha(1) end
         return
     end
     if not b.ring then
-        local S = 22
-        local k = S / 17
-        b.disc = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-        b.disc:SetSize(S + 4, S + 4)
-        b.disc:SetPoint("CENTER", 0, 0)
+        b.disc = b:CreateTexture(nil, "BACKGROUND", nil, 3)
         b.disc:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
         b.disc:SetVertexColor(0, 0, 0, 0.9)
-        b.roundGlow = b:CreateTexture(nil, "BACKGROUND", nil, 0)
-        b.roundGlow:SetSize(S * 2.2, S * 2.2)
-        b.roundGlow:SetPoint("CENTER", 0, 0)
+        b.roundGlow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
         b.roundGlow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
         b.roundGlow:SetBlendMode("ADD")
         b.roundGlow:SetVertexColor(1, 0.75, 0.3, 0.9)
-        b.roundIcon = b:CreateTexture(nil, "ARTWORK")
-        b.roundIcon:SetSize(S, S)
-        b.roundIcon:SetPoint("CENTER", 0, 0)
+        b.roundIcon = b:CreateTexture(nil, "ARTWORK", nil, 1)
+        b.roundIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         if b.roundIcon.SetMask then
             pcall(b.roundIcon.SetMask, b.roundIcon, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
         end
-        b.ring = b:CreateTexture(nil, "OVERLAY")
-        b.ring:SetSize(53 * k, 53 * k)
+        b.ring = b:CreateTexture(nil, "OVERLAY", nil, 1)
         b.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-        b.ring:SetPoint("TOPLEFT", b.roundIcon, "CENTER", -15.5 * k, 14.5 * k)
         function b:paintRing()
             if self.ringOn then self.ring:SetVertexColor(1, 0.86, 0.45) else self.ring:SetVertexColor(0.72, 0.60, 0.42) end
         end
     end
+    -- placed on every call: centred (the collapsed strip) or at `x` from the left (a section's plate, the banner)
+    local S = size or 22
+    local k = S / 17
+    b.roundIcon:ClearAllPoints()
+    if x then b.roundIcon:SetPoint("CENTER", b, "LEFT", x, 0) else b.roundIcon:SetPoint("CENTER", 0, 0) end
+    b.roundIcon:SetSize(S, S)
+    b.disc:ClearAllPoints()
+    b.disc:SetPoint("CENTER", b.roundIcon, "CENTER")
+    b.disc:SetSize(S + 4, S + 4)
+    b.roundGlow:ClearAllPoints()
+    b.roundGlow:SetPoint("CENTER", b.roundIcon, "CENTER")
+    b.roundGlow:SetSize(S * 2.2, S * 2.2)
+    b.ring:ClearAllPoints()
+    b.ring:SetSize(53 * k, 53 * k)
+    b.ring:SetPoint("TOPLEFT", b.roundIcon, "CENTER", -15.5 * k, 14.5 * k)
     b.roundIcon:SetTexture(icon)
     b.ringOn = on and true or false
     b:paintRing()
-    b.roundIcon:SetDesaturated(false)
-    b.roundIcon:SetAlpha(on and 1 or 0.85)
-    b.roundGlow:SetShown(on and true or false)
+    b.roundIcon:SetAlpha((on or x) and 1 or 0.85)
+    b.roundGlow:SetShown(on and not x and true or false)
     b.ring:Show() b.roundIcon:Show() b.disc:Show()
-    if b.GetHighlightTexture and b:GetHighlightTexture() then b:GetHighlightTexture():SetAlpha(0) end
+    if not x and b.GetHighlightTexture and b:GetHighlightTexture() then b:GetHighlightTexture():SetAlpha(0) end
 end
 
 local function getHeaderButton(i)
@@ -658,13 +663,12 @@ local function refreshList()
         else
             -- expanded: words only (the section icons stay for the narrow strip, where they are all there is)
             -- (1.4.12) a plate: the section's icon in a dark frame, its name in gold, the count and a chevron
-            ns.UI_RoundIcon(h, nil)
-            h.icon:SetPoint("LEFT", 7, 0)
-            h.icon:SetSize(20, 20)
-            h.icon:Show()
-            h.iconFrame:Show()
+            -- (1.4.12) the section's icon round in its small gold ring, as on the collapsed strip
+            ns.UI_RoundIcon(h, cat.icon, open, 19, 16)
+            h.icon:Hide()
+            h.iconFrame:Hide()
             h.mark:Hide()
-            h.text:SetPoint("LEFT", h.icon, "RIGHT", 8, 0)
+            h.text:SetPoint("LEFT", h, "LEFT", 38, 0)
             h.text:SetPoint("RIGHT", h.count, "LEFT", -4, 0)
             h.text:SetJustifyH("LEFT")
             h.text:SetWordWrap(false)
@@ -839,7 +843,8 @@ function ns.UI_Refresh()
     for _, c in ipairs(ns.categories) do
         if d and c.id == d.category then catIcon = c.icon end
     end
-    frame.bannerIcon.tex:SetTexture(catIcon)
+    frame.bannerIcon.tex:Hide()
+    ns.UI_RoundIcon(frame.bannerIcon, catIcon, false, 17, 24)
     frame.bannerIcon:SetShown(catIcon ~= nil)
     if frame.bannerIcon.hasIcon ~= (catIcon ~= nil) then
         frame.bannerIcon.hasIcon = catIcon ~= nil
@@ -1235,6 +1240,72 @@ local function createFrame()
         body:SetAllPoints()
     end
     frame.body = body
+    -- (1.4.12) the window's own ground: dark stone instead of the template's grey, darker toward the edges, a
+    -- chiselled line round the inside and bronze corner ornaments, as on the game's older panels
+    do
+        local base = body:CreateTexture(nil, "BACKGROUND", nil, -8)
+        base:SetPoint("TOPLEFT", 0, -(TITLE_H - 2))
+        base:SetPoint("BOTTOMRIGHT")
+        base:SetColorTexture(0.035, 0.03, 0.024, 0.97)
+        local stone = body:CreateTexture(nil, "BACKGROUND", nil, -7)
+        stone:SetAllPoints(base)
+        if pcall(stone.SetTexture, stone, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
+            stone:SetHorizTile(true)
+            stone:SetVertTile(true)
+            stone:SetVertexColor(0.80, 0.66, 0.50)
+            stone:SetAlpha(0.22)
+        end
+        local function shade(p1, p2, w, h, orient, inFirst)
+            local t = body:CreateTexture(nil, "BACKGROUND", nil, -6)
+            t:SetPoint(p1, base, p1)
+            t:SetPoint(p2, base, p2)
+            if w then t:SetWidth(w) end
+            if h then t:SetHeight(h) end
+            local dark, clear = { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 }
+            if inFirst then T.Gradient(t, orient, dark, clear) else T.Gradient(t, orient, clear, dark) end
+        end
+        shade("TOPLEFT", "BOTTOMLEFT", 46, nil, "HORIZONTAL", true)
+        shade("TOPRIGHT", "BOTTOMRIGHT", 46, nil, "HORIZONTAL", false)
+        shade("BOTTOMLEFT", "BOTTOMRIGHT", nil, 40, "VERTICAL", true)
+        -- the chiselled line: dark, with a faint bronze light just inside it
+        local function line(inset, r, g, b, a)
+            for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+                local t = body:CreateTexture(nil, "BORDER", nil, -7)
+                t:SetColorTexture(r, g, b, a)
+                if side == "TOP" or side == "BOTTOM" then
+                    t:SetPoint(side .. "LEFT", base, side .. "LEFT", inset, side == "TOP" and -inset or inset)
+                    t:SetPoint(side .. "RIGHT", base, side .. "RIGHT", -inset, side == "TOP" and -inset or inset)
+                    t:SetHeight(1)
+                else
+                    t:SetPoint("TOP" .. side, base, "TOP" .. side, side == "LEFT" and inset or -inset, -inset)
+                    t:SetPoint("BOTTOM" .. side, base, "BOTTOM" .. side, side == "LEFT" and inset or -inset, inset)
+                    t:SetWidth(1)
+                end
+            end
+        end
+        line(3, 0, 0, 0, 0.85)
+        line(4, 0.66, 0.53, 0.32, 0.22)
+        -- bronze corner ornaments: an L with a shadow and a small diamond at its point
+        for _, c in ipairs({ { "TOPLEFT", 1, -1 }, { "TOPRIGHT", -1, -1 }, { "BOTTOMLEFT", 1, 1 }, { "BOTTOMRIGHT", -1, 1 } }) do
+            local pt, sx, sy = c[1], c[2], c[3]
+            for _, sh in ipairs({ true, false }) do
+                local dx, dy = sh and 1 or 0, sh and -1 or 0
+                local hbar = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
+                hbar:SetPoint(pt, base, pt, sx * 7 + dx, sy * 7 + dy)
+                hbar:SetSize(26, 2)
+                local vbar = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
+                vbar:SetPoint(pt, base, pt, sx * 7 + dx, sy * 7 + dy)
+                vbar:SetSize(2, 26)
+                local gem = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
+                gem:SetPoint("CENTER", base, pt, sx * 8 + dx, sy * 8 + dy)
+                gem:SetSize(6, 6)
+                if gem.SetRotation then pcall(gem.SetRotation, gem, math.pi / 4) end
+                for _, t in ipairs({ hbar, vbar, gem }) do
+                    if sh then t:SetColorTexture(0, 0, 0, 0.8) else t:SetColorTexture(0.78, 0.62, 0.34, 0.9) end
+                end
+            end
+        end
+    end
     function ns.UI_SetMinimized(on)
         on = on and true or false
         if on == (frame.minimized or false) then return end
@@ -1489,8 +1560,7 @@ local function createFrame()
     -- (soft on every side: a plain gradient showed its rectangle's top and bottom edges)
     frame.headerBand = T.SoftBand(body, "BACKGROUND", 2, ns.BANNER_H + 2, 0.45, 0.25, 0.06, 0.34, 70)
     frame.bannerIcon = CreateFrame("Frame", nil, body, "BackdropTemplate")
-    frame.bannerIcon:SetSize(34, 34)
-    T.EmberBox(frame.bannerIcon, true)
+    frame.bannerIcon:SetSize(34, 34) -- (1.4.12) its icon round in a gold ring (UI_RefreshHeader), no square box
     frame.bannerIcon.tex = frame.bannerIcon:CreateTexture(nil, "ARTWORK")
     frame.bannerIcon.tex:SetPoint("TOPLEFT", 3, -3)
     frame.bannerIcon.tex:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -2072,11 +2142,11 @@ local function createFrame()
     zoomBar:SetPoint("TOPRIGHT", treeScroll, "BOTTOMRIGHT", -14, -3) -- clear of the resize grip
     zoomBar:SetFrameLevel(treeScroll:GetFrameLevel() + 20)
     local centerButton = T.CreateToolButton(zoomBar, "center", TOOL, ns.L["Center on my current quest"],
-        "Interface\\GossipFrame\\AvailableQuestIcon")
+        { file = "Interface\\GossipFrame\\AvailableQuestIcon", inset = 10 })
     centerButton:SetPoint("LEFT", 0, 0)
     centerButton:SetScript("OnClick", centerOnCurrent)
     local zoomOut = T.CreateToolButton(zoomBar, "minusBold", TOOL, ns.L["Zoom out"],
-        { atlas = { "common-icon-zoomout" }, inset = 6 })
+        { atlas = { "common-icon-zoomout" }, inset = 10 })
     zoomOut:SetPoint("LEFT", centerButton, "RIGHT", GAP, 0)
     zoomOut:SetScript("OnClick", function() zoomAtCenter(zoom / ZOOM_STEP) end)
     local zoomReset = T.CreateGhostButton(zoomBar, "", ZW, TOOL)
@@ -2091,7 +2161,7 @@ local function createFrame()
     end)
     zoomReset:HookScript("OnLeave", function() GameTooltip_Hide() end)
     local zoomIn = T.CreateToolButton(zoomBar, "plusBold", TOOL, ns.L["Zoom in"],
-        { atlas = { "common-icon-zoomin" }, inset = 6 })
+        { atlas = { "common-icon-zoomin" }, inset = 10 })
     zoomIn:SetPoint("LEFT", zoomReset, "RIGHT", GAP, 0)
     zoomIn:SetScript("OnClick", function() zoomAtCenter(zoom * ZOOM_STEP) end)
     -- the tree on the whole screen (and back)

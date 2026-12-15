@@ -12,15 +12,15 @@ ns.entryList = {}
 -- category = "<id>". The icon is what the side panel shows when it is collapsed.
 local ICONS = "Interface\\Icons\\"
 ns.categories = {
-    { id = "dungeons", name = ns.L["Dungeons"], sortByLevel = true, icon = ICONS .. "INV_Misc_Key_10" },
-    { id = "raids",    name = ns.L["Raids"], sortByLevel = true, icon = ICONS .. "INV_Misc_Head_Dragon_01" },
-    { id = "battlegrounds", name = ns.L["Battlegrounds"], icon = ICONS .. "INV_BannerPVP_02" },
-    { id = "zones",    name = ns.L["Zones"], icon = ICONS .. "INV_Misc_Map_01" },
-    { id = "classes",  name = ns.L["Class Quests"], icon = ICONS .. "INV_Misc_Book_09" },
-    { id = "professions", name = ns.L["Professions"], icon = ICONS .. "Trade_Blacksmithing" },
-    { id = "races",    name = ns.L["Races"], icon = ICONS .. "INV_Misc_Head_Human_01" },
-    { id = "events",   name = ns.L["Events"], icon = ICONS .. "INV_Misc_Gift_01" },
-    { id = "misc",     name = ns.L["Miscellaneous"], icon = ICONS .. "INV_Misc_QuestionMark" },
+    { id = "dungeons", name = ns.L["Dungeons"], sortByLevel = true, icon = ICONS .. "INV_Misc_Bone_HumanSkull_01" },
+    { id = "raids",    name = ns.L["Raids"], sortByLevel = true, icon = ICONS .. "INV_Misc_Head_Dragon_Black" },
+    { id = "battlegrounds", name = ns.L["Battlegrounds"], icon = ICONS .. "Ability_Warrior_BattleShout" },
+    { id = "zones",    name = ns.L["Zones"], icon = ICONS .. "Ability_Hunter_Pathfinding" },
+    { id = "classes",  name = ns.L["Class Quests"], icon = ICONS .. "INV_Misc_Book_11" },
+    { id = "professions", name = ns.L["Professions"], icon = ICONS .. "Trade_Engineering" },
+    { id = "races",    name = ns.L["Races"], icon = ICONS .. "Spell_Holy_PrayerOfSpirit" },
+    { id = "events",   name = ns.L["Events"], icon = ICONS .. "INV_Misc_Gift_02" },
+    { id = "misc",     name = ns.L["Miscellaneous"], icon = ICONS .. "INV_Misc_Note_02" },
 }
 
 -- Name shown for an entry: classes, zones, races and professions use the client's name (its language), and so do

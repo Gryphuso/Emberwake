@@ -92,7 +92,7 @@ local HIGH_LEVEL_ALPHA, LOW_LEVEL_ALPHA = 0.75, 0.88
 local IGNORED_ALPHA = 0.45 -- ignored and not done (QuestState.lua): still there, but out of the way
 local OFF_CHAIN_ALPHA, OFF_CHAIN_LINE_ALPHA = 0.55, 0.35
 -- connectors: thin lines, gold where the chain is lit or done, grey elsewhere
-local RAIL_W = 2
+local RAIL_W = 3
 local RAIL_LIT, RAIL_PLAIN = { 0.85, 0.68, 0.20 }, { 0.48, 0.46, 0.42 }
 
 local function showNodeTooltip(btn)
@@ -540,44 +540,83 @@ function Instance:Render(quests, filterFn, selected)
     local rails, gems, arrows = self.rails, self.gems, self.arrows
     local railCount, gemCount, arrowCount = 0, 0, 0
     local railColor, railAlpha = RAIL_PLAIN, 1
+    -- (1.4.12) the links drawn with some depth: a dark bed under each line, the line itself lit on one side and
+    -- shaded on the other (a rounded bar), small diamonds where it bends, and a crisp arrowhead whose tip just
+    -- touches the card it leads to
+    local function tex(pool, n, layer, sub)
+        local t = pool[n]
+        if not t then
+            t = canvas:CreateTexture(nil, layer, nil, sub)
+            pool[n] = t
+        end
+        t:SetDrawLayer(layer, sub)
+        t:ClearAllPoints()
+        if t.SetRotation then pcall(t.SetRotation, t, 0) end
+        t:Show()
+        return t
+    end
+    local function lit(k) return { math.min(1, railColor[1] * k), math.min(1, railColor[2] * k), math.min(1, railColor[3] * k), 1 } end
     local function rail(x1, y1, x2, y2)
         if x1 == x2 and y1 == y2 then return end
-        railCount = railCount + 1
-        local t = pooled(self, rails, railCount, "BORDER")
-        t:SetColorTexture(railColor[1], railColor[2], railColor[3], 1)
-        t:SetAlpha(railAlpha)
-        t:ClearAllPoints()
-        local half = RAIL_W / 2
-        if y1 == y2 then
-            local len = math.abs(x2 - x1) + RAIL_W
-            t:SetPoint("TOPLEFT", canvas, "TOPLEFT", math.min(x1, x2) - half, -(y1 - half))
-            t:SetSize(len, RAIL_W)
-        else
-            local len = math.abs(y2 - y1) + RAIL_W
-            t:SetPoint("TOPLEFT", canvas, "TOPLEFT", x1 - half, -(math.min(y1, y2) - half))
-            t:SetSize(RAIL_W, len)
+        for pass = 1, 2 do
+            railCount = railCount + 1
+            local core = pass == 2
+            local t = tex(rails, railCount, "BORDER", core and 2 or 1)
+            local w = core and RAIL_W or RAIL_W + 2
+            local half = w / 2
+            t.isCore = core
+            if y1 == y2 then
+                t:SetPoint("TOPLEFT", canvas, "TOPLEFT", math.min(x1, x2) - half, -(y1 - half))
+                t:SetSize(math.abs(x2 - x1) + w, w)
+                if core then T.Gradient(t, "VERTICAL", lit(0.62), lit(1.2)) end
+            else
+                t:SetPoint("TOPLEFT", canvas, "TOPLEFT", x1 - half, -(math.min(y1, y2) - half))
+                t:SetSize(w, math.abs(y2 - y1) + w)
+                if core then T.Gradient(t, "HORIZONTAL", lit(1.2), lit(0.62)) end
+            end
+            if not core then t:SetColorTexture(0, 0, 0, 0.6) end
+            t:SetAlpha(railAlpha)
         end
-        t:Show()
     end
     local function gem(x, y)
-        gemCount = gemCount + 1
-        local t = pooled(self, gems, gemCount, "ARTWORK")
-        t:SetColorTexture(railColor[1], railColor[2], railColor[3], 1)
-        t:SetSize(5, 5)
-        t:SetAlpha(railAlpha)
-        t:ClearAllPoints()
-        t:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
-        t:Show()
+        for pass = 1, 2 do
+            gemCount = gemCount + 1
+            local core = pass == 2
+            local t = tex(gems, gemCount, "ARTWORK", core and 2 or 1)
+            local size = core and 5 or 8
+            t:SetSize(size, size)
+            t:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
+            if t.SetRotation then pcall(t.SetRotation, t, math.pi / 4) end
+            if core then
+                local c = lit(1.25)
+                t:SetColorTexture(c[1], c[2], c[3], 1)
+            else
+                t:SetColorTexture(0, 0, 0, 0.7)
+            end
+            t:SetAlpha(railAlpha)
+        end
     end
+    -- the arrowhead: two short bars as a "v" (and their shadow), the tip at (x, y), the top of the card
+    local q = math.pi / 4
+    local ARMS = { { -3, 3, -q }, { 3, 3, q } }
     local function arrow(x, y)
-        arrowCount = arrowCount + 1
-        local t = pooled(self, arrows, arrowCount, "ARTWORK", "Interface\\Buttons\\Arrow-Down-Up")
-        t:SetSize(14, 14)
-        t:SetVertexColor(railColor[1], railColor[2], railColor[3])
-        t:SetAlpha(railAlpha)
-        t:ClearAllPoints()
-        t:SetPoint("BOTTOM", canvas, "TOPLEFT", x, -y)
-        t:Show()
+        for pass = 1, 2 do
+            local core = pass == 2
+            for _, a in ipairs(ARMS) do
+                arrowCount = arrowCount + 1
+                local t = tex(arrows, arrowCount, "ARTWORK", core and 4 or 3)
+                t:SetSize(core and 10 or 12, core and 3 or 5)
+                t:SetPoint("CENTER", canvas, "TOPLEFT", x + a[1], -(y - a[2] - 1))
+                if t.SetRotation then pcall(t.SetRotation, t, a[3]) end
+                if core then
+                    local c = lit(1.2)
+                    t:SetColorTexture(c[1], c[2], c[3], 1)
+                else
+                    t:SetColorTexture(0, 0, 0, 0.65)
+                end
+                t:SetAlpha(railAlpha)
+            end
+        end
     end
     local function lane(k) return ((k % 5) - 2) * 5 end
     local function depthY(depth) return PAD + depth * (NODE_H + GAP_Y) end
@@ -688,7 +727,7 @@ function Instance:Render(quests, filterFn, selected)
                 rail(xB, y, xB, yB)
             end
         end
-        arrow(xB, yB + 4)
+        arrow(xB, yB - 1)
     end
 
     for _, e in ipairs(layout.edges) do

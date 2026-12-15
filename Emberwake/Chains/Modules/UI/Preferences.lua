@@ -12,7 +12,7 @@ local T = ns.Theme
 -- is the main window's: dark stone, a bronze edge, the title on a soft ember light. The maintenance buttons (reset
 -- the window, the zoom, the filters) are at the foot, under every section.
 local WIDTH, HEIGHT = 720, 520
-local SIDE_W = 176                 -- the column of sections
+local SIDE_W = 190                 -- the column of sections
 local PANEL_TOP, PANEL_H = 64, 360 -- where the pages start, and how tall they are
 local X = SIDE_W + 18              -- the pages' left margin
 local CONTENT_W = WIDTH - X - 22
@@ -182,25 +182,18 @@ local function create()
             local on = i == index
             page:SetShown(on)
             T.SetButtonStyle(tabs[i], on and "primary" or "ghost")
-            tabs[i].icon:SetDesaturated(not on)
-            tabs[i].icon:SetAlpha(on and 1 or 0.75)
         end
         prefs.tab = index
     end
     for i, spec in ipairs(SECTIONS) do
         local tab = T.CreateGhostButton(prefs, spec[1], SIDE_W - 22, 34)
         tab:SetPoint("TOPLEFT", 14, -PANEL_TOP - 4 - (i - 1) * 40)
+        -- (1.4.12) words only: the section's name on the left of its plate
         local fs = tab:GetFontString()
-        tab.icon = tab:CreateTexture(nil, "ARTWORK")
-        tab.icon:SetSize(20, 20)
-        tab.icon:SetPoint("LEFT", 9, 0)
-        tab.icon:SetTexture(spec[2])
-        tab.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        if tab.icon.SetMask then pcall(tab.icon.SetMask, tab.icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
         if fs then
             fs:ClearAllPoints()
-            fs:SetPoint("LEFT", tab.icon, "RIGHT", 8, 0)
-            fs:SetPoint("RIGHT", -6, 0)
+            fs:SetPoint("LEFT", 14, 0)
+            fs:SetPoint("RIGHT", -8, 0)
             fs:SetJustifyH("LEFT")
         end
         tab:SetScript("OnClick", function() showTab(i) end)
