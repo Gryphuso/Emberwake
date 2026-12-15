@@ -450,7 +450,8 @@ local function getEntryButton(i)
     b.sel:ClearAllPoints()
     b.sel:SetPoint("TOPLEFT", 3, -3)
     b.sel:SetPoint("BOTTOMRIGHT", -3, 3)
-    T.Gradient(b.sel, "VERTICAL", { 0.16, 0.07, 0.02, 0.9 }, { 0.42, 0.21, 0.06, 0.9 })
+    -- the picked entry in a soft gold, apart from its section's ember-red plate above it
+    T.Gradient(b.sel, "VERTICAL", { 0.14, 0.11, 0.04, 0.92 }, { 0.34, 0.28, 0.10, 0.92 })
     -- how many of its quests are done, on the right of the name
     b.count = T.Text(b, "small", "muted")
     b.count:SetPoint("TOPRIGHT", -9, -7)

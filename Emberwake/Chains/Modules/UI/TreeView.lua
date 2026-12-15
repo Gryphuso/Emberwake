@@ -190,15 +190,17 @@ function Instance:fitNodeText(b)
             -- title in the rest of the card
             b.statusIcon:SetPoint("LEFT", 10, 0)
             b.statusIcon:SetSize(40, 40)
-            b.text:SetPoint("LEFT", 54, 0)
-            b.text:SetPoint("RIGHT", -8, 0)
+            b.text:SetPoint("LEFT", 56, 0)
+            b.text:SetPoint("RIGHT", -18, 0)
             b.strip:SetWidth(3)
         else
             b.strip:SetWidth(3)
-            b.statusIcon:SetPoint("TOPLEFT", 8, -10)
-            b.statusIcon:SetSize(18, 18)
-            b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
-            b.text:SetPoint("TOPRIGHT", -NODE_PAD_X, -NODE_PAD_TOP)
+            -- (1.4.12) the name and the line under it in the middle of the card (a long name grows upwards), the icon
+            -- level with them on the left
+            b.statusIcon:SetPoint("LEFT", 10, 4)
+            b.statusIcon:SetSize(20, 20)
+            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", NODE_PAD_X + 6, 4)
+            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -(NODE_PAD_X + 6), 4)
         end
         -- the whole name: up to three lines zoomed out, two on the full card
         b.text:SetWordWrap(true)
@@ -207,6 +209,12 @@ function Instance:fitNodeText(b)
         b.sub:SetShown(not compact)
         b.xp:SetShown(not compact)
         b.money:SetShown(not compact)
+    end
+    -- the edge: 1.5 px on screen at any zoom (the canvas is scaled, so its width here is divided by the zoom)
+    local t = 1.5 / math.max(0.1, self.nodeZoom or 1)
+    if b.edgeWidth ~= t then
+        b.edgeWidth = t
+        b.edges[1]:SetHeight(t) b.edges[2]:SetHeight(t) b.edges[3]:SetWidth(t) b.edges[4]:SetWidth(t)
     end
     for _, icon in ipairs(b.icons) do icon:SetShown(icon.wanted and not compact) end
     b.badge:SetShown(b.badgeWanted == true and not compact) -- (elite, dungeon) too small to read when zoomed out
@@ -257,8 +265,20 @@ function Instance:getNodeButton(i)
     fade:SetSmoothing("IN_OUT")
     b.pulse:SetLooping("BOUNCE")
     -- the card: the game's tooltip edge and a dark middle, on the button itself (under its text)
-    b:SetBackdrop(T.TOOLTIP_BACKDROP)
-    b:SetBackdropColor(0, 0, 0, 1)
+    -- (1.4.12) no tooltip edge: its art, scaled with the zoom, looked different at every step. A plain line instead,
+    -- kept the same width on screen at any zoom (fitNodeText), in the state's colour
+    b.bg = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(0, 0, 0, 1)
+    b.edges = {}
+    for k = 1, 4 do b.edges[k] = b:CreateTexture(nil, "BORDER", nil, 1) end
+    b.edges[1]:SetPoint("TOPLEFT") b.edges[1]:SetPoint("TOPRIGHT")
+    b.edges[2]:SetPoint("BOTTOMLEFT") b.edges[2]:SetPoint("BOTTOMRIGHT")
+    b.edges[3]:SetPoint("TOPLEFT") b.edges[3]:SetPoint("BOTTOMLEFT")
+    b.edges[4]:SetPoint("TOPRIGHT") b.edges[4]:SetPoint("BOTTOMRIGHT")
+    function b.SetEdgeColor(_, r, g, bl, a)
+        for _, e in ipairs(b.edges) do e:SetColorTexture(r, g, bl, a or 1) end
+    end
     b.card = b
     -- a shadow under the card, down and to the right, so it lifts off the map
     b.drop = b:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -268,12 +288,11 @@ function Instance:getNodeButton(i)
     b.cardState = nil
     -- the card's colour: darker at the bottom, as the game's own buttons and frames are lit from above
     b.shade = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-    b.shade:SetPoint("TOPLEFT", 3, -3)
-    b.shade:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.shade:SetAllPoints()
     -- the state's colour strip along the left edge, and its quest icon
     b.strip = b:CreateTexture(nil, "ARTWORK", nil, 1)
-    b.strip:SetPoint("TOPLEFT", 3, -3)
-    b.strip:SetPoint("BOTTOMLEFT", 3, 3)
+    b.strip:SetPoint("TOPLEFT", b.edges[3], "TOPRIGHT", 0, 0)
+    b.strip:SetPoint("BOTTOMLEFT", b.edges[3], "BOTTOMRIGHT", 0, 0)
     b.strip:SetWidth(3)
     b.statusIcon = b:CreateTexture(nil, "OVERLAY")
     b.statusIcon:SetSize(18, 18)
@@ -418,7 +437,7 @@ function Instance:Render(quests, filterFn, selected)
         if b.cardState ~= state then
             local look = LOOKS[lookKey]
             local e = picked and PICKED_EDGE or look.edge
-            b.card:SetBackdropBorderColor(e[1], e[2], e[3], 1)
+            b:SetEdgeColor(e[1], e[2], e[3], 1)
             T.Gradient(b.shade, "VERTICAL", { look.bottom[1], look.bottom[2], look.bottom[3], 0.96 },
                 { look.top[1], look.top[2], look.top[3], 0.96 })
             b.strip:SetColorTexture(look.strip[1], look.strip[2], look.strip[3], 0.9)
