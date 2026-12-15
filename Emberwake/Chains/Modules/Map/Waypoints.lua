@@ -187,9 +187,10 @@ local function ensurePin()
     return true
 end
 
+-- (1.5.2) no pin of our own any more: the waypoint itself already shows on the map (TomTom's marker, or the game's
+-- own waypoint pin), so ours only doubled it and stayed after the waypoint was gone
 function ns.SetMapPin(map, x, y)
-    pinState = { map = map, x = x, y = y }
-    ensurePin()
+    pinState = nil
 end
 
 function ns.ClearMapPin()
@@ -244,7 +245,6 @@ function ns.ShowOnMap(loc, title)
     local spot = hasCoords(loc)
     if spot then ns.SetWaypoint(loc, title) else ns.ClearMapPin() end
     local opened = ns.OpenMapAt(map, spot and loc.x / 100 or nil, spot and loc.y / 100 or nil)
-    ensurePin()
     return opened
 end
 
@@ -254,7 +254,6 @@ function ns.ShowWaypointSpot(loc)
     local map = ns.ResolveMap(loc)
     if not map or (InCombatLockdown and InCombatLockdown()) then return false end
     local opened = ns.OpenMapAt(map, loc.x / 100, loc.y / 100)
-    ensurePin()
     return opened
 end
 
