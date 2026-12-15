@@ -361,8 +361,9 @@ local function addSelection(b)
     b.sel:Hide()
 end
 
--- (1.4.12) A section's icon for the collapsed strip: round (masked), in the gold ring of the minimap's buttons,
--- on a dark disc; lit (gold ring and a soft glow) for the section you are on. icon nil hides it.
+-- (1.4.12) A section's icon (the collapsed strip, the sections' plates, the banner): square with cut corners in
+-- the frame of the game's action buttons; lit (a gold frame and a soft glow) for the section you are on.
+-- icon nil hides it.
 function ns.UI_RoundIcon(b, icon, on, x, size)
     if not icon then
         if b.ring then b.ring:Hide() b.roundIcon:Hide() b.disc:Hide() b.roundGlow:Hide() end
@@ -370,44 +371,49 @@ function ns.UI_RoundIcon(b, icon, on, x, size)
         return
     end
     if not b.ring then
+        -- (1.4.12) square, in the bevelled frame of the game's action buttons (its own art where the client has
+        -- it, else the classic quick slot frame); the corners rounded off by the action buttons' own mask
         b.disc = b:CreateTexture(nil, "BACKGROUND", nil, 3)
-        b.disc:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-        b.disc:SetVertexColor(0, 0, 0, 0.9)
+        b.disc:SetColorTexture(0, 0, 0, 0.9)
         b.roundGlow = b:CreateTexture(nil, "BACKGROUND", nil, 2)
-        b.roundGlow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+        b.roundGlow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
         b.roundGlow:SetBlendMode("ADD")
-        b.roundGlow:SetVertexColor(1, 0.75, 0.3, 0.9)
+        b.roundGlow:SetVertexColor(1, 0.80, 0.35, 0.9)
         b.roundIcon = b:CreateTexture(nil, "ARTWORK", nil, 1)
-        -- round through a mask texture of its own (the client's way; SetMask with a cropped icon drew stripes)
-        if b.CreateMaskTexture and b.roundIcon.AddMaskTexture then
-            pcall(function()
-                local mask = b:CreateMaskTexture()
-                mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-                mask:SetAllPoints(b.roundIcon)
-                b.roundIcon:AddMaskTexture(mask)
-            end)
-        end
+        b.roundIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         b.ring = b:CreateTexture(nil, "OVERLAY", nil, 1)
-        b.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+        b.modernFrame = T.HasAtlas("UI-HUD-ActionBar-IconFrame")
+        if b.modernFrame then
+            b.ring:SetAtlas("UI-HUD-ActionBar-IconFrame")
+            if T.HasAtlas("UI-HUD-ActionBar-IconFrame-Mask") and b.CreateMaskTexture and b.roundIcon.AddMaskTexture then
+                pcall(function()
+                    local mask = b:CreateMaskTexture()
+                    mask:SetAtlas("UI-HUD-ActionBar-IconFrame-Mask")
+                    mask:SetAllPoints(b.roundIcon)
+                    b.roundIcon:AddMaskTexture(mask)
+                end)
+            end
+        else
+            b.ring:SetTexture("Interface\\Buttons\\UI-Quickslot2")
+        end
         function b:paintRing()
-            if self.ringOn then self.ring:SetVertexColor(1, 0.86, 0.45) else self.ring:SetVertexColor(0.72, 0.60, 0.42) end
+            if self.ringOn then self.ring:SetVertexColor(1, 0.88, 0.55) else self.ring:SetVertexColor(0.85, 0.74, 0.58) end
         end
     end
     -- placed on every call: centred (the collapsed strip) or at `x` from the left (a section's plate, the banner)
     local S = size or 22
-    local k = S / 17
     b.roundIcon:ClearAllPoints()
     if x then b.roundIcon:SetPoint("CENTER", b, "LEFT", x, 0) else b.roundIcon:SetPoint("CENTER", 0, 0) end
     b.roundIcon:SetSize(S, S)
     b.disc:ClearAllPoints()
     b.disc:SetPoint("CENTER", b.roundIcon, "CENTER")
-    b.disc:SetSize(S + 4, S + 4)
+    b.disc:SetSize(S, S)
     b.roundGlow:ClearAllPoints()
     b.roundGlow:SetPoint("CENTER", b.roundIcon, "CENTER")
-    b.roundGlow:SetSize(S * 2.2, S * 2.2)
+    b.roundGlow:SetSize(S * 1.9, S * 1.9)
     b.ring:ClearAllPoints()
-    b.ring:SetSize(53 * k, 53 * k)
-    b.ring:SetPoint("TOPLEFT", b.roundIcon, "CENTER", -15.5 * k, 14.5 * k)
+    b.ring:SetPoint("CENTER", b.roundIcon, "CENTER")
+    if b.modernFrame then b.ring:SetSize(S * 1.06, S * 1.06) else b.ring:SetSize(S * 1.78, S * 1.78) end
     b.roundIcon:SetTexture(icon)
     b.ringOn = on and true or false
     b:paintRing()
