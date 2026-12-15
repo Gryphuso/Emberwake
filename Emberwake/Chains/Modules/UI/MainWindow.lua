@@ -23,7 +23,7 @@ local STATUS_LABELS = {
 }
 ns.STATUS_COLORS, ns.STATUS_LABELS = STATUS_COLORS, STATUS_LABELS
 
-local HEADER_H, ENTRY_H, ENTRY_INDENT = 32, 36, 10
+local HEADER_H, ENTRY_H, ENTRY_INDENT = 32, 40, 8
 local NAV_H = 26 -- the four views at the top of the side panel
 local BAR_H = 58 -- the window's header: the game's title strip (TITLE_H) and a row of controls under it
 local TITLE_H = 22
@@ -422,33 +422,51 @@ local function getEntryButton(i)
     if b then return b end
     b = CreateFrame("Button", nil, frame.listChild, "BackdropTemplate")
     b:SetHeight(ENTRY_H)
-    T.Style(b, "slate", false)
+    -- (1.4.12) a small card with the game's rounded edge, a dark warm fill; gold edge under the mouse and when picked
+    T.EmberBox(b)
     b:SetBackdropColor(0, 0, 0, 0)
-    b:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
-    b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.08)
+    b.fill = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.fill:SetPoint("TOPLEFT", 3, -3)
+    b.fill:SetPoint("BOTTOMRIGHT", -3, 3)
+    T.Gradient(b.fill, "VERTICAL", { 0.04, 0.03, 0.02, 0.85 }, { 0.11, 0.09, 0.06, 0.85 })
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b:GetHighlightTexture():ClearAllPoints()
+    b:GetHighlightTexture():SetPoint("TOPLEFT", 3, -3)
+    b:GetHighlightTexture():SetPoint("BOTTOMRIGHT", -3, 3)
+    b:GetHighlightTexture():SetAlpha(0.45)
+    b:HookScript("OnEnter", function(self) self:SetBackdropBorderColor(T.rgba("gold")) end)
+    b:HookScript("OnLeave", function(self)
+        if self.selected then self:SetBackdropBorderColor(T.rgba("gold"))
+        else self:SetBackdropBorderColor(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], 0.55) end
+    end)
     -- the selected entry: a dark bar on its left
     b.mark = b:CreateTexture(nil, "ARTWORK")
     b.mark:SetPoint("TOPLEFT")
     b.mark:SetPoint("BOTTOMLEFT")
     b.mark:SetWidth(3)
     b.mark:SetColorTexture(T.rgba("gold"))
+    b.mark:Hide() -- (1.4.12) the gold edge says it now
     addSelection(b)
+    b.sel:ClearAllPoints()
+    b.sel:SetPoint("TOPLEFT", 3, -3)
+    b.sel:SetPoint("BOTTOMRIGHT", -3, 3)
+    T.Gradient(b.sel, "VERTICAL", { 0.16, 0.07, 0.02, 0.9 }, { 0.42, 0.21, 0.06, 0.9 })
     -- how many of its quests are done, on the right of the name
     b.count = T.Text(b, "small", "muted")
-    b.count:SetPoint("TOPRIGHT", -6, -6)
+    b.count:SetPoint("TOPRIGHT", -9, -7)
     b.count:SetJustifyH("RIGHT")
     b.name = T.Text(b, "body", "ink")
-    b.name:SetPoint("TOPLEFT", 9, -5)
+    b.name:SetPoint("TOPLEFT", 10, -6)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -4, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
     b.sub = T.Text(b, "small", "inkSoft")
-    b.sub:SetPoint("BOTTOMLEFT", 9, 7)
+    b.sub:SetPoint("BOTTOMLEFT", 10, 9)
     -- how much of it is done: a 2 px bar along its bottom edge
     b.bar = T.CreateProgressBar(b, 3, "gold")
     b.bar.track:SetColorTexture(0, 0, 0, 0.5)
-    b.bar:SetPoint("BOTTOMLEFT", 9, 2)
-    b.bar:SetPoint("BOTTOMRIGHT", -6, 2)
+    b.bar:SetPoint("BOTTOMLEFT", 8, 5)
+    b.bar:SetPoint("BOTTOMRIGHT", -8, 5)
     b:SetScript("OnClick", onEntryClick)
     listButtons[i] = b
     return b
@@ -633,11 +651,14 @@ local function refreshList()
                 b.bar:SetFillColor(complete and "ready" or "gold", complete and 0.8 or 0.9)
                 local sel = d.id == selectedId and not searchMode
                 b:SetBackdropColor(0, 0, 0, 0)
+                b.selected = sel
+                if sel then b:SetBackdropBorderColor(T.rgba("gold"))
+                else b:SetBackdropBorderColor(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], 0.55) end
                 b.sel:SetShown(sel)
-                b.mark:SetShown(sel)
+                b.mark:Hide()
                 b.name:SetTextColor(T.rgba(sel and "gold" or "ink"))
                 b:Show()
-                y = y + ENTRY_H + 2
+                y = y + ENTRY_H + 3
             end
             y = y + 4
         end
