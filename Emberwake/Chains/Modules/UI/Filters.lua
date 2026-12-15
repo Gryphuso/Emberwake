@@ -284,8 +284,8 @@ local function makeDropdown(parent, width)
     local T = ns.Theme
     local b = T.CreateGhostButton(parent, nil, width, 22)
     local text = b:GetFontString()
-    if text then text:ClearAllPoints(); text:SetPoint("LEFT", 8, 0); text:SetPoint("RIGHT", -18, 0); text:SetJustifyH("LEFT") end
-    T.SetGlyph(b, "chevronDown", "RIGHT", -9, 0)
+    if text then text:ClearAllPoints(); text:SetPoint("LEFT", 8, 0); text:SetPoint("RIGHT", -24, 0); text:SetJustifyH("LEFT") end
+    T.DropArrow(b)
     return b
 end
 

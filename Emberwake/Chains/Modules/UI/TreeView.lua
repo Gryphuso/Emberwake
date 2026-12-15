@@ -214,22 +214,23 @@ function Instance:fitNodeText(b)
         b.xp:SetShown(not compact)
         b.money:SetShown(not compact)
     end
-    -- the edge: a whole number of screen pixels at any zoom (thin), so all four sides come out exactly as
-    -- thick (a fractional width got rounded differently per side); one pixel on a common screen, two on a 4K one
-    local t = 1.5 / math.max(0.1, self.nodeZoom or 1)
+    -- (1.4.12) the card's edge: the game's rounded tooltip edge, as on every other button of the window, kept the
+    -- same size on screen at any zoom (as large as a button's edge, at most a fifth of the card's height) and a
+    -- whole number of screen pixels, so it looks the same at every zoom step
+    local zoom = math.max(0.1, self.nodeZoom or 1)
+    local edge = math.min(10, NODE_H * zoom * 0.2) / zoom
     local okPx, px = pcall(function()
         local _, physH = GetPhysicalScreenSize()
         local eff = b:GetEffectiveScale()
         if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
         local perUnit = physH / 768 -- screen pixels per UI unit at scale 1
-        local n = math.max(1, math.floor(perUnit * 0.75 + 0.5)) -- (thin: one screen pixel on a 1080p screen)
+        local n = math.max(6, math.floor(edge * perUnit * eff + 0.5))
         return n / (perUnit * eff)
     end)
-    if okPx and px then t = px end
-    if b.picked then t = t * 2 end -- (1.4.12) the picked card: a twice as thick gold edge, no glow round it
-    if b.edgeWidth ~= t then
-        b.edgeWidth = t
-        b.edges[1]:SetHeight(t) b.edges[2]:SetHeight(t) b.edges[3]:SetWidth(t) b.edges[4]:SetWidth(t)
+    if okPx and px then edge = px end
+    if b.edgeWidth ~= edge then
+        b.edgeWidth = edge
+        b:SetCardEdge(edge)
     end
     for _, icon in ipairs(b.icons) do icon:SetShown(icon.wanted and not compact) end
     b.badge:SetShown(b.badgeWanted == true and not compact) -- (elite, dungeon) too small to read when zoomed out
@@ -318,20 +319,38 @@ function Instance:getNodeButton(i)
     fade:SetDuration(0.9)
     fade:SetSmoothing("IN_OUT")
     b.pulse:SetLooping("BOUNCE")
-    -- the card: the game's tooltip edge and a dark middle, on the button itself (under its text)
-    -- (1.4.12) no tooltip edge: its art, scaled with the zoom, looked different at every step. A plain line instead,
-    -- kept the same width on screen at any zoom (fitNodeText), in the state's colour
+    -- the card: the plate of the window's buttons (the game's rounded tooltip edge, a dark middle and a thin light
+    -- along its top), its edge in the state's colour. fitNodeText keeps the edge one size on screen at any zoom.
     b.bg = b:CreateTexture(nil, "BACKGROUND", nil, 0)
-    b.bg:SetAllPoints()
     b.bg:SetColorTexture(0, 0, 0, 1)
-    b.edges = {}
-    for k = 1, 4 do b.edges[k] = b:CreateTexture(nil, "BORDER", nil, 1) end
-    b.edges[1]:SetPoint("TOPLEFT") b.edges[1]:SetPoint("TOPRIGHT")
-    b.edges[2]:SetPoint("BOTTOMLEFT") b.edges[2]:SetPoint("BOTTOMRIGHT")
-    b.edges[3]:SetPoint("TOPLEFT") b.edges[3]:SetPoint("BOTTOMLEFT")
-    b.edges[4]:SetPoint("TOPRIGHT") b.edges[4]:SetPoint("BOTTOMRIGHT")
+    b.shine = b:CreateTexture(nil, "BORDER", nil, 2)
+    b.shine:SetColorTexture(1, 0.92, 0.70, 1)
+    b.shine:SetAlpha(0.14)
+    b.edgeColor = { 0.66, 0.53, 0.32, 1 }
     function b.SetEdgeColor(_, r, g, bl, a)
-        for _, e in ipairs(b.edges) do e:SetColorTexture(r, g, bl, a or 1) end
+        b.edgeColor = { r, g, bl, a or 1 }
+        if b.SetBackdropBorderColor then b:SetBackdropBorderColor(r, g, bl, a or 1) end
+    end
+    function b.SetCardEdge(_, size)
+        if b.SetBackdrop then
+            local inset = size * 0.25
+            b:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = size, tile = false,
+                insets = { left = inset, right = inset, top = inset, bottom = inset } })
+            b:SetBackdropBorderColor(unpack(b.edgeColor))
+        end
+        local inner = size * 0.3
+        for _, t in ipairs({ b.bg, b.shade }) do
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", inner, -inner)
+            t:SetPoint("BOTTOMRIGHT", -inner, inner)
+        end
+        b.shine:ClearAllPoints()
+        b.shine:SetPoint("TOPLEFT", inner, -inner)
+        b.shine:SetPoint("TOPRIGHT", -inner, -inner)
+        b.shine:SetHeight(size * 0.1)
+        b.strip:ClearAllPoints()
+        b.strip:SetPoint("TOPLEFT", inner, -inner)
+        b.strip:SetPoint("BOTTOMLEFT", inner, inner)
     end
     b.card = b
     -- a shadow under the card, down and to the right, so it lifts off the map
@@ -346,8 +365,6 @@ function Instance:getNodeButton(i)
     b.shade:SetAllPoints()
     -- the state's colour strip along the left edge, and its quest icon
     b.strip = b:CreateTexture(nil, "ARTWORK", nil, 1)
-    b.strip:SetPoint("TOPLEFT", b.edges[3], "TOPRIGHT", 0, 0)
-    b.strip:SetPoint("BOTTOMLEFT", b.edges[3], "BOTTOMRIGHT", 0, 0)
     b.strip:SetWidth(3)
     b.statusIcon = b:CreateTexture(nil, "OVERLAY")
     b.statusIcon:SetSize(18, 18)
@@ -496,8 +513,9 @@ function Instance:Render(quests, filterFn, selected)
         if b.cardState ~= state then
             local look = LOOKS[lookKey]
             local e = picked and PICKED_EDGE or look.edge
-            -- (1.4.12) only the picked card's edge stands out; the others' edges are quiet
-            b:SetEdgeColor(e[1], e[2], e[3], picked and 1 or 0.45)
+            -- (1.4.12) the picked card's edge in gold; the others' in their state's colour, a little quieter
+            b:SetEdgeColor(e[1], e[2], e[3], picked and 1 or 0.8)
+            b.shine:SetAlpha(picked and 0.3 or 0.14)
             T.Gradient(b.shade, "VERTICAL", { look.bottom[1], look.bottom[2], look.bottom[3], 0.96 },
                 { look.top[1], look.top[2], look.top[3], 0.96 })
             b.strip:SetColorTexture(look.strip[1], look.strip[2], look.strip[3], 0.9)
@@ -631,23 +649,27 @@ function Instance:Render(quests, filterFn, selected)
             t:SetAlpha(railAlpha)
         end
     end
-    -- where a link enters a card: no arrowhead (the tree always reads downward) but a small bronze-gold diamond set
-    -- on the card's top edge, as a rivet, with its shadow
+    -- where a link enters a card: a small arrowhead (two lit bars in a "v" with their shadow) whose tip just
+    -- touches the card's top edge
     local function arrow(x, y)
+        local q = math.pi / 4
+        local ARMS = { { -3, 3, -q }, { 3, 3, q } }
         for pass = 1, 2 do
             local core = pass == 2
-            arrowCount = arrowCount + 1
-            local t = tex(arrows, arrowCount, "OVERLAY", core and 4 or 3)
-            t:SetSize(core and 7 or 10, core and 7 or 10)
-            t:SetPoint("CENTER", canvas, "TOPLEFT", x, -y)
-            if t.SetRotation then pcall(t.SetRotation, t, math.pi / 4) end
-            if core then
-                local c = lit(1.3)
-                t:SetColorTexture(c[1], c[2], c[3], 1)
-            else
-                t:SetColorTexture(0, 0, 0, 0.75)
+            for _, a in ipairs(ARMS) do
+                arrowCount = arrowCount + 1
+                local t = tex(arrows, arrowCount, "ARTWORK", core and 4 or 3)
+                t:SetSize(core and 10 or 12, core and 3 or 5)
+                t:SetPoint("CENTER", canvas, "TOPLEFT", x + a[1], -(y - a[2] - 1))
+                if t.SetRotation then pcall(t.SetRotation, t, a[3]) end
+                if core then
+                    local c = lit(1.2)
+                    t:SetColorTexture(c[1], c[2], c[3], 1)
+                else
+                    t:SetColorTexture(0, 0, 0, 0.65)
+                end
+                t:SetAlpha(railAlpha)
             end
-            t:SetAlpha(railAlpha)
         end
     end
     local function lane(k) return ((k % 5) - 2) * 5 end
@@ -759,7 +781,7 @@ function Instance:Render(quests, filterFn, selected)
                 rail(xB, y, xB, yB)
             end
         end
-        arrow(xB, yB - 6)
+        arrow(xB, yB - 1)
     end
 
     for _, e in ipairs(layout.edges) do

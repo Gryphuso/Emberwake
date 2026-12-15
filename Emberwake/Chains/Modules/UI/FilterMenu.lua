@@ -19,10 +19,10 @@ function ns.FilterMenu(parent, spec)
     if label then
         label:ClearAllPoints()
         label:SetPoint("LEFT", 8, 0)
-        label:SetPoint("RIGHT", -18, 0)
+        label:SetPoint("RIGHT", -24, 0)
         label:SetJustifyH("LEFT")
     end
-    T.SetGlyph(button, "chevronDown", "RIGHT", -9, 0)
+    T.DropArrow(button)
 
     local menu = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
     menu:SetFrameStrata("DIALOG")

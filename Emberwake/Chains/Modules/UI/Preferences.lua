@@ -325,8 +325,8 @@ local function create()
         local unitButton = T.CreateGhostButton(general, nil, 260, 22)
         unitButton:SetPoint("TOPLEFT", X + 8, -246)
         local unitText = unitButton:GetFontString()
-        if unitText then unitText:ClearAllPoints(); unitText:SetPoint("LEFT", 8, 0); unitText:SetPoint("RIGHT", -18, 0); unitText:SetJustifyH("LEFT") end
-        T.SetGlyph(unitButton, "chevronDown", "RIGHT", -9, 0)
+        if unitText then unitText:ClearAllPoints(); unitText:SetPoint("LEFT", 8, 0); unitText:SetPoint("RIGHT", -24, 0); unitText:SetJustifyH("LEFT") end
+        T.DropArrow(unitButton)
         local function label()
             local shown = L["Automatic"]
             for _, u in ipairs(UNITS) do

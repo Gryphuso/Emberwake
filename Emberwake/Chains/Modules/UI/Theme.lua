@@ -673,6 +673,7 @@ local function paintButton(b)
         else fs:SetTextColor(T.rgba(hover and "goldLight" or "gold")) end
     end
     if b.icon then b.icon:SetDesaturated(not enabled) end
+    if b.shape and T.PaintShape then T.PaintShape(b) end
 end
 T.PaintButton = paintButton
 
@@ -986,7 +987,7 @@ function T.SetGlyph(b, glyph, anchor, ox, oy, color)
     b.glyphX, b.glyphY = ox or b.glyphX or 0, oy or b.glyphY or 0
     b.glyphColor = color or b.glyphColor
     if b.arrowTex then b.arrowTex:Hide() end
-    if arrowUsable(glyph) then
+    if not b.plainArrow and arrowUsable(glyph) then
         for _, l in ipairs(b.glyphLines or {}) do l:Hide() end
         for _, t in ipairs(b.shapeBars or {}) do t:Hide() end
         b.shape = nil
@@ -1013,6 +1014,26 @@ function T.SetGlyph(b, glyph, anchor, ox, oy, color)
     end
 end
 T.SetIcon = T.SetGlyph
+
+-- (1.4.12) The arrow of a drop-down button (Filters, units): the same crisp gold chevron as the window's plus and
+-- minus icons, centred in a small compartment at the button's right end, set off from the label by a thin bronze
+-- line. The label should end at -labelRight (returned).
+function T.DropArrow(b)
+    local W = 20
+    if not b.dropLine then
+        b.dropLine = b:CreateTexture(nil, "ARTWORK", nil, 2)
+        b.dropLine:SetColorTexture(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], 0.55)
+        if b.dropLine.SetSnapToPixelGrid then pcall(b.dropLine.SetSnapToPixelGrid, b.dropLine, true) end
+    end
+    b.dropLine:ClearAllPoints()
+    b.dropLine:SetPoint("TOPRIGHT", b, "TOPRIGHT", -W, -6)
+    b.dropLine:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -W, 6)
+    b.dropLine:SetWidth(1)
+    b.plainArrow = true
+    b.shapeScale = 0.9
+    T.SetGlyph(b, "chevronDown", "RIGHT", -(W + 3) / 2, 0)
+    return W + 4
+end
 
 function T.PaintShape(b)
     for _, t in ipairs(b.shapeBars or {}) do
