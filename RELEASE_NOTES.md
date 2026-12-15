@@ -1,3 +1,4 @@
+- New: Emberwake's own quest chain window (`/chains`): everything Completao does (chain trees, requirements, search, quest log, focused quest, pinned chains, waypoints), in the game's own look. It runs while Completao is off: on the first start Emberwake asks to switch (copies your Completao settings, turns Completao off, reloads); `/chains completao` goes back (1.4.8).
 - Completao's pin on the world map is back, but small and without the bounce, so a step you click in Completao's chain shows clearly on the map (1.4.7). Completao's waypoint and arrow stay.
 - Completao's waypoints are no longer removed by Emberwake: clicking an empty spot on the map, or picking another quest, only clears a waypoint Emberwake set itself (1.4).
 - Own drop rate on quest-item lines that Questie has no rate for (1.4.1).
@@ -5,4 +6,4 @@
 - New Emberwake page under Options > AddOns: buttons for quest settings, hidden quests, graphics switches, the play time report, drop rates and the minimap ring, with all commands listed (1.4.4).
 - Play time: no "Deaths: 0, costing ..." when you were still dead from before; quests done at the same time say their time is shared; data is kept when the game starts giving the realm name (1.4.4).
 - Options > AddOns shows one Emberwake entry; the graphics switches (button on that page, or /egs) open in their own window, Escape closes it (1.4.6).
-- A /reload is enough after updating from 1.3 or later.
+- Updating to 1.4.8 needs a full game restart (new files). After that a /reload is enough.

@@ -759,7 +759,8 @@ local function textWidth(fs, text)
 end
 
 local function completao()
-    local api = _G.CompletaoAPI
+    -- Emberwake's own quest chain window (2.90) when it runs, else Completao's
+    local api = _G.EmberwakeChainsAPI or _G.CompletaoAPI
     if type(api) == "table" and type(api.ShowQuest) == "function" and type(api.HasQuest) == "function" then return api end
 end
 
@@ -1213,13 +1214,13 @@ local function chainButton(row)
         local api = completao()
         if api and type(self.questId) == "number" then
             local ok, shown = pcall(api.ShowQuest, self.questId)
-            if not ok or shown == false then ns.Print("Completao!! has no chain for this quest.") end
+            if not ok or shown == false then ns.Print("no quest chain is known for this quest.") end
         end
     end))
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Quest chain")
-        GameTooltip:AddLine("Click to show this quest in its chain in Completao!!", 1, 1, 1, true)
+        GameTooltip:AddLine("Click to show this quest in its quest chain", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1237,12 +1238,12 @@ local function placeChain(row)
         if b then b:Hide(); b.questId = nil end
     end
     if not (api and on() and ns.db.trackerChain and ns.ChainStage and type(id) == "number" and type(fs) == "table") then
-        return no(not api and "no Completao API" or "off")
+        return no(not api and "no quest chain API" or "off")
     end
     local okHas, has = pcall(api.HasQuest, id)
     local ok, step, total = pcall(ns.ChainStage, id)
     if not (ok and step) then return no("no chain") end
-    if not (okHas and has) then return no(okHas and "Completao doesn't know it" or "HasQuest error") end
+    if not (okHas and has) then return no(okHas and "no chain known" or "HasQuest error") end
     local text = fs.GetText and fs:GetText()
     if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return no("title unreadable") end
     local chain = ("(%d/%d)"):format(step, total)
@@ -1281,7 +1282,7 @@ local function openQuestMenu(row)
         local okHas, has = false, false
         if api then okHas, has = pcall(api.HasQuest, id) end
         if okHas and has then
-            root:CreateButton("Show its chain in Completao!!", ns.Protect("trackerChainMenu", function() pcall(api.ShowQuest, id) end))
+            root:CreateButton("Show its quest chain", ns.Protect("trackerChainMenu", function() pcall(api.ShowQuest, id) end))
         end
         root:CreateButton("Stop tracking", ns.Protect("trackerUntrack", function() T.StopTracking(id) end))
         root:CreateDivider()

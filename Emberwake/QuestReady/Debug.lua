@@ -4,7 +4,7 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "2.89"
+ns.VERSION = "2.90"
 ns.PREFIX = "|cffffd100Emberwake|r: "
 function ns.Print(msg) print(ns.PREFIX .. tostring(msg)) end
 
@@ -187,6 +187,7 @@ function ns.BuildReport()
     add("Questie ready", ns.ready and "yes" or "no")
     add("TomTom", loaded("TomTom") and addonVersion("TomTom") or "no")
     add("Completao", loaded("Completao") and addonVersion("Completao") or "no")
+    add("Quest chains", (ns.ChainsActive and ns.ChainsActive()) and "Emberwake's own" or (loaded("Completao") and "Completao's" or "none"))
     add("ForeverQuestPins", loaded("ForeverQuestPins") and addonVersion("ForeverQuestPins") or "no")
     add("Map library", ns.PinsLibInfo and ns.PinsLibInfo() or "?")
     add("Native icons", ns.NativeIconInfo and ns.NativeIconInfo() or "?")

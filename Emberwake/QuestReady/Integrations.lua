@@ -210,8 +210,19 @@ function ns.CompletaoPinInfo()
     return ("small and still, recognised by its %s"):format(foundBy or "?")
 end
 
--- Completao's pin is on the world map now (shown and not faded out by Completao itself)
+-- Emberwake's own quest chains run (2.90; only when Completao isn't loaded)
+function ns.ChainsActive()
+    local api = rawget(_G, "EmberwakeChainsAPI")
+    return type(api) == "table"
+end
+
+-- Completao's pin, or the quest chains' own small pin (2.90), is on the world map now
 function ns.CompletaoPinShown()
+    local api = rawget(_G, "EmberwakeChainsAPI")
+    if type(api) == "table" and type(api.PinShown) == "function" then
+        local ok, shown = pcall(api.PinShown)
+        if ok and shown then return true end
+    end
     for f in pairs(hidden) do
         if f:IsShown() and (f:GetAlpha() or 0) > 0 then return true end
     end
@@ -250,10 +261,11 @@ end
 -- keeps focusing quests and setting the waypoint, which is what marks the spot on the map.
 local focusHooked = false
 function ns.ApplyCompletaoFocus()
-    local frame = _G.CompletaoFocusFrame
+    -- the window of the quest chains that run: Emberwake's own (2.90) or Completao's
+    local frame = (ns.ChainsActive() and rawget(_G, "EmberwakeChainsFocusFrame")) or rawget(_G, "CompletaoFocusFrame")
     if type(frame) ~= "table" or not frame.Hide then return false end
-    if not focusHooked then
-        focusHooked = true
+    if focusHooked ~= frame then
+        focusHooked = frame
         hooksecurefunc(frame, "Show", function(self)
             if ns.db.hideCompletaoFocus then self:Hide() end
         end)
@@ -268,7 +280,7 @@ function ns.ApplyCompletaoFocus()
 end
 
 function ns.HookCompletaoFocus()
-    if not ns.IsLoaded("Completao") then return end
+    if not (ns.IsLoaded("Completao") or ns.ChainsActive()) then return end
     -- the window is only made when Completao first needs it: look for it until it exists
     local ticker
     ticker = C_Timer.NewTicker(1, ns.Protect("completaoFocus", function()

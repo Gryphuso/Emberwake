@@ -288,9 +288,9 @@ local function buildSettings()
     if ns.IsLoaded("ForeverQuestPins") then
         place(UI.Check(c, "Hide Forever Quest Pins markers", "Those pins show many quests you can't take yet.", "hideFQP"))
     end
-    if ns.IsLoaded("Completao") then
-        place(UI.Check(c, "Hide Completao's Focused Quest window",
-            "The small window with the focused quest's next step. Completao keeps focusing quests and setting the waypoint; only the window is hidden.",
+    if ns.IsLoaded("Completao") or (ns.ChainsActive and ns.ChainsActive()) then
+        place(UI.Check(c, "Hide the Focused Quest window",
+            "The small window with the focused quest's next step (quest chains). The quest stays focused and its waypoint stays; only the window is hidden.",
             "hideCompletaoFocus"))
     end
     y = y - 4

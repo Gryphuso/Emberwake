@@ -1,0 +1,695 @@
+local ADDON, EW = ...
+local ns = EW.Chains
+if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains\Switch.lua)
+
+-- The look of every window: the game's own. Window frames, insets, buttons, search boxes, scroll bars and quest
+-- icons are the game's templates and art (as in its quest log, Options and Adventure Guide), the text uses the
+-- game's fonts and colours (gold headings, white text, grey secondary text, the quest difficulty colours). The
+-- windows only ask for these pieces by name, so a colour or a texture changes here for all of them.
+-- (Emberwake: rewritten from Completao!!'s "Cartographic Codex" theme; same functions, native art.)
+local T = {}
+ns.Theme = T
+
+T.MEDIA = ns.MEDIA or ("Interface\\AddOns\\" .. ADDON .. "\\Chains\\Icons\\")
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+
+local function rgb(r, g, b, a) return { r, g, b, a or 1 } end
+
+-- The game's own text and frame colours (NORMAL_FONT_COLOR gold, HIGHLIGHT white, GREEN/RED/GRAY_FONT_COLOR...).
+-- The "ink" names come from the original parchment look; on the game's dark panels they are light too.
+T.colors = {
+    obsidian = rgb(0.03, 0.03, 0.03),   -- inset backgrounds (tree, tables)
+    slate = rgb(0.07, 0.07, 0.07),      -- menus, header rows, the quest drawer
+    card = rgb(0.12, 0.12, 0.12),       -- alternate rows, settings cards
+    cardHover = rgb(0.20, 0.17, 0.10),
+    gold = rgb(1.00, 0.82, 0.00),       -- NORMAL_FONT_COLOR: headings, selected tab, progress
+    goldLight = rgb(1.00, 0.93, 0.55),
+    brass = rgb(0.33, 0.31, 0.28),      -- thin borders and dividers (as the game's inset edges)
+    ready = rgb(0.10, 1.00, 0.10),      -- GREEN_FONT_COLOR: done objectives, ready to turn in
+    active = rgb(1.00, 0.66, 0.10),     -- in progress
+    locked = rgb(0.50, 0.50, 0.50),     -- GRAY_FONT_COLOR
+    muted = rgb(0.68, 0.68, 0.68),      -- secondary text
+    text = rgb(1.00, 1.00, 1.00),       -- HIGHLIGHT_FONT_COLOR
+    danger = rgb(1.00, 0.13, 0.13),     -- RED_FONT_COLOR
+    dangerDim = rgb(0.55, 0.14, 0.14),
+    ink = rgb(0.92, 0.92, 0.92),
+    inkSoft = rgb(0.80, 0.80, 0.80),
+    inkMuted = rgb(0.60, 0.60, 0.60),
+    inkGreen = rgb(0.25, 0.90, 0.25),
+    sienna = rgb(1.00, 0.82, 0.00),
+}
+
+-- The client's standard font (FRIZQT__ on Latin clients, its own on ruRU / koKR / zhCN / zhTW); ARIALN (the game's
+-- number font) for tabular data where the client has it.
+local STANDARD = _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+local ASIAN = { koKR = true, zhCN = true, zhTW = true }
+local asian = GetLocale and ASIAN[GetLocale()]
+
+T.fonts = {
+    logo = { STANDARD, 16 },
+    title = { STANDARD, 14 },
+    heading = { STANDARD, 12 },
+    quest = { STANDARD, 11 },
+    body = { STANDARD, 11 },
+    small = { STANDARD, 10 },
+    data = { asian and STANDARD or "Fonts\\ARIALN.TTF", 12 },
+}
+
+function T.rgba(name, alpha)
+    local c = T.colors[name] or T.colors.text
+    return c[1], c[2], c[3], alpha or c[4]
+end
+
+function T.code(name)
+    local c = T.colors[name] or T.colors.text
+    return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
+-- A font from T.fonts on a font string, with the game's usual drop shadow (pass shadow = false for none).
+function T.Font(fs, kind, color, shadow)
+    local f = T.fonts[kind] or T.fonts.body
+    if fs.SetFont then pcall(fs.SetFont, fs, f[1], f[2], "") end
+    if color then fs:SetTextColor(T.rgba(color)) end
+    if fs.SetShadowOffset then
+        if shadow ~= false then
+            fs:SetShadowOffset(1, -1)
+            fs:SetShadowColor(0, 0, 0, 1)
+        else
+            fs:SetShadowOffset(0, 0)
+        end
+    end
+    return fs
+end
+
+function T.Text(parent, kind, color, layer)
+    local fs = parent:CreateFontString(nil, layer or "OVERLAY", "GameFontHighlight")
+    return T.Font(fs, kind, color)
+end
+
+-- Creates a frame from one of the game's templates; when the client lacks it, a plain frame (with `fallback`
+-- template, if any) so nothing breaks.
+function T.TryTemplate(kind, name, parent, template, fallback)
+    local ok, f = pcall(CreateFrame, kind, name, parent, template)
+    if ok and f then return f, true end
+    return CreateFrame(kind, name, parent, fallback), false
+end
+
+local BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
+T.BACKDROP = BACKDROP
+-- the game's tooltip edge: for the bigger boxes (menus, the focus window, node cards)
+T.TOOLTIP_BACKDROP = {
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
+
+-- A flat panel: a dark background and a thin grey edge, as the game's own small boxes. On a BackdropTemplate frame.
+function T.Style(f, bg, border, bgAlpha)
+    f:SetBackdrop(BACKDROP)
+    f:SetBackdropColor(T.rgba(bg or "slate", bgAlpha))
+    if border == false then
+        f:SetBackdropBorderColor(0, 0, 0, 0)
+    else
+        f:SetBackdropBorderColor(T.rgba(border or "brass"))
+    end
+    return f
+end
+
+-- The same with the game's tooltip edge (rounded, grey), for menus and floating boxes.
+function T.StyleTooltip(f, bg, bgAlpha)
+    f:SetBackdrop(T.TOOLTIP_BACKDROP)
+    f:SetBackdropColor(T.rgba(bg or "slate", bgAlpha or 0.95))
+    f:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    return f
+end
+
+function T.CreateStyledFrame(parent, kind, bg, border, name)
+    local f = CreateFrame(kind or "Frame", name, parent, "BackdropTemplate")
+    return T.Style(f, bg, border)
+end
+
+-- A 9-slice texture over `f` (kept for callers that draw their own art); returns the pieces.
+function T.NineSlice(f, file, texW, texH, margin, size, out, layer, sublevel, center)
+    out = out or 0
+    local mx, my = margin / texW, margin / texH
+    local parts = {}
+    local function piece(l, r, t, b)
+        local tex = f:CreateTexture(nil, layer or "OVERLAY", nil, sublevel or 7)
+        tex:SetTexture(file)
+        tex:SetTexCoord(l, r, t, b)
+        parts[#parts + 1] = tex
+        return tex
+    end
+    local tl, tr = piece(0, mx, 0, my), piece(1 - mx, 1, 0, my)
+    local bl, br = piece(0, mx, 1 - my, 1), piece(1 - mx, 1, 1 - my, 1)
+    for _, c in ipairs({ tl, tr, bl, br }) do c:SetSize(size, size) end
+    tl:SetPoint("TOPLEFT", -out, out)
+    tr:SetPoint("TOPRIGHT", out, out)
+    bl:SetPoint("BOTTOMLEFT", -out, -out)
+    br:SetPoint("BOTTOMRIGHT", out, -out)
+    local top, bottom = piece(mx, 1 - mx, 0, my), piece(mx, 1 - mx, 1 - my, 1)
+    top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
+    top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
+    bottom:SetPoint("TOPLEFT", bl, "TOPRIGHT")
+    bottom:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT")
+    local left, right = piece(0, mx, my, 1 - my), piece(1 - mx, 1, my, 1 - my)
+    left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
+    left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
+    right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
+    right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
+    if center then
+        parts.center = piece(mx, 1 - mx, my, 1 - my)
+        parts.center:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT")
+        parts.center:SetPoint("BOTTOMRIGHT", br, "TOPLEFT")
+    end
+    return parts
+end
+
+function T.SliceColor(parts, r, g, b, a)
+    for _, tex in ipairs(parts) do tex:SetVertexColor(r, g, b, a or 1) end
+end
+
+-- A soft coloured glow just outside a frame (a node's state, the selected node): four fading bands, like the game's
+-- own highlight round a quest. Returns the bands; colour them with T.SliceColor.
+function T.Halo(f, out, layer, sublevel)
+    out = out or 8
+    local parts = {}
+    local function band(p1, p2, horizontal, fromInside)
+        local tex = f:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel or 0)
+        tex:SetTexture(WHITE)
+        tex:SetBlendMode("ADD")
+        tex:SetPoint(unpack(p1))
+        tex:SetPoint(unpack(p2))
+        tex.horizontal, tex.fromInside = horizontal, fromInside
+        parts[#parts + 1] = tex
+        return tex
+    end
+    band({ "BOTTOMLEFT", f, "TOPLEFT", 0, 0 }, { "TOPRIGHT", f, "TOPRIGHT", 0, out }, false, false)      -- top
+    band({ "TOPLEFT", f, "BOTTOMLEFT", 0, 0 }, { "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, -out }, false, true) -- bottom
+    band({ "TOPRIGHT", f, "TOPLEFT", 0, 0 }, { "BOTTOMLEFT", f, "BOTTOMLEFT", -out, 0 }, true, false)    -- left
+    band({ "TOPLEFT", f, "TOPRIGHT", 0, 0 }, { "BOTTOMRIGHT", f, "BOTTOMRIGHT", out, 0 }, true, true)    -- right
+    return parts
+end
+
+-- Colours a halo: each band fades from `a` at the frame's edge to nothing.
+function T.HaloColor(parts, r, g, b, a)
+    a = a or 1
+    for _, tex in ipairs(parts) do
+        local ok = false
+        if tex.SetGradient and CreateColor then
+            local inner, outer = CreateColor(r, g, b, a * 0.6), CreateColor(r, g, b, 0)
+            local orient = tex.horizontal and "HORIZONTAL" or "VERTICAL"
+            -- HORIZONTAL goes left -> right, VERTICAL bottom -> top
+            local first, second
+            if tex.horizontal then
+                if tex.fromInside then first, second = inner, outer else first, second = outer, inner end
+            else
+                if tex.fromInside then first, second = outer, inner else first, second = inner, outer end
+            end
+            ok = pcall(tex.SetGradient, tex, orient, first, second)
+        end
+        tex:SetVertexColor(1, 1, 1, 1)
+        if not ok then
+            tex:SetVertexColor(r, g, b, a * 0.25)
+        end
+    end
+end
+
+-- A sunken dark panel filling `f`, as the game's inset panels (dark middle, a darker edge top and left, a lighter one
+-- bottom and right), drawn on `f` itself under everything on it. The original drew a parchment sheet here; the extra
+-- arguments are kept for the callers.
+function T.Parchment(f, layer, sublevel, page, size)
+    layer, sublevel = layer or "BACKGROUND", sublevel or 2
+    local parts = {}
+    local function tex(r, g, b, a, sub)
+        local t = f:CreateTexture(nil, layer, nil, sub)
+        t:SetColorTexture(r, g, b, a)
+        parts[#parts + 1] = t
+        return t
+    end
+    local bg = tex(0.02, 0.02, 0.02, 0.78, sublevel)
+    bg:SetAllPoints()
+    local top, left = tex(0, 0, 0, 0.9, sublevel + 1), tex(0, 0, 0, 0.9, sublevel + 1)
+    local bottom, right = tex(0.32, 0.30, 0.26, 0.55, sublevel + 1), tex(0.32, 0.30, 0.26, 0.55, sublevel + 1)
+    top:SetPoint("TOPLEFT") top:SetPoint("TOPRIGHT") top:SetHeight(2)
+    left:SetPoint("TOPLEFT") left:SetPoint("BOTTOMLEFT") left:SetWidth(2)
+    bottom:SetPoint("BOTTOMLEFT") bottom:SetPoint("BOTTOMRIGHT") bottom:SetHeight(1)
+    right:SetPoint("TOPRIGHT") right:SetPoint("BOTTOMRIGHT") right:SetWidth(1)
+    parts.center = bg
+    return parts
+end
+
+-- The background of the quest tree and of the tables: the game's dark inset colour. Returns nil (no sigil) and the
+-- shade texture.
+function T.SigilBackground(f)
+    local shade = f:CreateTexture(nil, "BACKGROUND", nil, -2)
+    shade:SetAllPoints()
+    shade:SetColorTexture(0, 0, 0, 0.55)
+    -- a faint tiled stone, as behind the game's own panels
+    local rock = f:CreateTexture(nil, "BACKGROUND", nil, -1)
+    rock:SetAllPoints()
+    if pcall(rock.SetTexture, rock, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
+        rock:SetHorizTile(true)
+        rock:SetVertTile(true)
+        rock:SetAlpha(0.35)
+    end
+    return rock, shade
+end
+
+-- The window's frame: the game's metal window edge (the same as its own windows), or a dialog edge where the
+-- client has no such template.
+function T.ApplyGoldBorder(f, size, out, layer)
+    local edge, native = T.TryTemplate("Frame", nil, f, "DialogBorderTemplate", "BackdropTemplate")
+    edge:SetAllPoints()
+    edge:SetFrameLevel(f:GetFrameLevel() + 1)
+    if not native and edge.SetBackdrop then
+        edge:SetBackdrop({ edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 32,
+            insets = { left = 11, right = 11, top = 11, bottom = 11 } })
+    end
+    -- only its edge: the template's own background would lie over what is drawn on `f`
+    local bg = rawget(edge, "Bg")
+    if type(bg) == "table" and bg.Hide then bg:Hide() end
+    if edge.EnableMouse then edge:EnableMouse(false) end
+    f.goldBorder = { edge }
+    return f.goldBorder
+end
+
+function T.SetGoldBorderShown(f, on)
+    for _, e in ipairs(f.goldBorder or {}) do e:SetShown(on) end
+end
+
+-- Status icons: the game's own quest icons. "quest" (yellow !), "turnin" (yellow ?), "lock", "star".
+local STATUS = {
+    quest = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon" },
+    turnin = { atlas = { "QuestTurnin" }, file = "Interface\\GossipFrame\\ActiveQuestIcon" },
+    lock = { file = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK" },
+    star = { atlas = { "PetJournal-FavoritesIcon" }, file = "Interface\\Common\\ReputationStar", coords = { 0, 0.5, 0, 0.5 } },
+}
+local function hasAtlas(name)
+    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
+end
+T.HasAtlas = hasAtlas
+
+-- Puts an atlas (the first of `atlases` the client has) or else a file on a texture.
+function T.SetArt(tex, atlases, file, coords)
+    for _, name in ipairs(atlases or {}) do
+        if tex.SetAtlas and hasAtlas(name) then
+            tex:SetTexCoord(0, 1, 0, 1)
+            tex:SetAtlas(name)
+            return true
+        end
+    end
+    tex:SetTexture(file)
+    if coords then tex:SetTexCoord(unpack(coords)) else tex:SetTexCoord(0, 1, 0, 1) end
+    return false
+end
+
+function T.SetStatusIcon(tex, kind)
+    local s = STATUS[kind]
+    if not s then tex:Hide() return end
+    T.SetArt(tex, s.atlas, s.file, s.coords)
+    tex:Show()
+end
+
+function T.StatusIconText(kind, size)
+    local s = STATUS[kind]
+    if not s then return "" end
+    for _, name in ipairs(s.atlas or {}) do
+        if hasAtlas(name) then return ("|A:%s:%d:%d|a"):format(name, size, size) end
+    end
+    if s.coords then
+        return ("|T%s:%d:%d:0:0:64:64:0:32:0:32|t"):format(s.file, size, size)
+    end
+    return ("|T%s:%d:%d|t"):format(s.file, size, size)
+end
+
+---------------------------------------------------------------------------------------------------------- buttons
+
+-- Paints a flat (ghost / danger) button for its state.
+local function paintButton(b)
+    if b.native then return end
+    local enabled = b:IsEnabled()
+    local hover = enabled and b.hovered
+    local fs = b:GetFontString()
+    local danger = b.themeStyle == "danger"
+    b.fill:SetColorTexture(T.rgba(hover and "cardHover" or "card"))
+    local border = not enabled and "brass" or hover and (danger and "danger" or "gold") or (danger and "dangerDim" or "brass")
+    b:SetBackdropBorderColor(T.rgba(border))
+    if fs then
+        if not enabled then fs:SetTextColor(T.rgba("locked"))
+        elseif danger then fs:SetTextColor(T.rgba("danger"))
+        else fs:SetTextColor(T.rgba(hover and "text" or "gold")) end
+    end
+    if b.icon then b.icon:SetDesaturated(not enabled) end
+end
+T.PaintButton = paintButton
+
+local function addIcon(b, icon, h)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(h - 8, h - 8)
+    b.icon:SetPoint("LEFT", 6, 0)
+    b.icon:SetTexture(icon)
+    if type(icon) == "string" and icon:find("^Interface\\Icons\\") then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+end
+
+-- The game's red button (UIPanelButtonTemplate): the main actions.
+local function nativeButton(parent, text, w, h, icon)
+    local b, native = T.TryTemplate("Button", nil, parent, "UIPanelButtonTemplate", "BackdropTemplate")
+    b:SetSize(w or 120, h or 22)
+    b.native = native
+    if not native then
+        b.themeStyle = "ghost"
+        b:SetBackdrop(BACKDROP)
+        b.fill = b:CreateTexture(nil, "BACKGROUND")
+        b.fill:SetPoint("TOPLEFT", 1, -1)
+        b.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b:SetFontString(fs)
+        b:HookScript("OnEnter", function(self) self.hovered = true; paintButton(self) end)
+        b:HookScript("OnLeave", function(self) self.hovered = false; paintButton(self) end)
+    end
+    local fs = b:GetFontString()
+    if icon then
+        addIcon(b, icon, h or 22)
+        if fs then
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", b.icon, "RIGHT", 4, 0)
+            fs:SetPoint("RIGHT", -6, 0)
+            fs:SetJustifyH("CENTER")
+        end
+    end
+    if fs then fs:SetWordWrap(false) end
+    if text then b:SetText(text) end
+    if not native then paintButton(b) end
+    return b
+end
+
+-- A flat dark button with a thin edge, gold text (white on hover): drop-downs and secondary actions, like the
+-- game's own filter buttons. style: "ghost" or "danger" (red text).
+local function flatButton(parent, text, w, h, style, icon)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(w or 120, h or 22)
+    b:SetBackdrop(BACKDROP)
+    b:SetBackdropColor(0, 0, 0, 0)
+    b.themeStyle = style
+    b.fill = b:CreateTexture(nil, "BACKGROUND")
+    b.fill:SetPoint("TOPLEFT", 1, -1)
+    b.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.shade = b:CreateTexture(nil, "BORDER")
+    b.shade:SetPoint("TOPLEFT", b.fill, "LEFT")
+    b.shade:SetPoint("BOTTOMRIGHT", b.fill, "BOTTOMRIGHT")
+    b.shade:SetColorTexture(0, 0, 0, 0.25)
+    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    T.Font(fs, "body")
+    fs:SetWordWrap(false)
+    b:SetFontString(fs)
+    fs:ClearAllPoints()
+    if icon then
+        addIcon(b, icon, h or 22)
+        fs:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
+        fs:SetPoint("RIGHT", -6, 0)
+        fs:SetJustifyH("LEFT")
+    else
+        fs:SetPoint("LEFT", 6, 0)
+        fs:SetPoint("RIGHT", -6, 0)
+        fs:SetJustifyH("CENTER")
+    end
+    if text then b:SetText(text) end
+    b:HookScript("OnEnter", function(self) self.hovered = true; paintButton(self) end)
+    b:HookScript("OnLeave", function(self) self.hovered = false; paintButton(self) end)
+    b:HookScript("OnEnable", paintButton)
+    b:HookScript("OnDisable", paintButton)
+    b:HookScript("OnShow", paintButton)
+    for _, method in ipairs({ "SetEnabled", "Enable", "Disable" }) do
+        local original = b[method]
+        b[method] = function(self, ...)
+            original(self, ...)
+            paintButton(self)
+        end
+    end
+    paintButton(b)
+    return b
+end
+
+function T.CreateGoldButton(parent, text, w, h, icon) return nativeButton(parent, text, w, h, icon) end
+function T.CreateGhostButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "ghost", icon) end
+function T.CreateDangerButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "danger", icon) end
+
+-- Action icons: the game's own pictures for each action.
+local ACTIONS = {
+    waypoint = { atlas = { "Waypoint-MapPin-ChatIcon", "Waypoint-MapPin-Untracked" }, file = "Interface\\Minimap\\Tracking\\None" },
+    chain = { file = "Interface\\Icons\\INV_Misc_Note_02", icon = true },
+    open = { file = "Interface\\Icons\\INV_Misc_Book_09", icon = true },
+    map = { file = "Interface\\Icons\\INV_Misc_Map02", icon = true },
+    abandon = { atlas = { "common-icon-redx" }, file = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" },
+    focus = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon" },
+}
+function T.SetActionIcon(tex, kind)
+    local a = ACTIONS[kind] or ACTIONS.waypoint
+    T.SetArt(tex, a.atlas, a.file, a.icon and { 0.08, 0.92, 0.08, 0.92 } or nil)
+end
+
+function T.ActionIconText(kind, size)
+    local a = ACTIONS[kind] or ACTIONS.waypoint
+    for _, name in ipairs(a.atlas or {}) do
+        if hasAtlas(name) then return ("|A:%s:%d:%d|a"):format(name, size, size) end
+    end
+    if a.icon then return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(a.file, size, size) end
+    return ("|T%s:%d:%d|t"):format(a.file, size, size)
+end
+
+-- The quest drawer's action buttons: the game's red button with the action's icon on the left. `material` came
+-- from the original look ("wood" / "stone") and is no longer used. A tooltip (b.tip) says what it does.
+function T.CreatePlateButton(parent, text, w, h, material, iconKind)
+    h = h or 24
+    local b = nativeButton(parent, nil, w or 150, h)
+    if iconKind then
+        b.icon = b:CreateTexture(nil, "OVERLAY")
+        b.icon:SetSize(h - 8, h - 8)
+        b.icon:SetPoint("LEFT", 6, 0)
+        T.SetActionIcon(b.icon, iconKind)
+        local fs = b:GetFontString()
+        if fs then
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", b.icon, "RIGHT", 2, 0)
+            fs:SetPoint("RIGHT", -6, 0)
+            fs:SetJustifyH("CENTER")
+        end
+    end
+    if text then b:SetText(text) end
+    b:HookScript("OnEnter", function(self)
+        if self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(type(self.tip) == "function" and self.tip() or self.tip)
+            GameTooltip:Show()
+        end
+    end)
+    b:HookScript("OnLeave", function(self)
+        if self.tip then GameTooltip_Hide() end
+    end)
+    local function dim(self)
+        if self.icon then
+            local on = self:IsEnabled()
+            self.icon:SetDesaturated(not on)
+            self.icon:SetAlpha(on and 1 or 0.5)
+        end
+    end
+    b:HookScript("OnShow", dim)
+    for _, method in ipairs({ "SetEnabled", "Enable", "Disable" }) do
+        local original = b[method]
+        b[method] = function(self, ...)
+            original(self, ...)
+            dim(self)
+        end
+    end
+    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+    return b
+end
+
+-- A small square button with a picture drawn by lines: "close" (X), "minimize" (_), "restore" (a box), "plus",
+-- "minus", "center", chevrons... Grey, gold on hover, as the game's small controls.
+local GLYPHS = {
+    close = { { -4, 4, 4, -4 }, { -4, -4, 4, 4 } },
+    minimize = { { -4, -3, 4, -3 } },
+    restore = { { -4, 4, 4, 4 }, { 4, 4, 4, -4 }, { 4, -4, -4, -4 }, { -4, -4, -4, 4 }, { -4, 2, 4, 2 } },
+    plus = { { -4, 0, 4, 0 }, { 0, -4, 0, 4 } },
+    minus = { { -4, 0, 4, 0 } },
+    center = { { -5, 0, -2, 0 }, { 2, 0, 5, 0 }, { 0, -5, 0, -2 }, { 0, 2, 0, 5 }, { -1, -1, 1, 1 }, { -1, 1, 1, -1 } },
+    chevronRight = { { -2, 4, 2, 0 }, { 2, 0, -2, -4 } },
+    chevronLeft = { { 2, 4, -2, 0 }, { -2, 0, 2, -4 } },
+    collapseLeft = { { -1, 6, -7, 0 }, { -7, 0, -1, -6 }, { 6, 6, 0, 0 }, { 0, 0, 6, -6 } },
+    expandRight = { { 1, 6, 7, 0 }, { 7, 0, 1, -6 }, { -6, 6, 0, 0 }, { 0, 0, -6, -6 } },
+    chevronDown = { { -4, 2, 0, -2 }, { 0, -2, 4, 2 } },
+    expand = { { 1, 4, 4, 4 }, { 4, 4, 4, 1 }, { -1, -4, -4, -4 }, { -4, -4, -4, -1 }, { -4, -4, 4, 4 } },
+    collapse = { { -1, 4, -1, 1 }, { -1, 1, -4, 1 }, { 1, -4, 1, -1 }, { 1, -1, 4, -1 }, { -4, 4, -1, 1 }, { 4, -4, 1, -1 } },
+}
+function T.SetGlyph(b, glyph, anchor, ox, oy, color)
+    b.glyphLines = b.glyphLines or {}
+    anchor, ox, oy = anchor or b.glyphAnchor or "CENTER", ox or b.glyphX or 0, oy or b.glyphY or 0
+    b.glyphAnchor, b.glyphX, b.glyphY, b.glyphColor = anchor, ox, oy, color or b.glyphColor
+    for i, s in ipairs(GLYPHS[glyph] or {}) do
+        local l = b.glyphLines[i]
+        if not l then
+            l = b:CreateLine(nil, "OVERLAY")
+            l:SetThickness(b.glyphThickness or 1.5)
+            b.glyphLines[i] = l
+        end
+        l:SetStartPoint(anchor, b, s[1] + ox, s[2] + oy)
+        l:SetEndPoint(anchor, b, s[3] + ox, s[4] + oy)
+        l:SetColorTexture(T.rgba(b.hovered and (b.glyphHover or "goldLight") or b.glyphColor or "gold"))
+        l:Show()
+    end
+    for i = #(GLYPHS[glyph] or {}) + 1, #b.glyphLines do b.glyphLines[i]:Hide() end
+    b.glyph = glyph
+end
+
+function T.CreateIconButton(parent, glyph, size, tip)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size or 18, size or 18)
+    b.hl = b:CreateTexture(nil, "BACKGROUND")
+    b.hl:SetAllPoints()
+    b.hl:SetColorTexture(1, 1, 1, 0)
+    T.SetGlyph(b, glyph)
+    b:SetScript("OnEnter", function(self)
+        self.hovered = true
+        self.hl:SetColorTexture(1, 1, 1, 0.08)
+        T.SetGlyph(self, self.glyph)
+        if self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:SetText(type(self.tip) == "function" and self.tip() or self.tip)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hovered = false
+        self.hl:SetColorTexture(1, 1, 1, 0)
+        T.SetGlyph(self, self.glyph)
+        GameTooltip_Hide()
+    end)
+    b.tip = tip
+    return b
+end
+
+---------------------------------------------------------------------------------------------------------- bars
+
+-- A thin bar: a dark track and a fill. :SetProgress(done, total) or :SetValue(0-1); :SetFillColor(name).
+-- With text = true, a centered label goes on it (:SetLabel).
+function T.CreateProgressBar(parent, h, fillColor, withText)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetHeight(h or 4)
+    bar.track = bar:CreateTexture(nil, "BACKGROUND")
+    bar.track:SetAllPoints()
+    bar.track:SetColorTexture(0, 0, 0, 0.45)
+    bar.fill = bar:CreateTexture(nil, "ARTWORK")
+    bar.fill:SetPoint("TOPLEFT")
+    bar.fill:SetPoint("BOTTOMLEFT")
+    bar.fill:SetWidth(0.001)
+    bar.value = 0
+    -- the game's status bar texture, tinted
+    function bar:SetFillColor(name, alpha)
+        self.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        self.fill:SetVertexColor(T.rgba(name, alpha))
+    end
+    function bar:SetValue(v)
+        v = math.max(0, math.min(1, v or 0))
+        self.value = v
+        local w = (self:GetWidth() or 0) * v
+        self.fill:SetWidth(math.max(0.001, w))
+        self.fill:SetShown(v > 0)
+    end
+    function bar:SetProgress(done, total)
+        self:SetValue(total and total > 0 and done / total or 0)
+    end
+    bar:SetScript("OnSizeChanged", function(self) self:SetValue(self.value) end)
+    bar:SetFillColor(fillColor or "gold")
+    if withText then
+        bar.label = T.Text(bar, "small", "text")
+        bar.label:SetPoint("CENTER", 0, 0)
+        function bar:SetLabel(s) self.label:SetText(s) end
+    end
+    return bar
+end
+
+---------------------------------------------------------------------------------------------------------- inputs
+
+-- The game's search box (SearchBoxTemplate: magnifier, grey hint text, clear button); a plain dark box where the
+-- client lacks the template. box.Instructions is the hint, box.clearButton the clear button, as the callers expect.
+function T.CreateSearchBox(parent, w, placeholder)
+    local box, native = T.TryTemplate("EditBox", nil, parent, "SearchBoxTemplate", "BackdropTemplate")
+    box:SetSize(w or 200, 20)
+    box:SetAutoFocus(false)
+    if native then
+        local hint = box.Instructions
+        if not hint then
+            hint = T.Text(box, "small", "locked", "ARTWORK")
+            hint:SetPoint("LEFT", 20, 0)
+            box.Instructions = hint
+        end
+        hint:SetText(placeholder or "")
+        box.clearButton = box.clearButton or box.ClearButton
+        if not box.clearButton then
+            local clear = T.CreateIconButton(box, "close", 16)
+            clear:SetPoint("RIGHT", -2, 0)
+            clear:Hide()
+            box.clearButton = clear
+        end
+        box.clearButton:HookScript("OnClick", function() box:SetText("") box:ClearFocus() end)
+        box:HookScript("OnTextChanged", function(self)
+            local empty = (self:GetText() or "") == ""
+            box.Instructions:SetShown(empty)
+            box.clearButton:SetShown(not empty)
+        end)
+        box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        return box
+    end
+    T.Style(box, "obsidian", "brass")
+    box:SetFontObject("GameFontHighlightSmall")
+    box:SetTextInsets(20, 18, 0, 0)
+    local icon = box:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(12, 12)
+    icon:SetPoint("LEFT", 5, 0)
+    icon:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+    icon:SetVertexColor(T.rgba("muted"))
+    local hint = T.Text(box, "small", "locked", "ARTWORK")
+    hint:SetPoint("LEFT", 20, 0)
+    hint:SetText(placeholder or "")
+    box.Instructions = hint
+    local clear = T.CreateIconButton(box, "close", 16)
+    clear:SetPoint("RIGHT", -2, 0)
+    clear:Hide()
+    clear:SetScript("OnClick", function()
+        box:SetText("")
+        box:ClearFocus()
+    end)
+    box.clearButton = clear
+    box:HookScript("OnTextChanged", function(self)
+        local empty = (self:GetText() or "") == ""
+        hint:SetShown(empty)
+        clear:SetShown(not empty)
+    end)
+    box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    return box
+end
+
+-- The game's slider look: its bar and its knob.
+function T.StyleSlider(slider)
+    if slider.SetBackdrop then
+        pcall(slider.SetBackdrop, slider, {
+            bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+            edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+            tile = true, tileSize = 8, edgeSize = 8,
+            insets = { left = 3, right = 3, top = 6, bottom = 6 },
+        })
+    else
+        local track = slider:CreateTexture(nil, "BACKGROUND")
+        track:SetPoint("LEFT", 0, 0)
+        track:SetPoint("RIGHT", 0, 0)
+        track:SetHeight(6)
+        track:SetTexture("Interface\\Buttons\\UI-SliderBar-Background")
+        slider.track = track
+    end
+    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local thumb = slider:GetThumbTexture()
+    if thumb then thumb:SetSize(32, 32) end
+end
