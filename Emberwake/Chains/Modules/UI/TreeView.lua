@@ -198,10 +198,11 @@ function Instance:fitNodeText(b)
             b.strip:SetWidth(3)
             -- (1.4.12) the name and the line under it in the middle of the card (a long name grows upwards), the icon
             -- level with them on the left
-            b.statusIcon:SetPoint("LEFT", 10, 4)
+            -- (1.4.12) the icon, the name and the line under it together on the left, as a line of the game's quest log
+            b.statusIcon:SetPoint("LEFT", 12, 4)
             b.statusIcon:SetSize(20, 20)
-            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", NODE_PAD_X + 6, 4)
-            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -(NODE_PAD_X + 6), 4)
+            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", 40, 4)
+            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -14, 4)
         end
         -- the whole name: up to three lines zoomed out, two on the full card
         b.text:SetWordWrap(true)
@@ -225,6 +226,7 @@ function Instance:fitNodeText(b)
         return n / (perUnit * eff)
     end)
     if okPx and px then t = px end
+    if b.picked then t = t * 2 end -- (1.4.12) the picked card: a twice as thick gold edge, no glow round it
     if b.edgeWidth ~= t then
         b.edgeWidth = t
         b.edges[1]:SetHeight(t) b.edges[2]:SetHeight(t) b.edges[3]:SetWidth(t) b.edges[4]:SetWidth(t)
@@ -298,6 +300,7 @@ function Instance:getNodeButton(i)
     b.drop:SetPoint("TOPLEFT", 5, -7)
     b.drop:SetPoint("BOTTOMRIGHT", 7, -9)
     b.drop:SetColorTexture(0, 0, 0, 0.55)
+    b.drop:Hide() -- (1.4.12) its hard-edged block showed beside the card
     b.cardState = nil
     -- the card's colour: darker at the bottom, as the game's own buttons and frames are lit from above
     b.shade = b:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -313,12 +316,12 @@ function Instance:getNodeButton(i)
     b.text = T.Text(b, "quest")
     b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
     b.text:SetPoint("TOPRIGHT", -NODE_PAD_X, -NODE_PAD_TOP)
-    b.text:SetJustifyH("CENTER")
+    b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(false)
     b.sub = T.Text(b, "small")
     b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -2)
     b.sub:SetPoint("TOPRIGHT", b.text, "BOTTOMRIGHT", 0, -2)
-    b.sub:SetJustifyH("CENTER")
+    b.sub:SetJustifyH("LEFT")
     b.sub:SetWordWrap(false)
     b.veil = b:CreateTexture(nil, "BACKGROUND", nil, 3)
     b.veil:SetPoint("TOPLEFT", b.text, "TOPLEFT", -6, 2)
@@ -444,6 +447,10 @@ function Instance:Render(quests, filterFn, selected)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", canvas, "TOPLEFT", nx, -ny)
         local picked = ns.Detail_Current() and ns.Detail_Current().id == n.quest.id
+        if b.picked ~= (picked and true or false) then
+            b.picked = picked and true or false
+            b.edgeWidth = nil
+        end
         local ready = status == "active" and ns.IsReadyToTurnIn(n.quest.id)
         local lookKey = ready and "ready" or LOOKS[status] and status or "available"
         local state = lookKey .. (picked and ":picked" or "")
@@ -461,8 +468,8 @@ function Instance:Render(quests, filterFn, selected)
         b.look = LOOKS[lookKey]
         -- a soft glow only where it helps: the selected quest (gold) and the quest in progress (amber, pulsing)
         local halo, haloAlpha
-        if picked then halo, haloAlpha = "gold", 0.9
-        elseif status == "active" then halo, haloAlpha = "active", 0.7 end
+        -- (1.4.12) no glow round the picked card (its bands showed hard corners): its thick gold edge says it
+        -- (and none round the quest in progress either: its amber icon and strip say it)
         b.glowFrame:SetShown(halo ~= nil)
         if halo then T.HaloColor(b.glow, T.rgba(halo, haloAlpha)) end
         if status == "active" and not picked then
