@@ -586,6 +586,59 @@ function Instance:Render(quests, filterFn, selected)
         end
         return best
     end
+    -- (1.4.12) the links from one row to the next share one bar per group of quests they join (one "comb": a line
+    -- down from each parent, one bar, a line down to each child) instead of a bar per parent at staggered heights,
+    -- which drew a bundle of parallel lines where many quests lead to many. Groups side by side get their own height.
+    local busOffset = {}
+    do
+        local parentOf, comps = {}, {}
+        local function find(k) while parentOf[k] ~= k do parentOf[k] = parentOf[parentOf[k]]; k = parentOf[k] end return k end
+        local function key(id) return id end
+        for _, e in ipairs(layout.edges) do
+            local na, nb = layout.nodes[e.from], layout.nodes[e.to]
+            if na and nb and nb.col == na.col + 1 then
+                for _, id in ipairs({ e.from, e.to }) do if not parentOf[key(id)] then parentOf[key(id)] = key(id) end end
+                local ra, rb = find(e.from), find(e.to)
+                if ra ~= rb then parentOf[ra] = rb end
+            end
+        end
+        for _, e in ipairs(layout.edges) do
+            local na, nb = layout.nodes[e.from], layout.nodes[e.to]
+            if na and nb and nb.col == na.col + 1 then
+                local r = find(e.from)
+                local c = comps[r]
+                if not c then
+                    c = { col = na.col, left = math.huge, right = -math.huge, edges = {} }
+                    comps[r] = c
+                end
+                c.left = math.min(c.left, na.row, nb.row)
+                c.right = math.max(c.right, na.row, nb.row)
+                c.edges[#c.edges + 1] = e
+            end
+        end
+        -- per row gap: groups whose spans overlap get different heights; the others share the middle
+        local byCol = {}
+        for _, c in pairs(comps) do
+            byCol[c.col] = byCol[c.col] or {}
+            table.insert(byCol[c.col], c)
+        end
+        for _, list in pairs(byCol) do
+            table.sort(list, function(x, y) return x.left < y.left end)
+            local levels = {} -- the rightmost end taken on each height
+            for _, c in ipairs(list) do
+                local lv = 1
+                while levels[lv] and levels[lv] >= c.left - 0.01 do lv = lv + 1 end
+                levels[lv] = c.right
+                c.level = lv
+            end
+            local n = #levels
+            for _, c in ipairs(list) do
+                local off = (c.level - (n + 1) / 2) * 7
+                off = math.max(-(GAP_Y / 2 - 10), math.min(GAP_Y / 2 - 10, off))
+                for _, e in ipairs(c.edges) do busOffset[e] = off end
+            end
+        end
+    end
     local function drawEdge(e)
         local a, b = layout.nodes[e.from], layout.nodes[e.to]
         local ax, ay = posOf(a)
@@ -596,7 +649,7 @@ function Instance:Render(quests, filterFn, selected)
             rail(xA, yA, xB, yA)
             rail(xB, yA, xB, yB)
         else
-            local yGap = yA + GAP_Y / 2 + lane(a.row)
+            local yGap = yA + GAP_Y / 2 + (busOffset[e] or lane(a.row))
             if b.col == a.col + 1 then
                 rail(xA, yA, xA, yGap)
                 rail(xA, yGap, xB, yGap)
