@@ -627,7 +627,9 @@ local function draw(iconKind, title, r, g, b, content)
         end
     end
     applyStyle()
-    frame:SetShown(not hiddenForCombat())
+    -- (Emberwake 1.4.12) the floating "Focused Quest" window is off: the focus still steers the waypoint and the
+    -- target key, but the window itself only shows with ns.char.focusWindowShown set
+    frame:SetShown(not hiddenForCombat() and ns.char and ns.char.focusWindowShown == true)
 end
 
 -- Nothing focused: the window says so, and how to choose another quest.
