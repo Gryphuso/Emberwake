@@ -247,7 +247,17 @@ local function compactTitle(title) return breakTitle(title, TITLE_MAX_SIZE, COMP
 -- zoom: no new font size and no new line breaks while zooming (setting a new font size every few frames made the
 -- text flicker), it just grows and shrinks. Zoomed in the title is in the usual size, at scale 1.
 local function iconSizeFor(z) return math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, z))) end
+-- (1.5.20) the card's plate cancels the canvas' zoom (see getNodeButton)
+local CARD_EDGE_PX = 8
+local function setPlateScale(b)
+    local cs = math.max(0.05, b.view.canvas:GetScale() or 1)
+    if b.plateScale ~= cs then
+        b.plateScale = cs
+        b.plate:SetScale(1 / cs)
+    end
+end
 local function placeTitle(b, z, compact)
+    setPlateScale(b)
     local x = NODE_H * 0.2 + 6
     local iconSize = iconSizeFor(z)
     local scale = compact and ns.UI_NodeTitleSize(z) / TITLE_MAX_SIZE or 1
@@ -301,23 +311,23 @@ function Instance:fitNodeText(b)
         b.xp:SetShown(not compact)
         b.money:SetShown(not compact)
     end
-    -- (1.4.12) the card's edge: the game's rounded tooltip edge, as on every other button of the window, kept the
-    -- same size on screen at any zoom (as large as a button's edge, at most a fifth of the card's height) and a
-    -- whole number of screen pixels, so it looks the same at every zoom step
-    local zoom = math.max(0.1, self.nodeZoom or 1)
-    local edge = math.min(10, NODE_H * zoom * 0.2) / zoom
+    -- (1.4.12) the card's edge: the game's rounded tooltip edge, as on every other button of the window.
+    -- (1.5.20) On the plate, which cancels the zoom: CARD_EDGE_PX screen pixels at every zoom (smaller only on the
+    -- very smallest cards, where its corners would meet), a whole number of pixels. Set once, not on every zoom.
+    setPlateScale(b)
+    local cs = math.max(0.05, self.canvas:GetScale() or 1)
+    local edge = math.min(CARD_EDGE_PX, NODE_H * cs * 0.45)
     local okPx, px = pcall(function()
         local _, physH = GetPhysicalScreenSize()
-        local eff = b:GetEffectiveScale()
+        local eff = b.plate:GetEffectiveScale()
         if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
         local perUnit = physH / 768 -- screen pixels per UI unit at scale 1
-        local n = math.max(6, math.floor(edge * perUnit * eff + 0.5))
+        local n = math.max(4, math.floor(edge * perUnit * eff + 0.5))
         return n / (perUnit * eff)
     end)
     if okPx and px then edge = px end
-    -- (1.5.4) while the wheel is turning the edge keeps its last size (rebuilding every card's edge at each step made
-    -- the zoom stutter); it is fitted once the zoom comes to rest (SetZoom)
-    if b.edgeWidth ~= edge and not (self.deferEdges and b.edgeWidth) then
+    edge = math.floor(edge * 100 + 0.5) / 100
+    if b.edgeWidth ~= edge then
         b.edgeWidth = edge
         b:SetCardEdge(edge)
     end
@@ -425,15 +435,23 @@ function Instance:getNodeButton(i)
     local b = self.nodeButtons[i]
     if b then return b end
     local canvas = self.canvas
-    b = CreateFrame("Button", nil, canvas, "BackdropTemplate")
+    b = CreateFrame("Button", nil, canvas)
     b.view = self
+    b:SetFrameLevel(canvas:GetFrameLevel() + 3) -- (room under it for the plate and the halo)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     local hl = b:GetHighlightTexture()
     if hl then hl:ClearAllPoints() hl:SetPoint("TOPLEFT", 4, -4) hl:SetPoint("BOTTOMRIGHT", -4, 4) hl:SetAlpha(0.35) end
     b:SetSize(NODE_W, NODE_H)
     b.glowFrame = CreateFrame("Frame", nil, b)
     b.glowFrame:SetAllPoints()
-    b.glowFrame:SetFrameLevel(math.max(0, b:GetFrameLevel() - 1))
+    b.glowFrame:SetFrameLevel(math.max(0, b:GetFrameLevel() - 2))
+    -- (1.5.20) the card's plate (its edge, dark middle, shine and strip) on a frame of its own, just under the card's
+    -- text, that cancels the zoom (setPlateScale): its edge is the same whole number of screen pixels on every side
+    -- at every zoom, also while the zoom glides, and is never rebuilt. (On the zoomed card the edge's sides were
+    -- rounded to pixels each on their own, so each side grew and shrank by a pixel at a time while zooming.)
+    b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.plate:SetAllPoints()
+    b.plate:SetFrameLevel(math.max(0, b:GetFrameLevel() - 1))
     b.glow = T.Halo(b.glowFrame, 7, "BACKGROUND", 0)
     b.pulse = b.glowFrame:CreateAnimationGroup()
     local fade = b.pulse:CreateAnimation("Alpha")
@@ -444,22 +462,23 @@ function Instance:getNodeButton(i)
     b.pulse:SetLooping("BOUNCE")
     -- the card: the plate of the window's buttons (the game's rounded tooltip edge, a dark middle and a thin light
     -- along its top), its edge in the state's colour. fitNodeText keeps the edge one size on screen at any zoom.
-    b.bg = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    b.bg = b.plate:CreateTexture(nil, "BACKGROUND", nil, 0)
     b.bg:SetColorTexture(0, 0, 0, 1)
-    b.shine = b:CreateTexture(nil, "BORDER", nil, 2)
+    b.shine = b.plate:CreateTexture(nil, "BORDER", nil, 2)
     b.shine:SetColorTexture(1, 0.92, 0.70, 1)
     b.shine:SetAlpha(0.14)
     b.edgeColor = { 0.66, 0.53, 0.32, 1 }
     function b.SetEdgeColor(_, r, g, bl, a)
         b.edgeColor = { r, g, bl, a or 1 }
-        if b.SetBackdropBorderColor then b:SetBackdropBorderColor(r, g, bl, a or 1) end
+        if b.plate.SetBackdropBorderColor then b.plate:SetBackdropBorderColor(r, g, bl, a or 1) end
     end
     function b.SetCardEdge(_, size)
-        if b.SetBackdrop then
+        local plate = b.plate
+        if plate.SetBackdrop then
             local inset = size * 0.25
-            b:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = size, tile = false,
+            plate:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = size, tile = false,
                 insets = { left = inset, right = inset, top = inset, bottom = inset } })
-            b:SetBackdropBorderColor(unpack(b.edgeColor))
+            plate:SetBackdropBorderColor(unpack(b.edgeColor))
         end
         local inner = size * 0.3
         for _, t in ipairs({ b.bg, b.shade }) do
@@ -484,10 +503,10 @@ function Instance:getNodeButton(i)
     b.drop:Hide() -- (1.4.12) its hard-edged block showed beside the card
     b.cardState = nil
     -- the card's colour: darker at the bottom, as the game's own buttons and frames are lit from above
-    b.shade = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.shade = b.plate:CreateTexture(nil, "BACKGROUND", nil, 1)
     b.shade:SetAllPoints()
     -- the state's colour strip along the left edge, and its quest icon
-    b.strip = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.strip = b.plate:CreateTexture(nil, "ARTWORK", nil, 1)
     b.strip:SetWidth(3)
     b.statusIcon = b:CreateTexture(nil, "OVERLAY")
     b.statusIcon:SetSize(20, 20)
