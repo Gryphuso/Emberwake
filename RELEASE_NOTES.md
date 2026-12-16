@@ -1,3 +1,4 @@
+- 1.5.25: new card drawing from 1.5.8: the card's face in screen pixels (pixel-exact edge, text shrinks in whole pixels, full card fades in), pixel-exact chain lines
 - 1.5.24: quest tree cards back as in 1.5.21 (1.5.22/1.5.23 edge and title changes undone)
 - 1.5.23: pixel-exact card edges in button style; card titles at a fixed pixel size that doesn't rescale while zooming
 - 1.5.22: card edges in the game's button style again (pixel-exact, no shimmer); card text keeps one size on the card at every zoom
