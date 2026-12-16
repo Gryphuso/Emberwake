@@ -1285,6 +1285,53 @@ local function linkInChat(id, title)
     if not inserted and ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, link) end
 end
 
+-- (Emberwake 1.5.8) sharing the quest with the group, as the game's quest log "Share" button. canShare: whether it
+-- can be shared now, and why not (the menu shows "Share quest" grey then).
+local function questLogIndex(id)
+    if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+        local ok, i = pcall(C_QuestLog.GetLogIndexForQuestID, id)
+        if ok and type(i) == "number" and i > 0 then return i end
+    end
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        local okN, n = pcall(GetNumQuestLogEntries)
+        for i = 1, (okN and tonumber(n) or 0) do
+            local ok, _, _, _, isHeader, _, _, _, qid = pcall(GetQuestLogTitle, i)
+            if ok and not isHeader and qid == id then return i end
+        end
+    end
+    return nil
+end
+local function canShare(id)
+    if not (IsInGroup and IsInGroup()) then return false, "You are not in a group." end
+    if C_QuestLog and C_QuestLog.IsPushableQuest then
+        local ok, push = pcall(C_QuestLog.IsPushableQuest, id)
+        if ok then return push and true or false, "This quest can't be shared." end
+    end
+    local idx = questLogIndex(id)
+    if not idx then return false, "This quest is not in your quest log." end
+    if not (SelectQuestLogEntry and GetQuestLogPushable) then return false, "This quest can't be shared." end
+    local before = GetQuestLogSelection and GetQuestLogSelection()
+    local ok, push = pcall(function() SelectQuestLogEntry(idx) return GetQuestLogPushable() end)
+    if before and before > 0 then pcall(SelectQuestLogEntry, before) end
+    return ok and push and true or false, "This quest can't be shared."
+end
+local function shareQuest(id)
+    if not canShare(id) then return end
+    if C_QuestLog and C_QuestLog.SetSelectedQuest and QuestLogPushQuest then
+        pcall(C_QuestLog.SetSelectedQuest, id)
+        pcall(QuestLogPushQuest)
+        return
+    end
+    local idx = questLogIndex(id)
+    if idx and SelectQuestLogEntry and QuestLogPushQuest then
+        local before = GetQuestLogSelection and GetQuestLogSelection()
+        pcall(SelectQuestLogEntry, idx)
+        pcall(QuestLogPushQuest, idx)
+        if before and before > 0 and before ~= idx then pcall(SelectQuestLogEntry, before) end
+    end
+end
+T.CanShareQuest = canShare
+
 local function openQuestMenu(row)
     local id = row.id
     if type(id) ~= "number" then return end
@@ -1296,6 +1343,17 @@ local function openQuestMenu(row)
             ns.Protect("trackerSelect", function() T.ToggleActive(id) end))
         root:CreateButton("Open the quest", ns.Protect("trackerOpen", function() openQuest(id) end))
         root:CreateButton("Link in chat", ns.Protect("trackerLink", function() linkInChat(id, row.plainTitle) end))
+        local shareable, why = canShare(id)
+        local share = root:CreateButton("Share quest", ns.Protect("trackerShare", function() shareQuest(id) end))
+        if not shareable and share then
+            if share.SetEnabled then pcall(share.SetEnabled, share, false) end -- grey, as the game shows a button off
+            if share.SetTooltip then
+                pcall(share.SetTooltip, share, function(tooltip)
+                    if GameTooltip_SetTitle then GameTooltip_SetTitle(tooltip, "Share quest") end
+                    if GameTooltip_AddNormalLine then GameTooltip_AddNormalLine(tooltip, why) end
+                end)
+            end
+        end
         local api = completao()
         local okHas, has = false, false
         if api then okHas, has = pcall(api.HasQuest, id) end

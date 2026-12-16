@@ -1,3 +1,4 @@
+- 1.5.8: right-click a quest in the tracker: "Share quest" (grey when it can't be shared or you are not in a group).
 - 1.5.7: even smoother zoom: wheel turns flow into one glide, titles change half a point at a time.
 - 1.5.6: quest card titles grow and shrink smoothly with the zoom.
 - 1.5.5: the quest tree zooms smoothly, gliding to each new zoom around the cursor.
