@@ -81,9 +81,26 @@ local holder
 -- centered in it (offX, offY: where the canvas starts, in the view's units). Bigger, it starts at the top-left.
 local offX, offY = 0, 0
 ns.treeGoHome = true -- the first tree drawn starts at its top
-local function syncHolder()
+local function syncHolder(reserveZoom)
     if not holder then return end
     local scale = canvas:GetScale() or 1
+    -- (1.5.12) while the zoom glides: the tree keeps its place in the holder (offX, offY stay) and the holder only ever
+    -- grows, to the right and down, to the room the glide's largest zoom needs, set before the glide moves there. So
+    -- the scroll range never changes under a frame of the glide: when it did (every frame), the game cut the scroll
+    -- to the old range for a frame and the tree flickered as it was put back.
+    if reserveZoom and offX then
+        local view = frame and frame.treeScroll
+        local vw, vh = view and view:GetWidth() or 0, view and view:GetHeight() or 0
+        local needW = offX + canvas:GetWidth() * reserveZoom + vw
+        local needH = offY + canvas:GetHeight() * reserveZoom + vh
+        local w, h = math.max(holder:GetWidth() or 0, needW), math.max(holder:GetHeight() or 0, needH)
+        if math.abs(w - (holder:GetWidth() or 0)) > 0.01 or math.abs(h - (holder:GetHeight() or 0)) > 0.01 then
+            holder:SetSize(w, h)
+        end
+        canvas:ClearAllPoints()
+        canvas:SetPoint("TOPLEFT", holder, "TOPLEFT", offX / scale, -offY / scale)
+        return
+    end
     local cw, ch = canvas:GetWidth() * scale, canvas:GetHeight() * scale
     local view = frame and frame.treeScroll
     local vw, vh = view and view:GetWidth() or 0, view and view:GetHeight() or 0
@@ -2140,11 +2157,11 @@ local function createFrame()
     local ZOOM_EASE = 14
     local glide -- { to, cx, cy, contentX, contentY } while gliding
     local glider = CreateFrame("Frame")
-    local function placeZoom(z, cx, cy, contentX, contentY)
+    local function placeZoom(z, cx, cy, contentX, contentY, reserve)
         zoom = z
         ns.char.zoom = zoom
         canvas:SetScale(zoom)
-        syncHolder()
+        syncHolder(reserve)
         -- the scroll frame learns the new size of what it scrolls only later: told now, and the spot set again as soon
         -- as it has (OnScrollRangeChanged), else the scroll got cut to the old size and the zoom drifted off the cursor
         if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
@@ -2152,7 +2169,9 @@ local function createFrame()
         treeScroll.zoomTarget = { tx, ty, GetTime and GetTime() or 0 }
         scrollTo(treeScroll, tx, ty)
     end
-    local function zoomRest()
+    local function zoomRest(g)
+        -- back to the usual holder (the tree centred in it, the room around it a view wide), the same spot kept
+        if g then placeZoom(zoom, g.cx, g.cy, g.contentX, g.contentY) end
         setNodeZoom(zoom, true)
         treeBarUpdate()
         showZoom()
@@ -2166,13 +2185,13 @@ local function createFrame()
         local f = 1 - math.exp(-(elapsed or 0.016) * ZOOM_EASE)
         local left = math.log(g.to / zoom)
         local k = math.abs(left) < 0.003 and 1 or 0
-        placeZoom(k == 1 and g.to or zoom * math.exp(left * f), g.cx, g.cy, g.contentX, g.contentY)
+        placeZoom(k == 1 and g.to or zoom * math.exp(left * f), g.cx, g.cy, g.contentX, g.contentY, g.reserve)
         mainTreeView:GlideText(zoom) -- (1.5.6) the titles grow and shrink along
         showZoom()
         if k >= 1 then
             glide = nil
             self:Hide()
-            zoomRest()
+            zoomRest(g)
         end
     end)
     local function zoomAt(newZoom, cx, cy)
@@ -2186,7 +2205,11 @@ local function createFrame()
             zoomRest()
             return
         end
-        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY }
+        -- the room the glide will need, made now (before its first frame): see syncHolder
+        local reserve = math.max(zoom, newZoom, glide and glide.reserve or 0)
+        treeScroll.zoomTarget = nil -- (an older spot must not be put back when the range grows now)
+        syncHolder(reserve)
+        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY, reserve = reserve }
         glider:Show()
     end
     -- where a wheel turn or a zoom button heads from: the end of the glide under way, else the zoom now

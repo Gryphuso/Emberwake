@@ -1,3 +1,4 @@
+- 1.5.12: no more flicker when zooming the quest tree fast.
 - 1.5.11: zoomed out, quest card titles keep the same line breaks at every zoom step.
 - 1.5.10: quest cards keep one layout at every zoom (the icon grows smoothly, the title stays beside it).
 - 1.5.9: zoomed out, quest card titles stay in one place while zooming.
