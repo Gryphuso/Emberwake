@@ -178,6 +178,49 @@ end
 local Instance = {}
 Instance.__index = Instance
 
+-- (1.5.11) Zoomed out the title grows as the zoom goes out, in a box of the same width: left to the game it wrapped
+-- differently at nearly every step (a word hopping between lines while zooming). Instead its lines are broken once,
+-- for the largest size and the narrowest box it gets, so it keeps the same lines at every zoomed-out step.
+local COMPACT_TEXT_W = NODE_W - (NODE_H * 0.2 + 6) - 40 - 8 - 14 - 4
+local compactLines, measurer = {}, nil
+local function compactTitle(title)
+    if not title or title == "" then return title end
+    local done = compactLines[title]
+    if done then return done end
+    if not measurer then
+        local ok, fs = pcall(function()
+            local holder = CreateFrame("Frame", nil, UIParent)
+            holder:Hide()
+            local f = holder:CreateFontString(nil, "ARTWORK")
+            f:SetFont(T.fonts.quest[1], TITLE_MAX_SIZE, "")
+            if f.SetWordWrap then f:SetWordWrap(false) end
+            return f
+        end)
+        if not ok or not fs then return title end
+        measurer = fs
+    end
+    local function width(text)
+        measurer:SetText(text)
+        if measurer.GetUnboundedStringWidth then return measurer:GetUnboundedStringWidth() or 0 end
+        return measurer:GetStringWidth() or 0
+    end
+    local lines, line = {}, nil
+    for word in title:gmatch("%S+") do
+        if not line then
+            line = word
+        elseif width(line .. " " .. word) <= COMPACT_TEXT_W then
+            line = line .. " " .. word
+        else
+            lines[#lines + 1] = line
+            line = word
+        end
+    end
+    if line then lines[#lines + 1] = line end
+    done = table.concat(lines, "\n")
+    compactLines[title] = done
+    return done
+end
+
 -- The node's text for the current zoom: the full plate, or the title alone (see COMPACT_ZOOM).
 function Instance:fitNodeText(b)
     local compact = self.nodeZoom < COMPACT_ZOOM
@@ -202,6 +245,11 @@ function Instance:fitNodeText(b)
         b.text:SetPoint("TOPLEFT", b.statusIcon, "TOPRIGHT", 8, 0)
         b.text:SetWidth(NODE_W - x - iconSize - 8 - 14)
         if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
+    end
+    local title = compact and compactTitle(b.fullTitle) or b.fullTitle
+    if b.titleShown ~= title then
+        b.titleShown = title
+        b.text:SetText(title or "")
     end
     if b.compact ~= compact then
         b.compact = compact
@@ -591,7 +639,8 @@ function Instance:Render(quests, filterFn, selected)
         end
         b.readyToTurnIn = ready
         b.ready:Hide() -- the quest icon says it now (a gold ?)
-        b.text:SetText(ns.QuestTitle(n.quest.id, n.quest.name))
+        b.fullTitle = ns.QuestTitle(n.quest.id, n.quest.name) or ""
+        b.titleShown = nil -- (set by fitNodeText, below)
         local sub, subColor = nodeSubtitle(n.quest, status, b.readyToTurnIn)
         b.sub:SetText(sub)
         b.sub:SetTextColor(subColor[1], subColor[2], subColor[3])

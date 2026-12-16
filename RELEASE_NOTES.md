@@ -1,3 +1,4 @@
+- 1.5.11: zoomed out, quest card titles keep the same line breaks at every zoom step.
 - 1.5.10: quest cards keep one layout at every zoom (the icon grows smoothly, the title stays beside it).
 - 1.5.9: zoomed out, quest card titles stay in one place while zooming.
 - 1.5.8: right-click a quest in the tracker: "Share quest" (grey when it can't be shared or you are not in a group).
