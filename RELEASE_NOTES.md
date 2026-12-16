@@ -1,3 +1,4 @@
+- 1.5.17: dragging the tree right after zooming no longer makes it jump.
 - 1.5.16: zoom back as in 1.5.14.
 - 1.5.15: smoother zoom: card edges scale with the zoom (nothing rebuilt when it stops), a softer glide.
 - 1.5.14: while zooming only the tree moves; the scroll view is left alone until the zoom stops (no card flicker).

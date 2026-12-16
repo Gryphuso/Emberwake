@@ -2174,6 +2174,11 @@ local function createFrame()
         local tx, ty = sx + offX - at[1], sy + offY - at[2]
         local function finish()
             if treeScroll.canvasAt ~= at then return end
+            if frame.panning then -- (a drag under way moved the scroll since: finish from where it is now)
+                local h, v = frame.settleZoomNow()
+                if frame.rebasePan then frame.rebasePan(h, v) end
+                return
+            end
             syncHolder()
             scrollTo(treeScroll, tx, ty)
         end
@@ -2211,6 +2216,30 @@ local function createFrame()
             return
         end
         glider:Show()
+    end
+    -- (1.5.17) A drag starting while a zoom glides or settles: the zoom is finished at once (its goal, the holder and
+    -- the scroll set now) and the drag starts from that scroll. (It used to start from the scroll of before, and the
+    -- settling, a frame later, then put the tree somewhere else: a jump.) Returns the scroll to start from.
+    function frame.settleZoomNow()
+        local g = glide
+        if g then
+            glideTo(g.to, g)
+            glide = nil
+            glider:Hide()
+            setNodeZoom(zoom, true)
+            treeBarUpdate()
+            showZoom()
+        end
+        local sx, sy = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
+        local at = treeScroll.canvasAt
+        if not at then return sx, sy end
+        syncHolder()
+        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
+        local tx, ty = sx + offX - at[1], sy + offY - at[2]
+        local maxX, maxY = maxScroll(treeScroll)
+        tx, ty = math.max(0, math.min(tx, maxX)), math.max(0, math.min(ty, maxY))
+        scrollTo(treeScroll, tx, ty)
+        return tx, ty
     end
     -- where a wheel turn or a zoom button heads from: the end of the glide under way, else the zoom now
     local function zoomGoal() return glide and glide.to or zoom end
@@ -2314,13 +2343,19 @@ local function createFrame()
     treeScroll:RegisterForDrag("LeftButton")
     function frame.startPan()
         dragger.startX, dragger.startY = GetCursorPosition()
-        dragger.startH, dragger.startV = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
+        dragger.startH, dragger.startV = frame.settleZoomNow()
+        frame.panning = true
         dragger:Show()
     end
-    function frame.stopPan() dragger:Hide() end
+    -- the drag goes on from scroll (h, v) and the cursor where it is now
+    function frame.rebasePan(h, v)
+        dragger.startX, dragger.startY = GetCursorPosition()
+        dragger.startH, dragger.startV = h, v
+    end
+    function frame.stopPan() frame.panning = false dragger:Hide() end
     treeScroll:SetScript("OnDragStart", frame.startPan)
     treeScroll:SetScript("OnDragStop", frame.stopPan)
-    treeScroll:SetScript("OnHide", function() dragger:Hide() end)
+    treeScroll:SetScript("OnHide", function() frame.panning = false dragger:Hide() end)
 
     emptyText = canvas:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     emptyText:SetPoint("TOPLEFT", 20, -20)
