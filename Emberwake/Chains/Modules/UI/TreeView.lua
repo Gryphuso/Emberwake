@@ -82,6 +82,7 @@ end
 -- zoomed out, the title is drawn bigger so it stays about 10 px on screen (sharp, not a blur); up to 28 (at 35 %)
 -- (1.4.12) at most 22: three lines of it still fit inside the card's height, so far out the name never runs out of it
 local COMPACT_ZOOM, TITLE_SCREEN_SIZE, TITLE_MAX_SIZE = 0.75, 10, 22
+local CARD_EDGE = 12 -- (1.5.15) the card's edge, in the card's units
 function ns.UI_NodeTitleSize(zoom)
     local base = T.fonts.quest[2]
     if zoom >= COMPACT_ZOOM then return base end
@@ -280,23 +281,11 @@ function Instance:fitNodeText(b)
         b.xp:SetShown(not compact)
         b.money:SetShown(not compact)
     end
-    -- (1.4.12) the card's edge: the game's rounded tooltip edge, as on every other button of the window, kept the
-    -- same size on screen at any zoom (as large as a button's edge, at most a fifth of the card's height) and a
-    -- whole number of screen pixels, so it looks the same at every zoom step
-    local zoom = math.max(0.1, self.nodeZoom or 1)
-    local edge = math.min(10, NODE_H * zoom * 0.2) / zoom
-    local okPx, px = pcall(function()
-        local _, physH = GetPhysicalScreenSize()
-        local eff = b:GetEffectiveScale()
-        if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
-        local perUnit = physH / 768 -- screen pixels per UI unit at scale 1
-        local n = math.max(6, math.floor(edge * perUnit * eff + 0.5))
-        return n / (perUnit * eff)
-    end)
-    if okPx and px then edge = px end
-    -- (1.5.4) while the wheel is turning the edge keeps its last size (rebuilding every card's edge at each step made
-    -- the zoom stutter); it is fitted once the zoom comes to rest (SetZoom)
-    if b.edgeWidth ~= edge and not (self.deferEdges and b.edgeWidth) then
+    -- the card's edge: the game's rounded tooltip edge, as on every other button of the window. (1.5.15) One size in
+    -- the card's own units, so it grows and shrinks with the zoom like the rest of the card: refitting every card's
+    -- edge to the zoom (it used to be kept one size on screen) was the jolt at the end of every zoom.
+    local edge = CARD_EDGE
+    if b.edgeWidth ~= edge then
         b.edgeWidth = edge
         b:SetCardEdge(edge)
     end
