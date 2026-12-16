@@ -1932,11 +1932,14 @@ local function createFrame()
     holder:SetSize(1, 1)
     mainTreeView = ns.NewTreeView(holder, {
         -- a click on a node: enters its chain if it has one, toggles its details, scrolls it into view
+        -- (1.5.18) the clicked quest stays where it is on screen while the tree around it changes (it used to be
+        -- centered: the tree jumped away, in two steps)
         onClick = function(quest)
-            local entered = ns.UI_EnterChain(quest)
+            local spot = frame.questSpot and frame.questSpot(quest.id)
+            ns.UI_EnterChain(quest)
             ns.Detail_Toggle(quest)
             ns.UI_Refresh()
-            if entered and frame.scrollToQuest then frame.scrollToQuest(quest.id) end
+            if spot and frame.keepQuestAt then frame.keepQuestAt(quest.id, spot) end
         end,
         -- dragging a node pans the view, same as dragging the background
         onDragStart = function() if frame.startPan then frame.startPan() end end,
@@ -2137,6 +2140,27 @@ local function createFrame()
         if not p then return end
         local cx, cy = offX + (p.x + NODE_W / 2) * zoom, offY + (p.y + NODE_H / 2) * zoom
         scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
+    end
+
+    -- (1.5.18) where quest `id` is in the view now ({ x, y } from the view's top-left), and putting it back there
+    -- after a redraw: the scroll set at once and again a frame later (the game can keep the old scroll range for a
+    -- frame after the tree changed size)
+    function frame.questSpot(id)
+        local p = nodePos[id]
+        if not p then return nil end
+        if frame.settleZoomNow then frame.settleZoomNow() end -- (a zoom under way is finished first)
+        return { offX + p.x * zoom - treeScroll:GetHorizontalScroll(), offY + p.y * zoom - treeScroll:GetVerticalScroll() }
+    end
+    function frame.mainTreeViewButtons() return mainTreeView.nodeButtons end -- (for the tests)
+    function frame.keepQuestAt(id, spot)
+        local function put()
+            local p = nodePos[id]
+            if not p then return end
+            if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
+            scrollTo(treeScroll, offX + p.x * zoom - spot[1], offY + p.y * zoom - spot[2])
+        end
+        put()
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() if not frame.panning then put() end end) end
     end
 
     -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is. (1.5.5) Smoothly: the zoom glides there
