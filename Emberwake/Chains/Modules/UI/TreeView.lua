@@ -194,10 +194,15 @@ function Instance:fitNodeText(b)
         if compact then
             -- zoomed out: the quest icon big, inside the card on its left (not on its corner, over the strip), and the
             -- title in the rest of the card
-            b.statusIcon:SetPoint("LEFT", 10, 0)
+            -- (1.5.9) one fixed place at every zoom, inside the widest edge (a fifth of the card's height): the title's
+            -- first line stays put while the zoom glides (it used to be centred, so a name that wrapped to another
+            -- line made the whole title jump up and down, and its start moved with the edge)
+            local x = NODE_H * 0.2 + 6
+            b.statusIcon:SetPoint("LEFT", x, 0)
             b.statusIcon:SetSize(40, 40)
-            b.text:SetPoint("LEFT", 58, 0)
-            b.text:SetPoint("RIGHT", -22, 0)
+            b.text:SetPoint("TOPLEFT", x + 48, -12)
+            b.text:SetPoint("TOPRIGHT", -x, -12)
+            if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
             b.strip:SetWidth(3)
         else
             b.strip:SetWidth(3)
@@ -206,6 +211,7 @@ function Instance:fitNodeText(b)
             -- (1.4.12) the icon, the name and the line under it together on the left, as a line of the game's quest log
             b.statusIcon:SetPoint("LEFT", 12, 4)
             b.statusIcon:SetSize(20, 20)
+            if b.text.SetJustifyV then b.text:SetJustifyV("MIDDLE") end
             b.text:SetPoint("BOTTOMLEFT", b, "LEFT", 40, 4)
             b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -14, 4)
         end
@@ -213,7 +219,7 @@ function Instance:fitNodeText(b)
         b.text:SetWordWrap(true)
         if b.text.SetMaxLines then b.text:SetMaxLines(compact and 3 or 2) end
         -- zoomed out the name may not grow past the card: what doesn't fit ends in "..."
-        b.text:SetHeight(compact and (NODE_H - 18) or 0)
+        b.text:SetHeight(compact and (NODE_H - 24) or 0)
         b.veil:SetPoint("BOTTOMRIGHT", compact and b.text or b.sub, "BOTTOMRIGHT", 6, -2)
         b.sub:SetShown(not compact)
         b.xp:SetShown(not compact)
@@ -238,19 +244,6 @@ function Instance:fitNodeText(b)
     if b.edgeWidth ~= edge and not (self.deferEdges and b.edgeWidth) then
         b.edgeWidth = edge
         b:SetCardEdge(edge)
-    end
-    -- zoomed out the edge is wider in canvas units: the icon and the title start inside it, never on it
-    if compact and b.compactEdge ~= b.edgeWidth then
-        edge = b.edgeWidth or edge
-        b.compactEdge = edge
-        local x = edge + 6
-        b.statusIcon:ClearAllPoints()
-        b.statusIcon:SetPoint("LEFT", x, 0)
-        b.text:ClearAllPoints()
-        b.text:SetPoint("LEFT", x + 48, 0)
-        b.text:SetPoint("RIGHT", -(edge + 6), 0)
-    elseif not compact then
-        b.compactEdge = nil
     end
     for _, icon in ipairs(b.icons) do icon:SetShown(icon.wanted and not compact) end
     b.badge:SetShown(b.badgeWanted == true and not compact) -- (elite, dungeon) too small to read when zoomed out
