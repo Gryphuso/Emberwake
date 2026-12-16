@@ -187,39 +187,30 @@ function Instance:fitNodeText(b)
         b.titleSize = size
         b.text:SetFont(T.fonts.quest[1], size, "")
     end
+    -- (1.5.10) one layout at every zoom, so nothing jumps while zooming: the quest icon at a fixed spot inside the
+    -- widest edge, growing smoothly from 20 to 40 as the zoom goes out (as the title grows), and the title's first line
+    -- level with the icon's top, right beside it. (Zoomed in and out used to be two layouts: crossing between them
+    -- moved the icon and the title to other places.)
+    local x = NODE_H * 0.2 + 6
+    local iconSize = math.floor(math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, self.nodeZoom or 1))) + 0.5)
+    if b.iconSize ~= iconSize then
+        b.iconSize = iconSize
+        b.statusIcon:ClearAllPoints()
+        b.statusIcon:SetPoint("LEFT", x, 12)
+        b.statusIcon:SetSize(iconSize, iconSize)
+        b.text:ClearAllPoints()
+        b.text:SetPoint("TOPLEFT", b.statusIcon, "TOPRIGHT", 8, 0)
+        b.text:SetWidth(NODE_W - x - iconSize - 8 - 14)
+        if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
+    end
     if b.compact ~= compact then
         b.compact = compact
-        b.text:ClearAllPoints()
-        b.statusIcon:ClearAllPoints()
-        if compact then
-            -- zoomed out: the quest icon big, inside the card on its left (not on its corner, over the strip), and the
-            -- title in the rest of the card
-            -- (1.5.9) one fixed place at every zoom, inside the widest edge (a fifth of the card's height): the title's
-            -- first line stays put while the zoom glides (it used to be centred, so a name that wrapped to another
-            -- line made the whole title jump up and down, and its start moved with the edge)
-            local x = NODE_H * 0.2 + 6
-            b.statusIcon:SetPoint("LEFT", x, 0)
-            b.statusIcon:SetSize(40, 40)
-            b.text:SetPoint("TOPLEFT", x + 48, -12)
-            b.text:SetPoint("TOPRIGHT", -x, -12)
-            if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
-            b.strip:SetWidth(3)
-        else
-            b.strip:SetWidth(3)
-            -- (1.4.12) the name and the line under it in the middle of the card (a long name grows upwards), the icon
-            -- level with them on the left
-            -- (1.4.12) the icon, the name and the line under it together on the left, as a line of the game's quest log
-            b.statusIcon:SetPoint("LEFT", 12, 4)
-            b.statusIcon:SetSize(20, 20)
-            if b.text.SetJustifyV then b.text:SetJustifyV("MIDDLE") end
-            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", 40, 4)
-            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -14, 4)
-        end
+        b.strip:SetWidth(3)
         -- the whole name: up to three lines zoomed out, two on the full card
         b.text:SetWordWrap(true)
         if b.text.SetMaxLines then b.text:SetMaxLines(compact and 3 or 2) end
         -- zoomed out the name may not grow past the card: what doesn't fit ends in "..."
-        b.text:SetHeight(compact and (NODE_H - 24) or 0)
+        b.text:SetHeight(0)
         b.veil:SetPoint("BOTTOMRIGHT", compact and b.text or b.sub, "BOTTOMRIGHT", 6, -2)
         b.sub:SetShown(not compact)
         b.xp:SetShown(not compact)
@@ -258,7 +249,8 @@ function Instance:GlideText(z)
         if b:IsShown() then
             local compact = z < COMPACT_ZOOM
             local size = math.floor(ns.UI_NodeTitleSize(z) * 2 + 0.5) / 2
-            if b.titleSize ~= size or b.compact ~= compact then self:fitNodeText(b) end
+            local iconSize = math.floor(math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, z))) + 0.5)
+            if b.titleSize ~= size or b.compact ~= compact or b.iconSize ~= iconSize then self:fitNodeText(b) end
         end
     end
 end
