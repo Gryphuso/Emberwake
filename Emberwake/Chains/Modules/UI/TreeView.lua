@@ -221,31 +221,34 @@ local function compactTitle(title)
     return done
 end
 
+-- (1.5.13) The icon's size and the title's place and scale for zoom `z`. Zoomed out the title is set once in the
+-- largest size, with its lines fixed (compactTitle), on a frame of its own that is scaled down smoothly with the
+-- zoom: no new font size and no new line breaks while zooming (setting a new font size every few frames made the
+-- text flicker), it just grows and shrinks. Zoomed in the title is in the usual size, at scale 1.
+local function iconSizeFor(z) return math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, z))) end
+local function placeTitle(b, z, compact)
+    local x = NODE_H * 0.2 + 6
+    local iconSize = iconSizeFor(z)
+    local scale = compact and ns.UI_NodeTitleSize(z) / TITLE_MAX_SIZE or 1
+    b.statusIcon:SetSize(iconSize, iconSize)
+    b.titleFrame:SetScale(math.max(0.05, scale))
+    b.titleFrame:ClearAllPoints()
+    -- (offsets are in the title frame's own, scaled, units)
+    b.titleFrame:SetPoint("TOPLEFT", b, "LEFT", (x + iconSize + 8) / scale, (12 + iconSize / 2) / scale)
+    if not compact then b.text:SetWidth(NODE_W - x - iconSize - 8 - 14) end
+end
+
 -- The node's text for the current zoom: the full plate, or the title alone (see COMPACT_ZOOM).
 function Instance:fitNodeText(b)
-    local compact = self.nodeZoom < COMPACT_ZOOM
-    -- (1.5.6) in half points, and only when it changes (SetFont lays the text out again)
-    local size = math.floor(ns.UI_NodeTitleSize(self.nodeZoom) * 2 + 0.5) / 2
+    local z = math.max(0.1, self.nodeZoom or 1)
+    local compact = z < COMPACT_ZOOM
+    local size = compact and TITLE_MAX_SIZE or ns.UI_NodeTitleSize(z)
     if b.titleSize ~= size then
         b.titleSize = size
         b.text:SetFont(T.fonts.quest[1], size, "")
     end
-    -- (1.5.10) one layout at every zoom, so nothing jumps while zooming: the quest icon at a fixed spot inside the
-    -- widest edge, growing smoothly from 20 to 40 as the zoom goes out (as the title grows), and the title's first line
-    -- level with the icon's top, right beside it. (Zoomed in and out used to be two layouts: crossing between them
-    -- moved the icon and the title to other places.)
-    local x = NODE_H * 0.2 + 6
-    local iconSize = math.floor(math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, self.nodeZoom or 1))) + 0.5)
-    if b.iconSize ~= iconSize then
-        b.iconSize = iconSize
-        b.statusIcon:ClearAllPoints()
-        b.statusIcon:SetPoint("LEFT", x, 12)
-        b.statusIcon:SetSize(iconSize, iconSize)
-        b.text:ClearAllPoints()
-        b.text:SetPoint("TOPLEFT", b.statusIcon, "TOPRIGHT", 8, 0)
-        b.text:SetWidth(NODE_W - x - iconSize - 8 - 14)
-        if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
-    end
+    if compact then b.text:SetWidth(COMPACT_TEXT_W + 4) end
+    placeTitle(b, z, compact)
     local title = compact and compactTitle(b.fullTitle) or b.fullTitle
     if b.titleShown ~= title then
         b.titleShown = title
@@ -288,17 +291,15 @@ function Instance:fitNodeText(b)
     b.badge:SetShown(b.badgeWanted == true and not compact) -- (elite, dungeon) too small to read when zoomed out
 end
 
--- (1.5.6) While the main window's zoom glides: the titles follow the zoom on every frame (a point at a time), so the
--- text grows and shrinks with it (half a point at a time) instead of jumping when the zoom comes to rest. Edges and links wait for the rest.
+-- While the main window's zoom glides: the titles and icons follow the zoom on every frame (a scale and a size, no
+-- new font), so the text grows and shrinks smoothly with it. Edges and links wait for the rest.
 function Instance:GlideText(z)
     self.nodeZoom = z
     self.deferEdges = true
+    local compact = z < COMPACT_ZOOM
     for _, b in ipairs(self.nodeButtons) do
         if b:IsShown() then
-            local compact = z < COMPACT_ZOOM
-            local size = math.floor(ns.UI_NodeTitleSize(z) * 2 + 0.5) / 2
-            local iconSize = math.floor(math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, z))) + 0.5)
-            if b.titleSize ~= size or b.compact ~= compact or b.iconSize ~= iconSize then self:fitNodeText(b) end
+            if b.compact ~= compact then self:fitNodeText(b) else placeTitle(b, z, compact) end
         end
     end
 end
@@ -455,11 +456,14 @@ function Instance:getNodeButton(i)
     b.strip = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.strip:SetWidth(3)
     b.statusIcon = b:CreateTexture(nil, "OVERLAY")
-    b.statusIcon:SetSize(18, 18)
-    b.statusIcon:SetPoint("TOPLEFT", 8, -10)
-    b.text = T.Text(b, "quest")
-    b.text:SetPoint("TOPLEFT", NODE_PAD_X, -NODE_PAD_TOP)
-    b.text:SetPoint("TOPRIGHT", -NODE_PAD_X, -NODE_PAD_TOP)
+    b.statusIcon:SetSize(20, 20)
+    b.statusIcon:SetPoint("LEFT", NODE_H * 0.2 + 6, 12)
+    -- (1.5.13) the title on a frame of its own, scaled with the zoom (see placeTitle)
+    b.titleFrame = CreateFrame("Frame", nil, b)
+    b.titleFrame:SetSize(1, 1)
+    b.text = T.Text(b.titleFrame, "quest")
+    b.text:SetPoint("TOPLEFT", b.titleFrame, "TOPLEFT", 0, 0)
+    if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
     b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(false)
     b.sub = T.Text(b, "small")
