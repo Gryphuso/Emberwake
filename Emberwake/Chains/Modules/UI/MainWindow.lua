@@ -2144,7 +2144,7 @@ local function createFrame()
     -- scroll change, cheap; the cards' text, edges and the links are fitted once, when it comes to rest.
     -- (1.5.7) the glide eases toward its goal every frame (a little more of what is left each time), so wheel turns in
     -- a row flow into one another instead of each starting over; ZOOM_EASE: how fast (most of the way in ~0.2 s)
-    local ZOOM_EASE = 10 -- (1.5.15) a little softer: most of the way in ~0.3 s
+    local ZOOM_EASE = 14
     local glide -- { to, cx, cy, contentX, contentY } while gliding
     local glider = CreateFrame("Frame")
     -- (1.5.14) While the zoom glides nothing but the canvas moves: its scale, and its place in the holder so the spot
