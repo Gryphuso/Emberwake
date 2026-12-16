@@ -2,7 +2,7 @@
 ## Title: Emberwake (starting settings)
 ## Notes: Gives the addons that come with Emberwake starting settings once. Your own settings are kept.
 ## Author: Sven
-## Version: 1.5.23
+## Version: 1.5.24
 ## X-License: GPL-3.0-or-later
 ## SavedVariables: EmberwakeSettingsDone
 
