@@ -1,3 +1,4 @@
+- 1.5.23: pixel-exact card edges in button style; card titles at a fixed pixel size that doesn't rescale while zooming
 - 1.5.22: card edges in the game's button style again (pixel-exact, no shimmer); card text keeps one size on the card at every zoom
 - 1.5.21: titles show all lines again; card edges are 2 px pixel-snapped lines; chain links stay the same width while zooming
 - 1.5.20: quest card edges stay the same thickness on every side at every zoom (own layer that cancels the zoom)

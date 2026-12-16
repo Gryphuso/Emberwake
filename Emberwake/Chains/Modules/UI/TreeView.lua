@@ -248,61 +248,75 @@ local function compactTitle(title) return breakTitle(title, TITLE_MAX_SIZE, COMP
 -- text flicker), it just grows and shrinks. Zoomed in the title is in the usual size, at scale 1.
 -- (1.5.22) one layout of the card at every zoom: the icon and the title keep one size on the card and simply zoom
 -- with it, like a picture (growing them as the zoom went out kept the text moving about on the card)
-local CARD_ICON = 32
-local function iconSizeFor() return CARD_ICON end
--- (1.5.20) the card's plate cancels the canvas' zoom (see getNodeButton)
+-- (1.5.23) The title and its icon are drawn at a fixed size in SCREEN PIXELS, on a frame that cancels the zoom
+-- (like the plate): text scaled with the zoom is drawn again by the game at a new size on every frame, and its
+-- letters and spacing shifted by a pixel here and there all the time. Now the title only moves along with its card
+-- while zooming; its size changes only when the zoom stops, and only zoomed far out, where the card got too small
+-- for it (whole pixel sizes, its lines kept). Zoomed in, it stays TITLE_PX.
+local TITLE_PX, ICON_PX = 13, 16 -- (screen pixels)
+local TITLE_REF_W = 100 -- (the title's box at TITLE_PX, in pixels: its lines are broken for this, once)
+local function pxPerUnit(frame) -- screen pixels per unit of `frame`
+    local ok, v = pcall(function()
+        local _, physH = GetPhysicalScreenSize()
+        local eff = frame:GetEffectiveScale()
+        if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
+        return (physH / 768) * eff
+    end)
+    return ok and v or 1
+end
+-- (1.5.20) the card's plate and (1.5.23) its title cancel the canvas' zoom
 local function setPlateScale(b)
     local cs = math.max(0.05, b.view.canvas:GetScale() or 1)
     if b.plateScale ~= cs then
         b.plateScale = cs
         b.plate:SetScale(1 / cs)
+        b.titleFrame:SetScale(1 / cs)
     end
+    return cs
 end
-local function placeTitle(b, z, compact)
-    setPlateScale(b)
-    local x = NODE_H * 0.2 + 6
-    local iconSize = iconSizeFor(z)
-    local scale = 1
-    -- (only what changed is set, and the point is moved without clearing it first: less for the game to lay out
-    -- again on every frame of a zoom)
-    if b.iconSize ~= iconSize then
-        b.iconSize = iconSize
-        b.statusIcon:SetSize(iconSize, iconSize)
-    end
-    scale = math.max(0.05, scale)
-    if b.titleScale ~= scale or b.titleIcon ~= iconSize then
-        b.titleScale, b.titleIcon = scale, iconSize
-        b.titleFrame:SetScale(scale)
-        -- (offsets are in the title frame's own, scaled, units)
-        b.titleFrame:SetPoint("TOPLEFT", b, "LEFT", (x + iconSize + 8) / scale, (12 + iconSize / 2) / scale)
-    end
-    if not compact and b.titleWidthIcon ~= iconSize then
-        b.titleWidthIcon = iconSize
-        b.text:SetWidth(NODE_W - x - iconSize - 8 - 14 + LINE_SLACK)
-    elseif compact then
-        b.titleWidthIcon = nil
+-- the title's place: its left end where the icon's left was on the card (scaling with the card), centred on the
+-- card's height; set on every frame of a zoom (a point, no new font)
+local function placeTitle(b)
+    local cs = setPlateScale(b)
+    local x = (NODE_H * 0.2 + 6) * cs -- (title frame units: a card unit is `cs` of them)
+    if b.titleX ~= x then
+        b.titleX = x
+        b.titleFrame:SetPoint("LEFT", b, "LEFT", x, 0)
     end
 end
 
--- The node's text for the current zoom: the full plate, or the title alone (see COMPACT_ZOOM).
+-- The node's text: the title alone, at a fixed pixel size (see TITLE_PX).
 function Instance:fitNodeText(b)
-    local z = math.max(0.1, self.nodeZoom or 1)
-    local compact = true -- (1.5.22) the same title card at every zoom
-    local size = compact and TITLE_MAX_SIZE or ns.UI_NodeTitleSize(z)
-    if b.titleSize ~= size then
-        b.titleSize = size
-        b.text:SetFont(T.fonts.quest[1], size, "")
+    local compact = true
+    local cs = setPlateScale(b)
+    local unit = pxPerUnit(b.titleFrame)
+    -- the size: TITLE_PX, smaller (whole pixels) only when the card is too small for it on screen
+    local cardPx = cs * pxPerUnit(self.canvas:GetParent() or b)
+    local roomW = (NODE_W - (NODE_H * 0.2 + 6) - 12) * cardPx - ICON_PX - 6
+    local roomH = NODE_H * cardPx * 0.85
+    local fit = math.min(1, roomW / (TITLE_REF_W + ICON_PX + 6), roomH / (TITLE_PX * 3.6))
+    local px = math.max(5, math.floor(TITLE_PX * fit + 0.5))
+    if self.deferEdges and b.titlePx then px = b.titlePx end -- (while gliding: kept, see SetZoom)
+    if b.titlePx ~= px or b.titleUnit ~= unit then
+        b.titlePx, b.titleUnit = px, unit
+        local iconPx = math.max(6, math.floor(ICON_PX * px / TITLE_PX + 0.5))
+        b.text:SetFont(T.fonts.quest[1], px / unit, "")
+        b.text:SetWidth((TITLE_REF_W + LINE_SLACK) * px / TITLE_PX / unit)
+        b.statusIcon:SetSize(iconPx / unit, iconPx / unit)
+        b.statusIcon:ClearAllPoints()
+        b.statusIcon:SetPoint("LEFT", b.titleFrame, "LEFT", 0, 0)
+        b.text:ClearAllPoints()
+        b.text:SetPoint("LEFT", b.titleFrame, "LEFT", (iconPx + 6) / unit, 0)
     end
-    if compact then b.text:SetWidth(COMPACT_TEXT_W + LINE_SLACK) end
-    placeTitle(b, z, compact)
-    local title = compact and compactTitle(b.fullTitle) or breakTitle(b.fullTitle, size, FULL_TEXT_W + LINE_SLACK, 2)
+    b.titleX = nil
+    placeTitle(b)
+    local title = breakTitle(b.fullTitle, TITLE_PX, TITLE_REF_W + LINE_SLACK, 3)
     if b.titleShown ~= title then
         b.titleShown = title
         b.text:SetText(title or "")
     end
     if b.compact ~= compact then
         b.compact = compact
-        b.strip:SetWidth(3)
         -- the whole name: up to three lines zoomed out, two on the full card
         -- (1.5.21) word wrap stays on (off, the game showed only the first line), but the lines are ours (breakTitle)
         -- and fit their box with room to spare, so the game never breaks a line itself
@@ -318,22 +332,9 @@ function Instance:fitNodeText(b)
     -- (1.4.12) the card's edge: the game's rounded tooltip edge, as on every other button of the window.
     -- (1.5.20) On the plate, which cancels the zoom: a whole number of screen pixels at every zoom, set once, not on
     -- every zoom step.
-    setPlateScale(b)
-    -- (16 screen pixels, the texture's own size; 8 when the card is too small on screen for 16 px corners)
-    local cs = math.max(0.05, self.canvas:GetScale() or 1)
-    local wantPx = 16
-    local edge = wantPx
-    local okPx, px = pcall(function()
-        local _, physH = GetPhysicalScreenSize()
-        local eff = b.plate:GetEffectiveScale()
-        if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
-        local perUnit = (physH / 768) * eff -- screen pixels per plate unit
-        if NODE_H * cs * perUnit < 4 * 16 then wantPx = 8 end
-        return wantPx / perUnit
-    end)
-    if okPx and px then edge = px end
-    edge = math.floor(edge * 1000 + 0.5) / 1000
-    if b.edgeWidth ~= edge and not (self.deferEdges and b.edgeWidth) then
+    local edge = 1 / pxPerUnit(b.plate) -- (one screen pixel; the rings are whole pixels of it)
+    edge = math.floor(edge * 10000 + 0.5) / 10000
+    if b.edgeWidth ~= edge then
         b.edgeWidth = edge
         b:SetCardEdge(edge)
     end
@@ -349,7 +350,7 @@ function Instance:GlideText(z)
     local compact = true
     for _, b in ipairs(self.nodeButtons) do
         if b:IsShown() then
-            if b.compact ~= compact then self:fitNodeText(b) else placeTitle(b, z, compact) end
+            if b.compact ~= compact then self:fitNodeText(b) else placeTitle(b) end
         end
     end
     -- (1.5.21) the links too, every frame: each one stays the same whole number of screen pixels wide (scaled along
@@ -460,7 +461,7 @@ function Instance:getNodeButton(i)
     -- text, that cancels the zoom (setPlateScale): its edge is the same whole number of screen pixels on every side
     -- at every zoom, also while the zoom glides, and is never rebuilt. (On the zoomed card the edge's sides were
     -- rounded to pixels each on their own, so each side grew and shrank by a pixel at a time while zooming.)
-    b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.plate = CreateFrame("Frame", nil, b)
     b.plate:SetAllPoints()
     b.plate:SetFrameLevel(math.max(0, b:GetFrameLevel() - 1))
     b.glow = T.Halo(b.glowFrame, 7, "BACKGROUND", 0)
@@ -479,39 +480,63 @@ function Instance:getNodeButton(i)
     b.shine:SetColorTexture(1, 0.92, 0.70, 1)
     b.shine:SetAlpha(0.14)
     b.edgeColor = { 0.66, 0.53, 0.32, 1 }
-    -- (1.5.22) the edge: the game's rounded tooltip edge again (the window's button style), but on the plate, which
-    -- cancels the zoom, at the texture's own 16 screen pixels (8 on the smallest cards) and snapped to the pixel
-    -- grid: drawn 1:1, never resampled, so it doesn't shimmer or change thickness while zooming
+    -- (1.5.23) the edge, in the window's button style: a dark outer line, the state's colour, a lit inner line. Plain
+    -- lines on the plate (which cancels the zoom), each a whole number of screen pixels and snapped to the pixel grid,
+    -- so every side stays exactly as thick as the others at every zoom (1.5.21; the game's tooltip edge texture is
+    -- resampled at every zoom step and shimmers)
+    local RINGS = { { px = 1, kind = "dark" }, { px = 2, kind = "edge" }, { px = 1, kind = "lit" } }
+    b.rings = {}
+    for k, ring in ipairs(RINGS) do
+        local lines = {}
+        for side = 1, 4 do
+            local t = b.plate:CreateTexture(nil, "ARTWORK", nil, 3 + k)
+            if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(true) end
+            if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+            lines[side] = t
+        end
+        b.rings[k] = { px = ring.px, kind = ring.kind, lines = lines }
+    end
+    local function paintRings()
+        local c = b.edgeColor
+        for _, ring in ipairs(b.rings) do
+            local r, g, bl, a
+            if ring.kind == "dark" then r, g, bl, a = 0, 0, 0, 0.85
+            elseif ring.kind == "lit" then
+                r, g, bl, a = math.min(1, c[1] * 1.35 + 0.08), math.min(1, c[2] * 1.35 + 0.08), math.min(1, c[3] * 1.35 + 0.08), 0.45
+            else r, g, bl, a = c[1], c[2], c[3], c[4] or 1 end
+            for _, t in ipairs(ring.lines) do t:SetColorTexture(r, g, bl, a) end
+        end
+    end
     function b.SetEdgeColor(_, r, g, bl, a)
         b.edgeColor = { r, g, bl, a or 1 }
-        if b.plate.SetBackdropBorderColor then b.plate:SetBackdropBorderColor(r, g, bl, a or 1) end
+        paintRings()
     end
-    -- size: the edge's thickness, in the plate's units (see fitNodeText)
-    function b.SetCardEdge(_, size)
-        local plate = b.plate
-        if plate.SetBackdrop then
-            local inset = size * 0.25
-            plate:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = size, tile = false,
-                insets = { left = inset, right = inset, top = inset, bottom = inset } })
-            plate:SetBackdropBorderColor(unpack(b.edgeColor))
-            for _, r in ipairs({ plate:GetRegions() }) do
-                if r.SetSnapToPixelGrid then r:SetSnapToPixelGrid(true) end
-                if r.SetTexelSnappingBias then r:SetTexelSnappingBias(0) end
-            end
+    -- unit: one screen pixel, in the plate's units (see fitNodeText)
+    function b.SetCardEdge(_, unit)
+        local at = 0
+        for _, ring in ipairs(b.rings) do
+            local w, e = ring.px * unit, ring.lines
+            for _, t in ipairs(e) do t:ClearAllPoints() end
+            e[1]:SetPoint("TOPLEFT", at, -at) e[1]:SetPoint("TOPRIGHT", -at, -at) e[1]:SetHeight(w)
+            e[2]:SetPoint("BOTTOMLEFT", at, at) e[2]:SetPoint("BOTTOMRIGHT", -at, at) e[2]:SetHeight(w)
+            e[3]:SetPoint("TOPLEFT", at, -(at + w)) e[3]:SetPoint("BOTTOMLEFT", at, at + w) e[3]:SetWidth(w)
+            e[4]:SetPoint("TOPRIGHT", -at, -(at + w)) e[4]:SetPoint("BOTTOMRIGHT", -at, at + w) e[4]:SetWidth(w)
+            at = at + w
         end
-        local inner = size * 0.3
+        local inner = at
         for _, t in ipairs({ b.bg, b.shade }) do
             t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", inner, -inner)
-            t:SetPoint("BOTTOMRIGHT", -inner, inner)
+            t:SetPoint("TOPLEFT", unit, -unit)
+            t:SetPoint("BOTTOMRIGHT", -unit, unit)
         end
         b.shine:ClearAllPoints()
         b.shine:SetPoint("TOPLEFT", inner, -inner)
         b.shine:SetPoint("TOPRIGHT", -inner, -inner)
-        b.shine:SetHeight(math.max(1, size * 0.1))
+        b.shine:SetHeight(unit)
         b.strip:ClearAllPoints()
         b.strip:SetPoint("TOPLEFT", inner, -inner)
         b.strip:SetPoint("BOTTOMLEFT", inner, inner)
+        b.strip:SetWidth(3 * unit)
     end
     b.card = b
     -- a shadow under the card, down and to the right, so it lifts off the map
@@ -527,15 +552,15 @@ function Instance:getNodeButton(i)
     -- the state's colour strip along the left edge, and its quest icon
     b.strip = b.plate:CreateTexture(nil, "ARTWORK", nil, 1)
     b.strip:SetWidth(3)
-    b.statusIcon = b:CreateTexture(nil, "OVERLAY")
-    b.statusIcon:SetSize(20, 20)
-    b.statusIcon:SetPoint("LEFT", NODE_H * 0.2 + 6, 12)
-    -- (1.5.13) the title on a frame of its own, scaled with the zoom (see placeTitle)
+    -- (1.5.13) the title and (1.5.23) its icon on a frame of their own, which cancels the zoom (see placeTitle)
     b.titleFrame = CreateFrame("Frame", nil, b)
     b.titleFrame:SetSize(1, 1)
+    b.statusIcon = b.titleFrame:CreateTexture(nil, "OVERLAY")
+    b.statusIcon:SetSize(16, 16)
+    b.statusIcon:SetPoint("LEFT", b.titleFrame, "LEFT", 0, 0)
     b.text = T.Text(b.titleFrame, "quest")
-    b.text:SetPoint("TOPLEFT", b.titleFrame, "TOPLEFT", 0, 0)
-    if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
+    b.text:SetPoint("LEFT", b.titleFrame, "LEFT", 22, 0)
+    if b.text.SetJustifyV then b.text:SetJustifyV("MIDDLE") end
     b.text:SetJustifyH("LEFT")
     b.text:SetWordWrap(true)
     b.sub = T.Text(b, "small")
