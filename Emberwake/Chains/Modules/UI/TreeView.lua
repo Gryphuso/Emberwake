@@ -248,7 +248,7 @@ local function compactTitle(title) return breakTitle(title, TITLE_MAX_SIZE, COMP
 -- text flicker), it just grows and shrinks. Zoomed in the title is in the usual size, at scale 1.
 local function iconSizeFor(z) return math.min(40, math.max(20, 20 * COMPACT_ZOOM / math.max(0.1, z))) end
 -- (1.5.20) the card's plate cancels the canvas' zoom (see getNodeButton)
-local CARD_EDGE_PX = 8
+local CARD_EDGE_PX = 2 -- (1.5.21) the edge's thickness, in screen pixels
 local function setPlateScale(b)
     local cs = math.max(0.05, b.view.canvas:GetScale() or 1)
     if b.plateScale ~= cs then
@@ -302,7 +302,9 @@ function Instance:fitNodeText(b)
         b.compact = compact
         b.strip:SetWidth(3)
         -- the whole name: up to three lines zoomed out, two on the full card
-        b.text:SetWordWrap(false) -- (1.5.19) the lines are ours (breakTitle)
+        -- (1.5.21) word wrap stays on (off, the game showed only the first line), but the lines are ours (breakTitle)
+        -- and fit their box with room to spare, so the game never breaks a line itself
+        b.text:SetWordWrap(true)
         if b.text.SetMaxLines then b.text:SetMaxLines(compact and 3 or 2) end
         -- zoomed out the name may not grow past the card: what doesn't fit ends in "..."
         b.text:SetHeight(0)
@@ -315,18 +317,15 @@ function Instance:fitNodeText(b)
     -- (1.5.20) On the plate, which cancels the zoom: CARD_EDGE_PX screen pixels at every zoom (smaller only on the
     -- very smallest cards, where its corners would meet), a whole number of pixels. Set once, not on every zoom.
     setPlateScale(b)
-    local cs = math.max(0.05, self.canvas:GetScale() or 1)
-    local edge = math.min(CARD_EDGE_PX, NODE_H * cs * 0.45)
+    local edge = CARD_EDGE_PX
     local okPx, px = pcall(function()
         local _, physH = GetPhysicalScreenSize()
         local eff = b.plate:GetEffectiveScale()
         if not physH or physH <= 0 or not eff or eff <= 0 then return nil end
-        local perUnit = physH / 768 -- screen pixels per UI unit at scale 1
-        local n = math.max(4, math.floor(edge * perUnit * eff + 0.5))
-        return n / (perUnit * eff)
+        return CARD_EDGE_PX / ((physH / 768) * eff) -- (whole screen pixels; 768: UI units per screen at scale 1)
     end)
     if okPx and px then edge = px end
-    edge = math.floor(edge * 100 + 0.5) / 100
+    edge = math.floor(edge * 1000 + 0.5) / 1000
     if b.edgeWidth ~= edge then
         b.edgeWidth = edge
         b:SetCardEdge(edge)
@@ -336,7 +335,7 @@ function Instance:fitNodeText(b)
 end
 
 -- While the main window's zoom glides: the titles and icons follow the zoom on every frame (a scale and a size, no
--- new font), so the text grows and shrinks smoothly with it. Edges and links wait for the rest.
+-- new font), so the text grows and shrinks smoothly with it.
 function Instance:GlideText(z)
     self.nodeZoom = z
     self.deferEdges = true
@@ -346,6 +345,9 @@ function Instance:GlideText(z)
             if b.compact ~= compact then self:fitNodeText(b) else placeTitle(b, z, compact) end
         end
     end
+    -- (1.5.21) the links too, every frame: each one stays the same whole number of screen pixels wide (scaled along
+    -- with the zoom they were a pixel thicker or thinner from frame to frame)
+    self:RefitRails()
 end
 
 -- Resizes the title for every node already drawn, for the zoom now in effect (see SetZoom).
@@ -385,8 +387,10 @@ function Instance:placeRail(t)
     end
 end
 
-function Instance:RefitRails()
+function Instance:RefitRails(force)
+    local core, bed = self.railCore, self.railBed
     self:railWidths()
+    if not force and core == self.railCore and bed == self.railBed then return end -- (nothing to move)
     for _, t in ipairs(self.rails) do
         if t:IsShown() then self:placeRail(t) end
     end
@@ -449,7 +453,7 @@ function Instance:getNodeButton(i)
     -- text, that cancels the zoom (setPlateScale): its edge is the same whole number of screen pixels on every side
     -- at every zoom, also while the zoom glides, and is never rebuilt. (On the zoomed card the edge's sides were
     -- rounded to pixels each on their own, so each side grew and shrank by a pixel at a time while zooming.)
-    b.plate = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.plate = CreateFrame("Frame", nil, b)
     b.plate:SetAllPoints()
     b.plate:SetFrameLevel(math.max(0, b:GetFrameLevel() - 1))
     b.glow = T.Halo(b.glowFrame, 7, "BACKGROUND", 0)
@@ -468,19 +472,29 @@ function Instance:getNodeButton(i)
     b.shine:SetColorTexture(1, 0.92, 0.70, 1)
     b.shine:SetAlpha(0.14)
     b.edgeColor = { 0.66, 0.53, 0.32, 1 }
+    -- (1.5.21) the edge: four plain lines on the plate, each a whole number of screen pixels and snapped to the
+    -- pixel grid, so every side is exactly as thick as the others at every zoom (the game's tooltip edge texture,
+    -- resampled at each zoom step, shimmered and looked thinner or thicker from step to step)
+    b.edges = {}
+    for k = 1, 4 do
+        local t = b.plate:CreateTexture(nil, "ARTWORK", nil, 3)
+        if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(true) end
+        if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+        b.edges[k] = t
+    end
     function b.SetEdgeColor(_, r, g, bl, a)
         b.edgeColor = { r, g, bl, a or 1 }
-        if b.plate.SetBackdropBorderColor then b.plate:SetBackdropBorderColor(r, g, bl, a or 1) end
+        for _, t in ipairs(b.edges) do t:SetColorTexture(r, g, bl, a or 1) end
     end
+    -- size: the edge's thickness, in the plate's units (see fitNodeText)
     function b.SetCardEdge(_, size)
-        local plate = b.plate
-        if plate.SetBackdrop then
-            local inset = size * 0.25
-            plate:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = size, tile = false,
-                insets = { left = inset, right = inset, top = inset, bottom = inset } })
-            plate:SetBackdropBorderColor(unpack(b.edgeColor))
-        end
-        local inner = size * 0.3
+        local e = b.edges
+        for _, t in ipairs(e) do t:ClearAllPoints() end
+        e[1]:SetPoint("TOPLEFT") e[1]:SetPoint("TOPRIGHT") e[1]:SetHeight(size)
+        e[2]:SetPoint("BOTTOMLEFT") e[2]:SetPoint("BOTTOMRIGHT") e[2]:SetHeight(size)
+        e[3]:SetPoint("TOPLEFT", 0, -size) e[3]:SetPoint("BOTTOMLEFT", 0, size) e[3]:SetWidth(size)
+        e[4]:SetPoint("TOPRIGHT", 0, -size) e[4]:SetPoint("BOTTOMRIGHT", 0, size) e[4]:SetWidth(size)
+        local inner = size
         for _, t in ipairs({ b.bg, b.shade }) do
             t:ClearAllPoints()
             t:SetPoint("TOPLEFT", inner, -inner)
@@ -489,7 +503,7 @@ function Instance:getNodeButton(i)
         b.shine:ClearAllPoints()
         b.shine:SetPoint("TOPLEFT", inner, -inner)
         b.shine:SetPoint("TOPRIGHT", -inner, -inner)
-        b.shine:SetHeight(size * 0.1)
+        b.shine:SetHeight(size / 2)
         b.strip:ClearAllPoints()
         b.strip:SetPoint("TOPLEFT", inner, -inner)
         b.strip:SetPoint("BOTTOMLEFT", inner, inner)
@@ -518,7 +532,7 @@ function Instance:getNodeButton(i)
     b.text:SetPoint("TOPLEFT", b.titleFrame, "TOPLEFT", 0, 0)
     if b.text.SetJustifyV then b.text:SetJustifyV("TOP") end
     b.text:SetJustifyH("LEFT")
-    b.text:SetWordWrap(false)
+    b.text:SetWordWrap(true)
     b.sub = T.Text(b, "small")
     b.sub:SetPoint("TOPLEFT", b.text, "BOTTOMLEFT", 0, -2)
     b.sub:SetPoint("TOPRIGHT", b.text, "BOTTOMRIGHT", 0, -2)
@@ -750,6 +764,8 @@ function Instance:Render(quests, filterFn, selected)
         local t = pool[n]
         if not t then
             t = canvas:CreateTexture(nil, layer, nil, sub)
+            if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(true) end -- (1.5.21) whole pixels, every side alike
+            if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
             pool[n] = t
         end
         t:SetDrawLayer(layer, sub)
