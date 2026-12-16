@@ -81,7 +81,9 @@ local holder
 -- centered in it (offX, offY: where the canvas starts, in the view's units). Bigger, it starts at the top-left.
 local offX, offY = 0, 0
 ns.treeGoHome = true -- the first tree drawn starts at its top
-local function syncHolder()
+-- (1.5.14) mode "grow": the holder's new size and offX/offY worked out, the holder only made bigger (never smaller)
+-- and the canvas left where it is (the zoom's settling, below, finishes it a frame later)
+local function syncHolder(mode)
     if not holder then return end
     local scale = canvas:GetScale() or 1
     local cw, ch = canvas:GetWidth() * scale, canvas:GetHeight() * scale
@@ -93,9 +95,14 @@ local function syncHolder()
     local mx, my = math.floor(vw), math.floor(vh)
     local w = math.max(cw, vw) + 2 * mx
     local h = math.max(ch, vh) + 2 * my
-    holder:SetSize(math.max(1, w), math.max(1, h))
     offX, offY = (w - cw) / 2, (h - ch) / 2
     ns.TREE_HOME_X, ns.TREE_HOME_Y = mx, my
+    if mode == "grow" then
+        holder:SetSize(math.max(1, w, holder:GetWidth() or 0), math.max(1, h, holder:GetHeight() or 0))
+        return
+    end
+    holder:SetSize(math.max(1, w), math.max(1, h))
+    if view then view.canvasAt = nil end
     canvas:ClearAllPoints()
     canvas:SetPoint("TOPLEFT", holder, "TOPLEFT", offX / scale, -offY / scale)
     if ns.treeGoHome and view then
@@ -2140,24 +2147,37 @@ local function createFrame()
     local ZOOM_EASE = 14
     local glide -- { to, cx, cy, contentX, contentY } while gliding
     local glider = CreateFrame("Frame")
-    local function placeZoom(z, cx, cy, contentX, contentY)
+    -- (1.5.14) While the zoom glides nothing but the canvas moves: its scale, and its place in the holder so the spot
+    -- under the cursor stays put. The holder's size and the scroll are left alone (changing them every frame made the
+    -- game cut the scroll to the old size for a frame: the tree flickered). treeScroll.canvasAt: where the canvas is
+    -- then, in the holder (nil: at offX, offY).
+    local function glideTo(z, g)
         zoom = z
         ns.char.zoom = zoom
         canvas:SetScale(zoom)
-        syncHolder()
-        -- the scroll frame learns the new size of what it scrolls only later: told now, and the spot set again as soon
-        -- as it has (OnScrollRangeChanged), else the scroll got cut to the old size and the zoom drifted off the cursor
-        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
-        local tx, ty = offX + contentX * zoom - cx, offY + contentY * zoom - cy
-        treeScroll.zoomTarget = { tx, ty, GetTime and GetTime() or 0 }
-        scrollTo(treeScroll, tx, ty)
+        local sx, sy = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
+        local left, top = g.cx + sx - g.contentX * zoom, g.cy + sy - g.contentY * zoom
+        treeScroll.canvasAt = { left, top }
+        canvas:ClearAllPoints()
+        canvas:SetPoint("TOPLEFT", holder, "TOPLEFT", left / zoom, -top / zoom)
     end
-    local function zoomRest()
+    -- At rest: the holder made the size this zoom needs and the canvas put back in its centre, the view unchanged. In two
+    -- steps a frame apart, so the scroll is only set once the game knows the holder's new size.
+    local function settle()
         setNodeZoom(zoom, true)
         treeBarUpdate()
         showZoom()
-        local t = treeScroll.zoomTarget
-        if t then scrollTo(treeScroll, t[1], t[2]) end
+        local at = treeScroll.canvasAt
+        if not at then return end
+        local sx, sy = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
+        syncHolder("grow")
+        local tx, ty = sx + offX - at[1], sy + offY - at[2]
+        local function finish()
+            if treeScroll.canvasAt ~= at then return end
+            syncHolder()
+            scrollTo(treeScroll, tx, ty)
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(0, finish) else finish() end
     end
     glider:Hide()
     glider:SetScript("OnUpdate", function(self, elapsed)
@@ -2166,27 +2186,30 @@ local function createFrame()
         local f = 1 - math.exp(-(elapsed or 0.016) * ZOOM_EASE)
         local left = math.log(g.to / zoom)
         local k = math.abs(left) < 0.003 and 1 or 0
-        placeZoom(k == 1 and g.to or zoom * math.exp(left * f), g.cx, g.cy, g.contentX, g.contentY)
+        glideTo(k == 1 and g.to or zoom * math.exp(left * f), g)
         mainTreeView:GlideText(zoom) -- (1.5.6) the titles grow and shrink along
         showZoom()
         if k >= 1 then
             glide = nil
             self:Hide()
-            zoomRest()
+            settle()
         end
     end)
     local function zoomAt(newZoom, cx, cy)
         newZoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, newZoom))
         if newZoom == (glide and glide.to or zoom) then return end
         local x, y = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
-        -- the point of the tree under (cx, cy), in the canvas' own units (the centering margin left out)
-        local contentX, contentY = (x + cx - offX) / zoom, (y + cy - offY) / zoom
+        -- the point of the tree under (cx, cy), in the canvas' own units, from where the canvas is now
+        local at = treeScroll.canvasAt
+        local contentX = (x + cx - (at and at[1] or offX)) / zoom
+        local contentY = (y + cy - (at and at[2] or offY)) / zoom
+        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY }
         if not (C_Timer and GetTime) then -- (no clock: straight there)
-            placeZoom(newZoom, cx, cy, contentX, contentY)
-            zoomRest()
+            glideTo(newZoom, glide)
+            glide = nil
+            settle()
             return
         end
-        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY }
         glider:Show()
     end
     -- where a wheel turn or a zoom button heads from: the end of the glide under way, else the zoom now
@@ -2197,13 +2220,6 @@ local function createFrame()
 
     -- Wheel: zoom, centered on the cursor (the point under the cursor doesn't move). Shift+wheel: scrolls
     -- sideways; Ctrl+wheel: scrolls vertically. Drag the background to move the view.
-    treeScroll:HookScript("OnScrollRangeChanged", function(self)
-        local t = self.zoomTarget
-        if t then
-            self.zoomTarget = nil
-            if not GetTime or GetTime() - t[3] < 0.5 then scrollTo(self, t[1], t[2]) end
-        end
-    end)
     treeScroll:SetScript("OnMouseWheel", function(self, delta)
         local x, y = self:GetHorizontalScroll(), self:GetVerticalScroll()
         if IsShiftKeyDown() then

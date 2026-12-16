@@ -230,12 +230,25 @@ local function placeTitle(b, z, compact)
     local x = NODE_H * 0.2 + 6
     local iconSize = iconSizeFor(z)
     local scale = compact and ns.UI_NodeTitleSize(z) / TITLE_MAX_SIZE or 1
-    b.statusIcon:SetSize(iconSize, iconSize)
-    b.titleFrame:SetScale(math.max(0.05, scale))
-    b.titleFrame:ClearAllPoints()
-    -- (offsets are in the title frame's own, scaled, units)
-    b.titleFrame:SetPoint("TOPLEFT", b, "LEFT", (x + iconSize + 8) / scale, (12 + iconSize / 2) / scale)
-    if not compact then b.text:SetWidth(NODE_W - x - iconSize - 8 - 14) end
+    -- (only what changed is set, and the point is moved without clearing it first: less for the game to lay out
+    -- again on every frame of a zoom)
+    if b.iconSize ~= iconSize then
+        b.iconSize = iconSize
+        b.statusIcon:SetSize(iconSize, iconSize)
+    end
+    scale = math.max(0.05, scale)
+    if b.titleScale ~= scale or b.titleIcon ~= iconSize then
+        b.titleScale, b.titleIcon = scale, iconSize
+        b.titleFrame:SetScale(scale)
+        -- (offsets are in the title frame's own, scaled, units)
+        b.titleFrame:SetPoint("TOPLEFT", b, "LEFT", (x + iconSize + 8) / scale, (12 + iconSize / 2) / scale)
+    end
+    if not compact and b.titleWidthIcon ~= iconSize then
+        b.titleWidthIcon = iconSize
+        b.text:SetWidth(NODE_W - x - iconSize - 8 - 14)
+    elseif compact then
+        b.titleWidthIcon = nil
+    end
 end
 
 -- The node's text for the current zoom: the full plate, or the title alone (see COMPACT_ZOOM).

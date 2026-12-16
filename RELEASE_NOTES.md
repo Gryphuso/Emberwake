@@ -1,3 +1,4 @@
+- 1.5.14: while zooming only the tree moves; the scroll view is left alone until the zoom stops (no card flicker).
 - 1.5.13: zoom back as in 1.5.11; zoomed-out card titles scale smoothly instead of flickering.
 - 1.5.12: no more flicker when zooming the quest tree fast.
 - 1.5.11: zoomed out, quest card titles keep the same line breaks at every zoom step.
