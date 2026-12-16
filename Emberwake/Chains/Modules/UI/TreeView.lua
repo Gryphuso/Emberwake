@@ -181,34 +181,48 @@ Instance.__index = Instance
 -- (1.5.11) Zoomed out the title grows as the zoom goes out, in a box of the same width: left to the game it wrapped
 -- differently at nearly every step (a word hopping between lines while zooming). Instead its lines are broken once,
 -- for the largest size and the narrowest box it gets, so it keeps the same lines at every zoomed-out step.
+-- (1.5.19) The game itself never wraps a title any more (word wrap off, the lines are ours, with "\n"): it measures
+-- text in screen pixels, so at one zoom a line fitted its box and at the next it didn't, and a word hopped to the
+-- next line (or, for a frame, the title ran over the next card). The lines are measured a bit narrower than the
+-- box they get, so a line is never cut short either. The same for the full card's title, zoomed in.
 local COMPACT_TEXT_W = NODE_W - (NODE_H * 0.2 + 6) - 40 - 8 - 14 - 4
-local compactLines, measurer = {}, nil
-local function compactTitle(title)
+local FULL_TEXT_W = NODE_W - (NODE_H * 0.2 + 6) - 20 - 8 - 14 -- (the icon is 20 on the full card)
+local LINE_SLACK = 10 -- what a line may grow on screen before the box would cut it
+local brokenLines, measurer = {}, nil
+local function breakTitle(title, size, boxW, maxLines)
     if not title or title == "" then return title end
-    local done = compactLines[title]
+    local key = size .. ":" .. boxW .. ":" .. maxLines .. ":" .. title
+    local done = brokenLines[key]
     if done then return done end
     if not measurer then
         local ok, fs = pcall(function()
             local holder = CreateFrame("Frame", nil, UIParent)
             holder:Hide()
             local f = holder:CreateFontString(nil, "ARTWORK")
-            f:SetFont(T.fonts.quest[1], TITLE_MAX_SIZE, "")
             if f.SetWordWrap then f:SetWordWrap(false) end
             return f
         end)
         if not ok or not fs then return title end
         measurer = fs
     end
+    local measured = true
+    measurer:SetFont(T.fonts.quest[1], size, "")
     local function width(text)
         measurer:SetText(text)
-        if measurer.GetUnboundedStringWidth then return measurer:GetUnboundedStringWidth() or 0 end
-        return measurer:GetStringWidth() or 0
+        local w = measurer.GetUnboundedStringWidth and measurer:GetUnboundedStringWidth() or measurer:GetStringWidth()
+        w = tonumber(w) or 0
+        if w <= 0 then -- (no font yet: a rough guess, not kept)
+            measured = false
+            w = #text * size * 0.5
+        end
+        return w
     end
+    local limit = boxW - LINE_SLACK
     local lines, line = {}, nil
     for word in title:gmatch("%S+") do
         if not line then
             line = word
-        elseif width(line .. " " .. word) <= COMPACT_TEXT_W then
+        elseif width(line .. " " .. word) <= limit then
             line = line .. " " .. word
         else
             lines[#lines + 1] = line
@@ -216,10 +230,17 @@ local function compactTitle(title)
         end
     end
     if line then lines[#lines + 1] = line end
+    if #lines > maxLines then -- what doesn't fit ends in "..."
+        local last = table.concat(lines, " ", maxLines)
+        while #last > 1 and width(last .. "...") > limit do last = last:sub(1, -2) end
+        for k = #lines, maxLines + 1, -1 do lines[k] = nil end
+        lines[maxLines] = last:gsub("%s+$", "") .. "..."
+    end
     done = table.concat(lines, "\n")
-    compactLines[title] = done
+    if measured then brokenLines[key] = done end
     return done
 end
+local function compactTitle(title) return breakTitle(title, TITLE_MAX_SIZE, COMPACT_TEXT_W + LINE_SLACK, 3) end
 
 -- (1.5.13) The icon's size and the title's place and scale for zoom `z`. Zoomed out the title is set once in the
 -- largest size, with its lines fixed (compactTitle), on a frame of its own that is scaled down smoothly with the
@@ -245,7 +266,7 @@ local function placeTitle(b, z, compact)
     end
     if not compact and b.titleWidthIcon ~= iconSize then
         b.titleWidthIcon = iconSize
-        b.text:SetWidth(NODE_W - x - iconSize - 8 - 14)
+        b.text:SetWidth(NODE_W - x - iconSize - 8 - 14 + LINE_SLACK)
     elseif compact then
         b.titleWidthIcon = nil
     end
@@ -260,9 +281,9 @@ function Instance:fitNodeText(b)
         b.titleSize = size
         b.text:SetFont(T.fonts.quest[1], size, "")
     end
-    if compact then b.text:SetWidth(COMPACT_TEXT_W + 4) end
+    if compact then b.text:SetWidth(COMPACT_TEXT_W + LINE_SLACK) end
     placeTitle(b, z, compact)
-    local title = compact and compactTitle(b.fullTitle) or b.fullTitle
+    local title = compact and compactTitle(b.fullTitle) or breakTitle(b.fullTitle, size, FULL_TEXT_W + LINE_SLACK, 2)
     if b.titleShown ~= title then
         b.titleShown = title
         b.text:SetText(title or "")
@@ -271,7 +292,7 @@ function Instance:fitNodeText(b)
         b.compact = compact
         b.strip:SetWidth(3)
         -- the whole name: up to three lines zoomed out, two on the full card
-        b.text:SetWordWrap(true)
+        b.text:SetWordWrap(false) -- (1.5.19) the lines are ours (breakTitle)
         if b.text.SetMaxLines then b.text:SetMaxLines(compact and 3 or 2) end
         -- zoomed out the name may not grow past the card: what doesn't fit ends in "..."
         b.text:SetHeight(0)

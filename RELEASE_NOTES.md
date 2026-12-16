@@ -1,3 +1,4 @@
+- 1.5.19: quest card titles keep the same lines at every zoom (the game no longer re-wraps them)
 - 1.5.18: a clicked quest stays where it is on screen when the chain view opens (no more jump)
 - 1.5.17: dragging the tree right after zooming no longer makes it jump.
 - 1.5.16: zoom back as in 1.5.14.
