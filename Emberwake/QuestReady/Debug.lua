@@ -4,8 +4,8 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "2.85"
-ns.PREFIX = "|cffffd100QuestReady|r: "
+ns.VERSION = "2.90"
+ns.PREFIX = "|cffffd100Emberwake|r: "
 function ns.Print(msg) print(ns.PREFIX .. tostring(msg)) end
 
 local MAX_ERRORS = 30
@@ -41,7 +41,7 @@ function ns.LogError(where, err, stack)
         seen[key] = true
         if not told then
             told = true
-            ns.Print("ran into an error and carried on. Type |cffffffff/qready debug|r for details.")
+            ns.Print("ran into an error and carried on. Type |cffffffff/emberwake debug|r for details.")
         end
     end
 end
@@ -133,7 +133,7 @@ function ns.OverlapInfo()
     local out = {}
     local map = WorldMapFrame
     if not (map and map.IsVisible and map:IsVisible()) then
-        return { "map closed (open the map on the spot, then /qready report)" }
+        return { "map closed (open the map on the spot, then /emberwake report)" }
     end
     local sc = map.ScrollContainer
     local markers = ns.WorldMarkers and ns.WorldMarkers() or {}
@@ -180,13 +180,14 @@ function ns.BuildReport()
     local r = {}
     local function add(k, v) r[#r + 1] = k .. ": " .. tostring(v) end
     local version, build, _, toc = GetBuildInfo()
-    add("QuestReady", ns.VERSION)
+    add("Emberwake", (type(Emberwake_VERSION) == "string" and Emberwake_VERSION or "?") .. " (quest part " .. ns.VERSION .. ")")
     add("Client", ("%s (%s) interface %s, %s"):format(tostring(version), tostring(build), tostring(toc), GetLocale and GetLocale() or "?"))
     add("Character", ("level %s %s %s"):format(tostring(UnitLevel("player")), tostring(select(2, UnitRace("player"))), tostring(select(2, UnitClass("player")))))
     add("Questie", loaded("Questie") and addonVersion("Questie") or "NOT LOADED")
     add("Questie ready", ns.ready and "yes" or "no")
     add("TomTom", loaded("TomTom") and addonVersion("TomTom") or "no")
     add("Completao", loaded("Completao") and addonVersion("Completao") or "no")
+    add("Quest chains", (ns.ChainsActive and ns.ChainsActive()) and "Emberwake's own" or (loaded("Completao") and "Completao's" or "none"))
     add("ForeverQuestPins", loaded("ForeverQuestPins") and addonVersion("ForeverQuestPins") or "no")
     add("Map library", ns.PinsLibInfo and ns.PinsLibInfo() or "?")
     add("Native icons", ns.NativeIconInfo and ns.NativeIconInfo() or "?")
@@ -242,5 +243,5 @@ function ns.DebugCommand()
         local e = errs[i]
         ns.Print(("|cffff5555error|r [%s] x%d: %s"):format(e.where, e.count or 1, e.msg))
     end
-    ns.Print("Report saved. It is written to disk on |cffffffff/reload|r or logout (WTF\\Account\\...\\SavedVariables\\QuestReady.lua).")
+    ns.Print("Report saved. It is written to disk on |cffffffff/reload|r or logout (WTF\\Account\\...\\SavedVariables\\Emberwake.lua).")
 end

@@ -1,0 +1,11 @@
+<Bindings>
+    <!-- Emberwake's quest chains (Chains\Switch.lua forwards these; they do nothing while the Completao addon runs) -->
+    <Binding name="EMBERWAKECHAINS_TOGGLE" category="Emberwake">
+        EmberwakeChains_Toggle()
+    </Binding>
+    <Binding name="EMBERWAKECHAINS_PREFS" category="Emberwake">
+        EmberwakeChains_TogglePreferences()
+    </Binding>
+    <!-- a secure button (Chains\Modules\UI\FocusWindow.lua): the game only lets its own code change the target -->
+    <Binding name="CLICK EmberwakeChainsTargetButton:LeftButton" category="Emberwake"></Binding>
+</Bindings>

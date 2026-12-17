@@ -1,13 +1,14 @@
 ## Interface: 16001
 ## Title: Emberwake
-## Notes: Quest markers and quest list (QuestReady), extra graphics switches (/egs), the game's minimap ring, measured drop rates (/fdrops) and a play time report (/playtime), for WoW Forever.
+## Notes: Quest markers and quest list (QuestReady), quest chains (/chains), extra graphics switches (/egs), the game's minimap ring, measured drop rates (/fdrops) and a play time report (/playtime), for WoW Forever.
 ## Author: Sven
-## Version: 1.3
-## X-QuestReady-Version: 2.85
+## Version: 1.5.30
+## X-QuestReady-Version: 2.90
 ## X-License: GPL-3.0-or-later
 ## RequiredDeps: Questie
 ## OptionalDeps: Completao, ForeverQuestPins, OpenMap, OpenMap_MiniMap, QuestieDB, TomTom
-## SavedVariables: QuestReadyDB, ExtraGraphicSettingsDB, MinimapGameRingDB, ForeverDropsDB, EmberwakePlayTimeDB
+## SavedVariables: QuestReadyDB, ExtraGraphicSettingsDB, MinimapGameRingDB, ForeverDropsDB, EmberwakePlayTimeDB, EmberwakeChainsDB, EmberwakeChainsAsked
+## SavedVariablesPerCharacter: EmberwakeChainsCharDB
 ## AddonCompartmentFunc: QuestReady_Toggle
 ## IconTexture: Interface\AddOns\Emberwake\Media\available.tga
 
@@ -29,3 +30,55 @@ MinimapGameRing\MinimapGameRing.lua
 ForeverDrops\Shared.lua
 ForeverDrops\Core.lua
 PlayTime\PlayTime.lua
+Chains\Switch.lua
+Chains\Modules\Core\Flavor.lua
+Chains\Modules\Core\QuestLogCompat.lua
+Chains\Localization\Locale.lua
+Chains\Localization\esES.lua
+Chains\Localization\frFR.lua
+Chains\Localization\deDE.lua
+Chains\Localization\itIT.lua
+Chains\Localization\ptBR.lua
+Chains\Modules\Database\Entries.lua
+Chains\Modules\Quest\QuestState.lua
+Chains\Modules\Quest\AccountProgress.lua
+Chains\Modules\Quest\QuestTracking.lua
+Chains\Modules\Quest\QuestSteps.lua
+Chains\Modules\Settings\Settings.lua
+Chains\Modules\UI\Layout.lua
+Chains\Modules\UI\Theme.lua
+Chains\Modules\UI\Filters.lua
+Chains\Data\Forever\Dungeons.lua
+Chains\Data\Classic\Dungeons.lua
+Chains\Data\Forever\Raids.lua
+Chains\Data\Classic\Raids.lua
+Chains\Data\Classic\Battlegrounds.lua
+Chains\Data\Forever\Generated\Classic.lua
+Chains\Data\Forever\Generated\Zones.lua
+Chains\Data\Forever\Generated\Classes.lua
+Chains\Data\Forever\Generated\Professions.lua
+Chains\Data\Forever\Generated\Races.lua
+Chains\Data\Forever\Generated\Extra.lua
+Chains\Data\Forever\Generated\Forever.lua
+Chains\Data\Forever\Generated\ForeverNew.lua
+Chains\Data\Forever\Generated\Rewards.lua
+Chains\Data\Forever\Generated\Entrances.lua
+Chains\Data\Classic\Overrides.lua
+Chains\Data\Forever\Overrides.lua
+Chains\Modules\Graph\Graph.lua
+Chains\Modules\Map\Waypoints.lua
+Chains\Modules\UI\Menu.lua
+Chains\Modules\UI\FilterMenu.lua
+Chains\Modules\UI\QuestPanel.lua
+Chains\Modules\UI\QuestMenu.lua
+Chains\Modules\UI\Search.lua
+Chains\Modules\UI\FocusWindow.lua
+Chains\Modules\UI\BlizzardTracker.lua
+Chains\Modules\UI\TreeView.lua
+Chains\Modules\UI\MainWindow.lua
+Chains\Modules\UI\PinnedChains.lua
+Chains\Modules\UI\Preferences.lua
+Chains\Modules\UI\MinimapButton.lua
+Chains\Modules\API\API.lua
+Chains\Chains.lua
+Hub.lua

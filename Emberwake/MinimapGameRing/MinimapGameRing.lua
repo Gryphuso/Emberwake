@@ -139,7 +139,7 @@ local function Hint()
     local p = Profile()
     if p and (p.shape == nil or p.shape == "round") and p.border ~= "none" then
         ns.db.hinted = true
-        print("|cff33ccffMinimap Game Ring|r: to see the game's own ring, set Border to None in OpenMap - MiniMap (/omm). Type /gamering to switch this addon off.")
+        print("|cff33ccffEmberwake|r: to see the game's own minimap ring, set Border to None in OpenMap - MiniMap (/omm). Type /gamering to switch the ring off.")
     end
 end
 
@@ -177,6 +177,6 @@ SlashCmdList.MINIMAPGAMERING = function()
     ns.db.enabled = (ns.db.enabled == false)
     pcall(ns.Update)
     local why = ns.Why()
-    print("|cff33ccffMinimap Game Ring|r " .. ns.VERSION .. ": " .. (ns.db.enabled and "on" or "off")
+    print("|cff33ccffEmberwake|r minimap ring: " .. (ns.db.enabled and "on" or "off")
         .. (ns.db.enabled and (why and (" - no ring now: " .. why) or " - ring shown") or ""))
 end

@@ -523,7 +523,7 @@ function T.Trim(quiet)
         dropped[#dropped + 1] = extra[i]
     end
     if not quiet and #dropped > 0 then
-        ns.Print(("tracker: %s switched off to keep the list short (at most %d besides the region you are in; see /qready)."):format(table.concat(dropped, ", "), max))
+        ns.Print(("tracker: %s switched off to keep the list short (at most %d besides the region you are in; see /emberwake)."):format(table.concat(dropped, ", "), max))
     end
     return dropped
 end
@@ -634,7 +634,7 @@ function ns.TrackerApplyMode()
     if not supported() then
         if ns.db.trackerMode then
             ns.db.trackerMode = false
-            ns.Print("this game client has no quest-watch list QuestReady can use: the tracker option stays off.")
+            ns.Print("this game client has no quest-watch list Emberwake can use: the tracker option stays off.")
         end
         if T.UpdateButton then T.UpdateButton() end
         return
@@ -759,7 +759,8 @@ local function textWidth(fs, text)
 end
 
 local function completao()
-    local api = _G.CompletaoAPI
+    -- Emberwake's own quest chain window (2.90) when it runs, else Completao's
+    local api = _G.EmberwakeChainsAPI or _G.CompletaoAPI
     if type(api) == "table" and type(api.ShowQuest) == "function" and type(api.HasQuest) == "function" then return api end
 end
 
@@ -1213,13 +1214,13 @@ local function chainButton(row)
         local api = completao()
         if api and type(self.questId) == "number" then
             local ok, shown = pcall(api.ShowQuest, self.questId)
-            if not ok or shown == false then ns.Print("Completao!! has no chain for this quest.") end
+            if not ok or shown == false then ns.Print("no quest chain is known for this quest.") end
         end
     end))
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Quest chain")
-        GameTooltip:AddLine("Click to show this quest in its chain in Completao!!", 1, 1, 1, true)
+        GameTooltip:AddLine("Click to show this quest in its quest chain", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1237,12 +1238,12 @@ local function placeChain(row)
         if b then b:Hide(); b.questId = nil end
     end
     if not (api and on() and ns.db.trackerChain and ns.ChainStage and type(id) == "number" and type(fs) == "table") then
-        return no(not api and "no Completao API" or "off")
+        return no(not api and "no quest chain API" or "off")
     end
     local okHas, has = pcall(api.HasQuest, id)
     local ok, step, total = pcall(ns.ChainStage, id)
     if not (ok and step) then return no("no chain") end
-    if not (okHas and has) then return no(okHas and "Completao doesn't know it" or "HasQuest error") end
+    if not (okHas and has) then return no(okHas and "no chain known" or "HasQuest error") end
     local text = fs.GetText and fs:GetText()
     if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return no("title unreadable") end
     local chain = ("(%d/%d)"):format(step, total)
@@ -1267,6 +1268,70 @@ local function placeChain(row)
 end
 T.PlaceChain = placeChain
 
+-- (Emberwake 1.4.12) the quest's link in the chat box, as shift-click does in the game's quest log: added to what is
+-- being typed, or a new line opened with it
+local function linkInChat(id, title)
+    local link
+    if GetQuestLink then
+        local ok, l = pcall(GetQuestLink, id)
+        if ok and type(l) == "string" and l ~= "" then link = l end
+    end
+    link = link or ("[" .. (title or ("Quest " .. id)) .. "]")
+    local inserted = false
+    if ChatEdit_InsertLink then
+        local ok, r = pcall(ChatEdit_InsertLink, link)
+        inserted = ok and r and true or false
+    end
+    if not inserted and ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, link) end
+end
+
+-- (Emberwake 1.5.8) sharing the quest with the group, as the game's quest log "Share" button. canShare: whether it
+-- can be shared now, and why not (the menu shows "Share quest" grey then).
+local function questLogIndex(id)
+    if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+        local ok, i = pcall(C_QuestLog.GetLogIndexForQuestID, id)
+        if ok and type(i) == "number" and i > 0 then return i end
+    end
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        local okN, n = pcall(GetNumQuestLogEntries)
+        for i = 1, (okN and tonumber(n) or 0) do
+            local ok, _, _, _, isHeader, _, _, _, qid = pcall(GetQuestLogTitle, i)
+            if ok and not isHeader and qid == id then return i end
+        end
+    end
+    return nil
+end
+local function canShare(id)
+    if not (IsInGroup and IsInGroup()) then return false, "You are not in a group." end
+    if C_QuestLog and C_QuestLog.IsPushableQuest then
+        local ok, push = pcall(C_QuestLog.IsPushableQuest, id)
+        if ok then return push and true or false, "This quest can't be shared." end
+    end
+    local idx = questLogIndex(id)
+    if not idx then return false, "This quest is not in your quest log." end
+    if not (SelectQuestLogEntry and GetQuestLogPushable) then return false, "This quest can't be shared." end
+    local before = GetQuestLogSelection and GetQuestLogSelection()
+    local ok, push = pcall(function() SelectQuestLogEntry(idx) return GetQuestLogPushable() end)
+    if before and before > 0 then pcall(SelectQuestLogEntry, before) end
+    return ok and push and true or false, "This quest can't be shared."
+end
+local function shareQuest(id)
+    if not canShare(id) then return end
+    if C_QuestLog and C_QuestLog.SetSelectedQuest and QuestLogPushQuest then
+        pcall(C_QuestLog.SetSelectedQuest, id)
+        pcall(QuestLogPushQuest)
+        return
+    end
+    local idx = questLogIndex(id)
+    if idx and SelectQuestLogEntry and QuestLogPushQuest then
+        local before = GetQuestLogSelection and GetQuestLogSelection()
+        pcall(SelectQuestLogEntry, idx)
+        pcall(QuestLogPushQuest, idx)
+        if before and before > 0 and before ~= idx then pcall(SelectQuestLogEntry, before) end
+    end
+end
+T.CanShareQuest = canShare
+
 local function openQuestMenu(row)
     local id = row.id
     if type(id) ~= "number" then return end
@@ -1277,11 +1342,23 @@ local function openQuestMenu(row)
         root:CreateButton(isActive and "Not active any more" or "Make active (on top, the arrow points to it)",
             ns.Protect("trackerSelect", function() T.ToggleActive(id) end))
         root:CreateButton("Open the quest", ns.Protect("trackerOpen", function() openQuest(id) end))
+        root:CreateButton("Link in chat", ns.Protect("trackerLink", function() linkInChat(id, row.plainTitle) end))
+        local shareable, why = canShare(id)
+        local share = root:CreateButton("Share quest", ns.Protect("trackerShare", function() shareQuest(id) end))
+        if not shareable and share then
+            if share.SetEnabled then pcall(share.SetEnabled, share, false) end -- grey, as the game shows a button off
+            if share.SetTooltip then
+                pcall(share.SetTooltip, share, function(tooltip)
+                    if GameTooltip_SetTitle then GameTooltip_SetTitle(tooltip, "Share quest") end
+                    if GameTooltip_AddNormalLine then GameTooltip_AddNormalLine(tooltip, why) end
+                end)
+            end
+        end
         local api = completao()
         local okHas, has = false, false
         if api then okHas, has = pcall(api.HasQuest, id) end
         if okHas and has then
-            root:CreateButton("Show its chain in Completao!!", ns.Protect("trackerChainMenu", function() pcall(api.ShowQuest, id) end))
+            root:CreateButton("Show its quest chain", ns.Protect("trackerChainMenu", function() pcall(api.ShowQuest, id) end))
         end
         root:CreateButton("Stop tracking", ns.Protect("trackerUntrack", function() T.StopTracking(id) end))
         root:CreateDivider()
@@ -2023,11 +2100,11 @@ function T.UpdateButton()
         button:SetScript("OnClick", ns.Protect("trackerButton", function(self) openMenu(self) end))
         button:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine("QuestReady: regions and categories in the list", 1, 0.82, 0)
+            GameTooltip:AddLine("Emberwake: regions and categories in the list", 1, 0.82, 0)
             GameTooltip:AddLine("Click to tick the zones, cities and other categories whose quests you want listed.", 1, 1, 1)
             GameTooltip:AddLine("The region you are in is added by itself.", 0.7, 0.7, 0.7)
             if (T.cut or 0) > 0 then
-                GameTooltip:AddLine(("%d more quests don't fit in the list (the limit is set in /qready)."):format(T.cut), 1, 0.6, 0.2)
+                GameTooltip:AddLine(("%d more quests don't fit in the list (the limit is set in /emberwake)."):format(T.cut), 1, 0.6, 0.2)
             end
             GameTooltip:Show()
         end)
@@ -2117,11 +2194,11 @@ end
 ---------------------------------------------------------------------------
 function ns.AskQuestieTrackerOff()
     if not (StaticPopupDialogs and StaticPopup_Show) then
-        ns.Print("Questie's own tracker is on as well as QuestReady's quest list. Switch it off in Questie's options (Tracker > Enable Tracker).")
+        ns.Print("Questie's own tracker is on as well as Emberwake's quest list. Switch it off in Questie's options (Tracker > Enable Tracker).")
         return
     end
     StaticPopupDialogs.QUESTREADY_QUESTIE_TRACKER = StaticPopupDialogs.QUESTREADY_QUESTIE_TRACKER or {
-        text = "QuestReady's quest list takes the place of the quest tracker, but Questie's own tracker is on too: the two would stand on top of each other.\n\nSwitch Questie's tracker off? This reloads the interface.",
+        text = "Emberwake's quest list takes the place of the quest tracker, but Questie's own tracker is on too: the two would stand on top of each other.\n\nSwitch Questie's tracker off? This reloads the interface.",
         button1 = YES or "Yes",
         button2 = NO or "No",
         OnAccept = function() ns.QuestieTrackerOff() end,
@@ -2210,7 +2287,7 @@ ev:SetScript("OnEvent", ns.Protect("tracker", function(self, event, arg1, arg2)
             hookTracker()
             ns.TrackerApplyMode()
             if ns.db.trackerMode and ns.QuestieTrackerOn() then
-                ns.Print("the tracker option is on, but Questie's own tracker is on too. Use 'Set up Questie' in /qready.")
+                ns.Print("the tracker option is on, but Questie's own tracker is on too. Use 'Set up Questie' in /emberwake.")
             end
         end)
         C_Timer.NewTicker(0.5, ns.Protect("trackerTick", function()

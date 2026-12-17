@@ -321,7 +321,11 @@ local function updateView(kind)
     -- Nor where one of OpenMap's own pins marks the spot already (Ctrl-click on its map: its pin is the mark)
     local openMapPin = visible and not icon and kind == "world" and ns.OpenMapPinAt and ns.OpenMapPinAt(t)
     if openMapPin then view.kind = "OpenMap's pin" end
-    local ownPin = visible and not icon and not gamePin and not openMapPin and kind == "world"
+    -- Nor where Completao's (small, still) pin marks its own waypoint already
+    local completaoPin = visible and not icon and not openMapPin and kind == "world" and ns.CompletaoPinShown
+        and not (ns.IsOwnWaypoint and ns.IsOwnWaypoint(t)) and ns.CompletaoPinShown()
+    if completaoPin then view.kind = "Completao's pin" end
+    local ownPin = visible and not icon and not gamePin and not openMapPin and not completaoPin and kind == "world"
     if not ownPin and view.kind == "own pin" then view.kind = "none" end
     if ownPin then showRound(view, kind, t) else hideRound(view, kind) end
 end
@@ -369,15 +373,26 @@ local function fromTomTom(uid)
     end
 end
 
--- Clears the selected spot: the waypoint goes, and the glow with it
+-- Is the selected spot's waypoint one QuestReady set itself (a click on one of its markers)?
+-- Waypoints of other addons (Completao's above all) are never taken away by QuestReady.
+local function isOwnWaypoint(t)
+    if t.uid then return ns.lastUid ~= nil and t.uid == ns.lastUid end
+    local p = ns.lastUserPoint
+    return p ~= nil and p.m == t.m and math.abs(p.x - t.x) < 0.1 and math.abs(p.y - t.y) < 0.1
+end
+ns.IsOwnWaypoint = isOwnWaypoint
+
+-- Clears the selected spot: the waypoint goes, and the glow with it. Only a waypoint QuestReady
+-- set itself; another addon's waypoint (Completao's) stays, and so does its glow.
 function ns.ClearSelection()
     local t = ns.target
-    if not t then return end
+    if not t or not isOwnWaypoint(t) then return end
     if t.uid and TomTom and TomTom.RemoveWaypoint then
         pcall(TomTom.RemoveWaypoint, TomTom, t.uid)
     elseif C_Map.ClearUserWaypoint then
         pcall(C_Map.ClearUserWaypoint)
     end
+    ns.lastUserPoint = nil
     if ns.target == t then ns.target = nil; ns.UpdateHighlight() end
 end
 
@@ -460,7 +475,8 @@ end
 
 -- You picked another quest (the game's tracked quest changed) but nothing moved the waypoint,
 -- because that quest has no spot to point at: the old waypoint would stay behind. Clear it, so
--- the marked spot always belongs to what you picked last.
+-- the marked spot always belongs to what you picked last. Only a waypoint QuestReady set itself:
+-- another addon's waypoint (Completao's) is left alone.
 local lastTracked
 local function trackedQuestChanged()
     if not (C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID) then return end
@@ -468,7 +484,7 @@ local function trackedQuestChanged()
     if not q or q == 0 or q == lastTracked then lastTracked = q return end
     lastTracked = q
     local before = ns.target and ns.target.uid
-    if not before then return end
+    if not before or not isOwnWaypoint(ns.target) then return end
     ns.After(1.2, "staleSelection", function()
         if ns.target and ns.target.uid == before then ns.ClearSelection() end
     end)
