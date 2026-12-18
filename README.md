@@ -10,7 +10,7 @@ One addon for **World of Warcraft: Forever** (game version 1.60.1):
 - **Drop rates**: measured drop rates of quest items next to Questie's.
 - **Play time**: where your play time goes and what makes things take longer (`/playtime`).
 
-**Settings:** one window with a tab per subject: `/emberwake`, right-click the minimap button, or Options > AddOns > Emberwake. The world map's round Show button also has the marker switches.
+**Settings:** one window with a tab per subject: `/emberwake`, click the minimap button, or Options > AddOns > Emberwake. The world map's round Show button also has the marker switches.
 
 Requires [Questie](https://www.curseforge.com/wow/addons/questie). Works with TomTom, OpenMap and OpenMap - MiniMap when they are installed.
 

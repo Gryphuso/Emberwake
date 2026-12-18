@@ -42,7 +42,7 @@ check("Window", "sharedFilters", "Same filters in every view",
     function() return char().sharedFilters end, function(v) ns.char.sharedFilters = v or nil; ns.UI_FiltersChanged() end)
 check("Window", "minimap", "Show the minimap button",
     function() return ns.Minimap_IsShown() end, function(v) ns.Minimap_SetShown(v) end,
-    "Left-click: the quest chain window. Right-click: Emberwake's settings.")
+    "Emberwake's button. Left-click: Emberwake settings. Right-click: the quest chain window.")
 
 check("Quest log", "openWithQuestLog", "Open together with the game's quest log",
     function() return char().openWithQuestLog end, function(v) ns.char.openWithQuestLog = v or nil end)

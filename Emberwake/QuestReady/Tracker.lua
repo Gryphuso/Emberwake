@@ -1804,6 +1804,29 @@ local function buildPanel()
         GameTooltip:Show()
     end)
     bar.fold:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- (1.5.37) a book left of the fold button: opens the quest chain window
+    bar.chains = CreateFrame("Button", "QuestReadyTrackerChainsButton", bar)
+    bar.chains:SetSize(16, 16)
+    bar.chains:SetPoint("RIGHT", bar.fold, "LEFT", -4, 0)
+    bar.chains.icon = bar.chains:CreateTexture(nil, "ARTWORK")
+    bar.chains.icon:SetAllPoints()
+    bar.chains.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+    bar.chains.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local chl = bar.chains:CreateTexture(nil, "HIGHLIGHT")
+    chl:SetAllPoints()
+    chl:SetColorTexture(1, 1, 1, 0.2)
+    bar.chains:SetScript("OnClick", ns.Protect("trackerChains", function()
+        local chains = ns.Chains
+        if chains and not chains.waiting and type(chains.UI_Toggle) == "function" then chains.UI_Toggle()
+        else ns.Print("the quest chains are not running (/chains).") end
+    end))
+    bar.chains:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Quest chains", 1, 1, 1)
+        GameTooltip:AddLine("Opens or closes the quest chain window: every chain, its steps and your progress.", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    bar.chains:SetScript("OnLeave", function() GameTooltip:Hide() end)
     wheel(panel)
     -- (2.80) how many quests are out of view, above and below: scroll to see them
     panel.more = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -2136,10 +2159,27 @@ T.LayoutHeaders = T.Recolor
 
 
 -- The region button in the list's bar, left of the fold button
+local function chainsShown()
+    local chains = ns.Chains
+    return chains ~= nil and not chains.waiting and type(chains.UI_Toggle) == "function"
+end
+
 local function placeButton()
     if not (button and T.bar) then return end
+    local book = T.bar.chains
+    if book then book:SetShown(chainsShown()) end
     button:ClearAllPoints()
-    button:SetPoint("RIGHT", T.bar.fold, "LEFT", -4, 0)
+    button:SetPoint("RIGHT", (book and book:IsShown()) and book or T.bar.fold, "LEFT", -4, 0)
+end
+
+-- room for the region button between the bar's title and the buttons on the right (the title never moves)
+local function buttonRoom()
+    local bar = T.bar
+    local w = bar and bar.GetWidth and bar:GetWidth()
+    local tw = bar and bar.title and bar.title.GetStringWidth and bar.title:GetStringWidth()
+    if type(w) ~= "number" or type(tw) ~= "number" or w <= 0 then return 190 end
+    local right = 4 + 16 + 4 + ((bar.chains and chainsShown()) and 20 or 0)
+    return math.min(190, w - 6 - tw - 10 - right)
 end
 
 function T.UpdateButton()
@@ -2186,7 +2226,10 @@ function T.UpdateButton()
         button.text:SetTextColor(1, 0.82, 0)
     end
     button.text:SetText(long and "Regions and categories" or shownRegions()[1] or "No region")
-    button:SetWidth(math.min(190, (button.text:GetStringWidth() or 60) + 18))
+    local room = buttonRoom()
+    -- too long next to the title (the book takes room too): the short name
+    if long and (button.text:GetStringWidth() or 60) + 18 > room then button.text:SetText("Regions") end
+    button:SetWidth(math.min(room, (button.text:GetStringWidth() or 60) + 18))
     placeButton()
     button:Show()
 end

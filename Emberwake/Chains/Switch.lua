@@ -85,7 +85,7 @@ end
 function EmberwakeChains_TogglePreferences()
     if EW.Options then EW.Options.Toggle() end
 end
-BINDING_NAME_EMBERWAKECHAINS_TOGGLE = "Quest chains: open / close the window"
+BINDING_NAME_EMBERWAKECHAINS_TOGGLE = "Quest chains (quest progress): open / close"
 BINDING_NAME_EMBERWAKECHAINS_PREFS = "Emberwake settings: open / close"
 _G["BINDING_NAME_CLICK EmberwakeChainsTargetButton:LeftButton"] = "Quest chains: target quest creatures and turn-in NPCs"
 

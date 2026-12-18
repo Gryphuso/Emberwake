@@ -33,6 +33,9 @@ for k, v in pairs({ level = 20, race = "Human", class = "MAGE", faction = "Allia
 LOADED = { Questie = true }
 ATLASES = { QuestNormal = true, QuestTurnin = true }
 REP_OK = true
+-- (1.5.38) saved from before: the quest chain window opened together with the quest log
+EmberwakeChainsCharDB = { openWithQuestLog = true, perCharacter = true }
+EmberwakeChainsDB = { shared = { openWithQuestLog = true } }
 local EW = {}
 local failed = {}
 for _, f in ipairs(files) do
@@ -48,6 +51,40 @@ check(EW.ready, "the quest part got ready")
 check(Emberwake_VERSION and Emberwake_VERSION == EW.VERSION, "one version for the whole addon (the quest part has none of its own)")
 local toc = io.open(ROOT .. "/Emberwake.toc"):read("*a")
 check(toc:find("## Version: " .. Emberwake_VERSION:gsub("%.", "%%."), 1) ~= nil, "Emberwake.toc and Main.lua have the same version")
+
+section("(1.5.38) the quest chains no longer open with the quest log; a key and a tracker button open them")
+check(EmberwakeChainsCharDB.openWithQuestLog == nil and EmberwakeChainsDB.shared.openWithQuestLog == nil, "opening together with the quest log (L) is switched off once")
+EmberwakeChainsCharDB.openWithQuestLog = true
+EW.Chains.InitSettings()
+check(EmberwakeChainsCharDB.openWithQuestLog == true, "only once: switched on again on the settings page, it stays on")
+EmberwakeChainsCharDB.openWithQuestLog = nil
+check(BINDING_NAME_EMBERWAKECHAINS_TOGGLE:find("Quest chains", 1, true) and type(EmberwakeChains_Toggle) == "function", "a key binding for the quest chain window")
+-- (the chain window itself is tested in tools/chains; here: does each way in reach it?
+-- This mock can't build that window, so the toggle is counted instead.)
+local realToggle, toggles = EW.Chains.UI_Toggle, 0
+EW.Chains.UI_Toggle = function() toggles = toggles + 1 end
+EmberwakeChains_Toggle()
+check(toggles == 1, "the key opens or closes the quest chain window")
+EW.db.trackerMode = true; EW.SettingChanged("trackerMode"); ADVANCE(2)
+local book = rawget(_G, "QuestReadyTrackerChainsButton")
+if check(book ~= nil and book:IsShown(), "the quest list's bar has the quest chains book") then
+    book:Click()
+    check(toggles == 2, "a click on it opens the quest chain window")
+end
+EW.db.trackerMode = false; EW.SettingChanged("trackerMode"); ADVANCE(2)
+
+local mm = rawget(_G, "EmberwakeChainsMinimapButton")
+if check(mm ~= nil, "the minimap button exists") then
+    if EW.Options.IsShown() then EW.Options.Toggle() end
+    mm:Click("LeftButton")
+    check(EW.Options.IsShown(), "a left-click on the minimap button opens the Emberwake settings")
+    mm:Click("LeftButton")
+    check(not EW.Options.IsShown(), "a second left-click closes them")
+    local before = toggles
+    mm:Click("RightButton")
+    check(toggles == before + 1 and not EW.Options.IsShown(), "a right-click opens the quest chain window")
+end
+EW.Chains.UI_Toggle = realToggle
 
 section("the settings window has every part's rows")
 local O = EW.Options

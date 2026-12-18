@@ -8,7 +8,7 @@ local O = EW.Options
 local function call(fn, ...) if type(fn) == "function" then return pcall(fn, ...) end end
 local function slash(key, msg) local list = rawget(_G, "SlashCmdList") return call(list and list[key], msg or "") end
 
-local COMMANDS = "/emberwake  settings (also the right-click on the minimap button)\n"
+local COMMANDS = "/emberwake  settings (also a left-click on the minimap button)\n"
     .. "/emberwake hidden  hidden quests      /emberwake why <questID>  why a quest has no marker\n"
     .. "/emberwake report  status and errors for a bug report\n"
     .. "/chains  quest chains      /playtime  play time report      /idle  idle time in chat\n"

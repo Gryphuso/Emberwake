@@ -45,6 +45,16 @@ function ns.InitSettings()
         end
         EmberwakeChainsCharDB.perCharacter = true
     end
+    -- (1.5.37, Sven) the window no longer opens together with the game's quest log (L): switched off once, for
+    -- every character and the shared settings; it can be switched on again on the Quest chains page
+    if not EmberwakeChainsCharDB.ewQuestLogOff then
+        EmberwakeChainsCharDB.openWithQuestLog = nil
+        EmberwakeChainsCharDB.ewQuestLogOff = true
+    end
+    if not EmberwakeChainsDB.shared.ewQuestLogOff then
+        EmberwakeChainsDB.shared.openWithQuestLog = nil
+        EmberwakeChainsDB.shared.ewQuestLogOff = true
+    end
     ns.char = setmetatable({}, {
         __index = function(_, key)
             if SWITCHABLE[key] then return activeStore()[key] end

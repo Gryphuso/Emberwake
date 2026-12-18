@@ -283,6 +283,34 @@ ns.Tracker.ToggleRegion(ZONE); ADVANCE(2)
 check(watches() == "" and bar.none._shown and bar.none._text:find("No quests", 1, true), "nothing listed: the bar says so: " .. tostring(bar.none._text))
 ns.Tracker.ToggleRegion(ZONE); ADVANCE(2)
 check(watches() == "104,102,101,103" and not bar.none._shown, "back")
+
+section("(1.5.38) a book in the bar opens the quest chains")
+do
+    local ns = CUR
+    check(not bar.chains:IsShown(), "no quest chains running: no book")
+    local toggled = 0
+    ns.Chains = { UI_Toggle = function() toggled = toggled + 1 end }
+    ns.Tracker.UpdateButton()
+    check(bar.chains:IsShown() and select(2, QuestReadyTrackerButton:GetPoint(1)) == bar.chains, "chains running: the book sits left of the fold button, the region button left of the book")
+    bar.chains:Click()
+    check(toggled == 1, "a click opens the quest chain window")
+    ns.Chains.waiting = true; ns.Tracker.UpdateButton()
+    check(not bar.chains:IsShown(), "Completao still on (chains waiting): no book")
+    ns.Chains.waiting = nil
+    -- a narrow bar: the long label would run into the title, so the short one is used
+    local w, gw = bar._w, bar.title.GetStringWidth
+    bar._w = 200
+    bar.title.GetStringWidth = function() return 60 end
+    local sw = QuestReadyTrackerButton.text.GetStringWidth
+    QuestReadyTrackerButton.text.GetStringWidth = function(self) return #(self._text or "") * 7 end
+    ns.Tracker.UpdateButton()
+    check(QuestReadyTrackerButton.text._text == "Regions", "not enough room: the button says just Regions (" .. tostring(QuestReadyTrackerButton.text._text) .. ")")
+    bar._w, bar.title.GetStringWidth, QuestReadyTrackerButton.text.GetStringWidth = w, gw, sw
+    ns.Chains = nil
+    ns.Tracker.UpdateButton()
+    check(QuestReadyTrackerButton.text._text == "Regions and categories" and select(2, QuestReadyTrackerButton:GetPoint(1)) == bar.fold, "back as before")
+    noErrors("chains book")
+end
 noErrors("bar")
 
 section("the list stays short")
