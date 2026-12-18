@@ -1626,18 +1626,12 @@ local function createFrame()
     -- window's width (layoutToolbar, below).
     local toolbarLeft = mainLeft()
     local toolbarItems = {}
-    local box = T.CreateSearchBox(body, 200, ns.L["Search by title"])
+    local box = T.CreateSearchBox(body, 200, ns.L["Search all quests"])
     searchBox = box
     toolbarItems[#toolbarItems + 1] = { frame = box, w = 200, h = 24, dy = 0 }
-    -- only a change by the player counts: the game also tells of the box being emptied by the addon (opening a quest),
-    -- and later than that, which would undo the chain view just opened
-    box:HookScript("OnTextChanged", function(self, userInput)
-        local text = strtrim(self:GetText() or ""):lower()
-        if text == searchText then return end
-        searchText = text
-        if userInput then focusChain = nil end
-        ns.RequestRefresh()
-    end)
+    -- (1.5.32) the box searches every quest, in a list that drops down under it (ns.QuickSearch_Attach, at the end of this file); it no longer
+    -- filters the tree on show
+    if ns.QuickSearch_Attach then ns.QuickSearch_Attach(box) end
 
     -- The filters live in a "Filters" drop-down next to the search box (FilterMenu.lua).
     -- (the same menu, store and words as in every table: Filters.lua)
@@ -2124,13 +2118,53 @@ local function createFrame()
         showZoom()
     end
 
-    -- centers a tree quest in the view (search results)
-    function frame.scrollToQuest(id)
-        local p = nodePos[id]
-        if not p then return end
-        local cx, cy = offX + (p.x + NODE_W / 2) * zoom, offY + (p.y + NODE_H / 2) * zoom
-        scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
+    -- centers a tree quest in the view (search results). (1.5.33) Exactly: it measures where the quest's button really
+    -- is on screen against the middle of the view and scrolls by the difference, and does that again for a moment
+    -- after (the next frames, a new scroll range, the view resized by the details panel), since the scroll frame takes
+    -- the tree's new size a frame late and used to cut the scroll short. A drag or the wheel ends it.
+    local function centerNow(id)
+        local b
+        for _, nb in ipairs(mainTreeView.nodeButtons or {}) do
+            if nb.quest and nb.quest.id == id and nb:IsShown() then b = nb break end
+        end
+        local x, y = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
+        local bx, by, vx, vy
+        if b then
+            local ok
+            ok, bx, by = pcall(b.GetCenter, b)
+            if not ok then bx = nil end
+            ok, vx, vy = pcall(treeScroll.GetCenter, treeScroll)
+            if not ok then vx = nil end
+        end
+        if type(bx) == "number" and type(by) == "number" and type(vx) == "number" and type(vy) == "number" then
+            local bs, vs = b:GetEffectiveScale(), treeScroll:GetEffectiveScale()
+            scrollTo(treeScroll, x + (bx * bs - vx * vs) / vs, y - (by * bs - vy * vs) / vs)
+        else
+            local p = nodePos[id]
+            if not p then return end
+            local cx, cy = offX + (p.x + NODE_W / 2) * zoom, offY + (p.y + NODE_H / 2) * zoom
+            scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
+        end
     end
+    local function centerPending()
+        local c = treeScroll.centerTarget
+        if not c then return end
+        if GetTime and GetTime() - c[2] > 0.6 then treeScroll.centerTarget = nil return end
+        centerNow(c[1])
+    end
+    function frame.scrollToQuest(id)
+        if not nodePos[id] then return end
+        treeScroll.zoomTarget = nil
+        treeScroll.centerTarget = { id, GetTime and GetTime() or 0 }
+        centerNow(id)
+        if C_Timer then
+            C_Timer.After(0, centerPending)
+            C_Timer.After(0.1, centerPending)
+            C_Timer.After(0.3, centerPending)
+        end
+    end
+    treeScroll:HookScript("OnScrollRangeChanged", centerPending)
+    treeScroll:HookScript("OnSizeChanged", function() if C_Timer then C_Timer.After(0, centerPending) end end)
 
     -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is. (1.5.5) Smoothly: the zoom glides there
     -- in a short animation (a wheel turned on during it heads further). While it glides only the canvas' scale and the
@@ -2205,6 +2239,7 @@ local function createFrame()
         end
     end)
     treeScroll:SetScript("OnMouseWheel", function(self, delta)
+        self.centerTarget = nil
         local x, y = self:GetHorizontalScroll(), self:GetVerticalScroll()
         if IsShiftKeyDown() then
             scrollTo(self, x - delta * 60, y)
@@ -2297,6 +2332,7 @@ local function createFrame()
     treeScroll:EnableMouse(true)
     treeScroll:RegisterForDrag("LeftButton")
     function frame.startPan()
+        treeScroll.centerTarget = nil
         dragger.startX, dragger.startY = GetCursorPosition()
         dragger.startH, dragger.startV = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
         dragger:Show()
@@ -2422,3 +2458,186 @@ ns.UI_QuestLogChanged = onQuestLogToggled
 if ToggleQuestLog then hooksecurefunc("ToggleQuestLog", onQuestLogToggled) end
 local logFrame = QuestLogFrame or WorldMapFrame
 if logFrame then logFrame:HookScript("OnHide", onQuestLogToggled) end
+
+-- (1.5.32) the search box above the tree: every quest, in a list that drops down under it
+do
+
+-- (1.5.32) The search box above the tree searches every quest of the addon (every zone, dungeon, raid, class...):
+-- while you type, a list of matching quests drops down under it (icon, title, level, where it is). A click on one, or
+-- Enter on the one lit (arrow keys move it), opens its tree with the quest picked in its chain (ns.UI_OpenQuest).
+-- ns.QuickSearch_Attach(box) is called for the toolbar box (above, in createFrame); the box no longer filters the tree itself.
+
+local MAX_ROWS, ROW_H, LIST_W, MIN_CHARS = 12, 22, 420, 2
+
+-- the quests meant for this character, once each (as the Search tab has them), with their lowercase titles
+local candidates, candidatesKey
+local function allQuests()
+    local key = #ns.entryList .. ":" .. tostring(ns.char and ns.char.filters and ns.char.filters.otherFaction)
+    if candidates and candidatesKey == key then return candidates end
+    candidates, candidatesKey = {}, key
+    local seen = {}
+    for _, d in ipairs(ns.entryList) do
+        for _, q in ipairs(d.quests or {}) do
+            if not seen[q.id] then
+                seen[q.id] = true
+                local ok, visible = pcall(ns.QuestVisible, q, nil)
+                if not ok or visible then candidates[#candidates + 1] = { q = q, d = d } end
+            end
+        end
+    end
+    return candidates
+end
+
+local lowerTitles = {}
+local function lowerTitle(q)
+    local t = lowerTitles[q.id]
+    if t then return t end
+    local live = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q.id)
+    if live and live ~= "" then
+        lowerTitles[q.id] = live:lower()
+        return lowerTitles[q.id]
+    end
+    return (q.name or ""):lower()
+end
+
+-- the quests whose title holds `needle`: the ones that start with it first, then by level
+local function find(needle)
+    local found = {}
+    for _, c in ipairs(allQuests()) do
+        local title = lowerTitle(c.q)
+        local at = title:find(needle, 1, true)
+        if not at and c.q.name then at = c.q.name:lower():find(needle, 1, true) end
+        if at then found[#found + 1] = { q = c.q, d = c.d, starts = at == 1 } end
+    end
+    table.sort(found, function(a, b)
+        if a.starts ~= b.starts then return a.starts end
+        local la, lb = a.q.level or a.q.minLevel or 0, b.q.level or b.q.minLevel or 0
+        if la ~= lb then return la < lb end
+        return (a.q.name or "") < (b.q.name or "")
+    end)
+    return found
+end
+
+local function statusIcon(q)
+    local ok, status = pcall(ns.QuestStatus, q)
+    if not ok then return "available" end
+    if status == "active" and ns.IsReadyToTurnIn and ns.IsReadyToTurnIn(q.id) then return "ready" end
+    local looks = ns.TREE_LOOKS or {}
+    return looks[status] and looks[status].icon or "available"
+end
+
+function ns.QuickSearch_Attach(box)
+    local list = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    list:SetFrameStrata("DIALOG")
+    list:SetToplevel(true)
+    list:SetClampedToScreen(true)
+    list:SetWidth(LIST_W)
+    list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
+    T.EmberBox(list)
+    list:EnableMouse(true)
+    list:Hide()
+    local rows, shown, lit = {}, {}, 1
+    local more = T.Text(list, "small", "muted")
+    more:SetPoint("BOTTOMLEFT", 10, 6)
+    more:SetJustifyH("LEFT")
+
+    local function open(r)
+        if not r then return end
+        list:Hide()
+        box:ClearFocus()
+        ns.UI_OpenQuest(r.d.id, r.q.id)
+    end
+    local function light()
+        for i, row in ipairs(rows) do row.lit:SetShown(i == lit and row:IsShown()) end
+    end
+    local function getRow(i)
+        local row = rows[i]
+        if row then return row end
+        row = CreateFrame("Button", nil, list)
+        row:SetHeight(ROW_H)
+        row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ROW_H)
+        row:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * ROW_H)
+        row.lit = row:CreateTexture(nil, "BACKGROUND")
+        row.lit:SetAllPoints()
+        row.lit:SetColorTexture(1, 0.82, 0.2, 0.14)
+        row.lit:Hide()
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(14, 14)
+        row.icon:SetPoint("LEFT", 6, 0)
+        row.where = T.Text(row, "small", "muted")
+        row.where:SetPoint("RIGHT", -6, 0)
+        row.where:SetJustifyH("RIGHT")
+        row.where:SetWidth(150)
+        row.where:SetWordWrap(false)
+        row.title = T.Text(row, "body")
+        row.title:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+        row.title:SetPoint("RIGHT", row.where, "LEFT", -8, 0)
+        row.title:SetJustifyH("LEFT")
+        row.title:SetWordWrap(false)
+        row:SetScript("OnEnter", function() lit = i light() end)
+        row:SetScript("OnClick", function() open(shown[i]) end)
+        rows[i] = row
+        return row
+    end
+
+    local function update()
+        local text = strtrim(box:GetText() or ""):lower()
+        if #text < MIN_CHARS then list:Hide() return end
+        local found = find(text)
+        for k in pairs(shown) do shown[k] = nil end
+        for i = 1, math.min(MAX_ROWS, #found) do shown[i] = found[i] end
+        for i, row in ipairs(rows) do row:SetShown(shown[i] ~= nil) end
+        local n = #shown
+        if n == 0 then
+            more:SetText(ns.L["No quests match the filters."] or "No quests found")
+        elseif #found > n then
+            more:SetText(("+%d more: type more of the title"):format(#found - n))
+        else
+            more:SetText("")
+        end
+        for i, r in ipairs(shown) do
+            local row = getRow(i)
+            row:Show()
+            ns.SetTreeIcon(row.icon, statusIcon(r.q))
+            local level = r.q.level or r.q.minLevel
+            local title = ns.QuestTitle(r.q.id, r.q.name) or r.q.name or ""
+            row.title:SetText(level and ("[%d] %s"):format(level, title) or title)
+            if level and ns.QuestLevelColorRGB then
+                local cr, cg, cb = ns.QuestLevelColorRGB(level)
+                row.title:SetTextColor(cr, cg, cb)
+            else
+                row.title:SetTextColor(1, 0.82, 0)
+            end
+            row.where:SetText(ns.EntryName and ns.EntryName(r.d) or r.d.name or "")
+        end
+        local extra = (more:GetText() or "") ~= "" and 20 or 4
+        list:SetHeight(8 + n * ROW_H + extra)
+        lit = math.min(math.max(1, lit), math.max(1, n))
+        light()
+        list:Show()
+    end
+
+    box:HookScript("OnTextChanged", function(_, userInput)
+        if userInput then lit = 1 end
+        update()
+    end)
+    box:HookScript("OnEditFocusGained", update)
+    -- (a click on the list takes the focus from the box first: it hides a moment later, unless the mouse is on it)
+    box:HookScript("OnEditFocusLost", function()
+        C_Timer.After(0.25, function()
+            if not box:HasFocus() and not list:IsMouseOver() then list:Hide() end
+        end)
+    end)
+    box:HookScript("OnEnterPressed", function() if list:IsShown() then open(shown[lit]) end end)
+    box:HookScript("OnEscapePressed", function() list:Hide() end)
+    box:HookScript("OnHide", function() list:Hide() end)
+    if box.SetAltArrowKeyMode then box:SetAltArrowKeyMode(false) end
+    box:HookScript("OnArrowPressed", function(_, key)
+        if not list:IsShown() or #shown == 0 then return end
+        if key == "DOWN" then lit = lit % #shown + 1 elseif key == "UP" then lit = (lit - 2) % #shown + 1 end
+        light()
+    end)
+    box.quickList = list
+    return list
+end
+end
