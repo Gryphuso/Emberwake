@@ -1,11 +1,8 @@
--- (PlayTime: part of Emberwake. Skipped if the old stand-alone PlayTime addon is loaded too.)
-do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  if type(f) == "function" then local ok, a = pcall(f, "PlayTime") if ok and a then return end end end
 -- PlayTime: tracks where your play time goes (fighting, travelling, idle, dead, errands, quests ...)
 -- and explains in a report what makes things take longer. /playtime opens the report, /idle prints idle time.
 -- Data is kept per character in EmberwakePlayTimeDB. Tracking starts when the addon is installed:
 -- time from before that can't be recovered.
-local ADDON = ...
+local ADDON, EW = ...
 local ns = {}
 local VERSION = "1.1.1"
 local DB_NAME = "EmberwakePlayTimeDB"
@@ -1105,7 +1102,7 @@ ns.ShowReport = showReport
 
 ---------------------------------------------------------------------------------------------------
 -- slash commands
-local function say(s) print("|cffff9933Emberwake|r " .. s) end
+local function say(s) print("|cffff9933Emberwake|r: " .. s) end
 
 local function idleLine()
     if not char then return end
@@ -1115,6 +1112,41 @@ local function idleLine()
         fmt(cat(sess, "idle")), fmt(sess.secs), clock(char.since or 0), fmt(cat(t, "idle")), fmt(t.secs), pct(cat(t, "idle"), t.secs)))
 end
 ns.idleLine = idleLine
+
+-- the Play time page of Emberwake's settings
+if EW and EW.Options then
+    local O = EW.Options
+    local function mins(v) if v < 60 then return v .. " s" end return (v % 60 == 0) and ((v / 60) .. " min") or ("%.1f min"):format(v / 60) end
+    O.Add("playtime", "Play time", { kind = "note", id = "pt.about",
+        text = "Emberwake keeps track of where your play time goes (fighting, travel, idle, deaths, errands, quests) and explains in a report what makes things take longer." })
+    O.Add("playtime", "Play time", { kind = "buttons", id = "pt.buttons", buttons = {
+        { "Open the report", function() showReport() end, "/playtime" },
+        { "Idle time in chat", function() idleLine() end, "/idle" },
+        { "Save for sharing", function() if db then db.lastReport = ns.PlainReport() say("report saved; it is written to WTF\\...\\SavedVariables\\Emberwake.lua at the next /reload or logout.") end end,
+            "Writes the report as plain text into Emberwake's saved file at the next /reload or logout." },
+    } })
+    O.Add("playtime", "What counts as idle", { kind = "slider", id = "pt.idleAfter", label = "Standing still counts as idle after",
+        tip = "Time without any key press or mouse click before it counts as idle.",
+        min = 20, max = 900, step = 10, fmt = mins,
+        get = function() return idleAfter() end, set = function(v) if db then db.idleAfter = v end end })
+    O.Add("playtime", "What counts as idle", { kind = "slider", id = "pt.wanderAfter", label = "Walking around a small area counts as idle after",
+        tip = "Moving around within about 50 yards without fighting, looting, questing or anything else counts as idle after this long.",
+        min = 60, max = 1800, step = 30, fmt = mins,
+        get = function() return wanderAfter() end, set = function(v) if db then db.wanderAfter = v end end })
+    local armed = 0
+    O.Add("playtime", "Reset", { kind = "buttons", id = "pt.reset", buttons = {
+        { "Wipe this character's play time", function(b)
+            local now = GetTime and GetTime() or 0
+            if now - armed > 5 then
+                armed = now
+                say("click the button again within 5 seconds to wipe all play time data of this character.")
+                return
+            end
+            armed = 0
+            SlashCmdList.EMBERWAKEPLAYTIME("reset confirm")
+        end, "Click twice. Wipes everything PlayTime recorded for this character." },
+    } })
+end
 
 SLASH_EMBERWAKEPLAYTIME1 = "/playtime"
 SlashCmdList.EMBERWAKEPLAYTIME = function(msg)

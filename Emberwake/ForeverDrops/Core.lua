@@ -1,12 +1,9 @@
--- (ForeverDrops: part of Emberwake. Skipped if the old stand-alone ForeverDrops addon is loaded too.)
-do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  if type(f) == "function" then local ok, a = pcall(f, "ForeverDrops") if ok and a then return end end end
 -- ForeverDrops: records kills and loot on WoW Forever, so real drop rates can be measured.
 -- Each install gets its own ID; the save file (SavedVariables\Emberwake.lua) is compact and
 -- can be sent back, merged by tools/merge.py, and bundled into Shared.lua of the next version.
-local ADDON = ...
+local ADDON, EW = ...
+if EW and EW.OldAddonLoaded and EW.OldAddonLoaded("ForeverDrops") then return end
 local ns = {}
-ns = ns or {}
 ns.VERSION = "1.0.1"
 ns.FORMAT = 1
 
@@ -449,7 +446,7 @@ end
 ---------------------------------------------------------------------------
 -- Status / slash
 ---------------------------------------------------------------------------
-local function say(msg) print("|cFF4FC3F7Emberwake|r " .. msg) end
+local function say(msg) print("|cffff9933Emberwake|r: " .. msg) end
 ns.say = say
 
 function ns.Counts()
@@ -491,6 +488,20 @@ local function targetReport()
     any = true
   end
   if not any then say("  no quest-item data yet") end
+end
+
+-- the Drop rates page of Emberwake's settings
+if EW and EW.Options then
+  local O = EW.Options
+  O.Add("drops", "Drop rates", { kind = "note", id = "fd.about",
+    text = "Emberwake writes down which quest items drop from the mobs you kill, and shows the drop rate it measured next to Questie's in the mob's tooltip." })
+  O.Add("drops", "Drop rates", { kind = "check", id = "fd.tooltip", label = "Measured drop rates in mob tooltips",
+    get = function() return DB ~= nil and DB.tooltip ~= false end,
+    set = function(on) if DB then DB.tooltip = on and true or false end end })
+  O.Add("drops", "Drop rates", { kind = "buttons", id = "fd.buttons", buttons = {
+    { "Status in chat", function() status() end, "How many kills and drops are recorded (/fdrops)." },
+    { "Target's drops in chat", function() targetReport() end, "What your target dropped so far (/fdrops target)." },
+  } })
 end
 
 SLASH_FOREVERDROPS1 = "/fdrops"
