@@ -2118,13 +2118,53 @@ local function createFrame()
         showZoom()
     end
 
-    -- centers a tree quest in the view (search results)
-    function frame.scrollToQuest(id)
-        local p = nodePos[id]
-        if not p then return end
-        local cx, cy = offX + (p.x + NODE_W / 2) * zoom, offY + (p.y + NODE_H / 2) * zoom
-        scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
+    -- centers a tree quest in the view (search results). (1.5.33) Exactly: it measures where the quest's button really
+    -- is on screen against the middle of the view and scrolls by the difference, and does that again for a moment
+    -- after (the next frames, a new scroll range, the view resized by the details panel), since the scroll frame takes
+    -- the tree's new size a frame late and used to cut the scroll short. A drag or the wheel ends it.
+    local function centerNow(id)
+        local b
+        for _, nb in ipairs(mainTreeView.nodeButtons or {}) do
+            if nb.quest and nb.quest.id == id and nb:IsShown() then b = nb break end
+        end
+        local x, y = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
+        local bx, by, vx, vy
+        if b then
+            local ok
+            ok, bx, by = pcall(b.GetCenter, b)
+            if not ok then bx = nil end
+            ok, vx, vy = pcall(treeScroll.GetCenter, treeScroll)
+            if not ok then vx = nil end
+        end
+        if type(bx) == "number" and type(by) == "number" and type(vx) == "number" and type(vy) == "number" then
+            local bs, vs = b:GetEffectiveScale(), treeScroll:GetEffectiveScale()
+            scrollTo(treeScroll, x + (bx * bs - vx * vs) / vs, y - (by * bs - vy * vs) / vs)
+        else
+            local p = nodePos[id]
+            if not p then return end
+            local cx, cy = offX + (p.x + NODE_W / 2) * zoom, offY + (p.y + NODE_H / 2) * zoom
+            scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
+        end
     end
+    local function centerPending()
+        local c = treeScroll.centerTarget
+        if not c then return end
+        if GetTime and GetTime() - c[2] > 0.6 then treeScroll.centerTarget = nil return end
+        centerNow(c[1])
+    end
+    function frame.scrollToQuest(id)
+        if not nodePos[id] then return end
+        treeScroll.zoomTarget = nil
+        treeScroll.centerTarget = { id, GetTime and GetTime() or 0 }
+        centerNow(id)
+        if C_Timer then
+            C_Timer.After(0, centerPending)
+            C_Timer.After(0.1, centerPending)
+            C_Timer.After(0.3, centerPending)
+        end
+    end
+    treeScroll:HookScript("OnScrollRangeChanged", centerPending)
+    treeScroll:HookScript("OnSizeChanged", function() if C_Timer then C_Timer.After(0, centerPending) end end)
 
     -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is. (1.5.5) Smoothly: the zoom glides there
     -- in a short animation (a wheel turned on during it heads further). While it glides only the canvas' scale and the
@@ -2199,6 +2239,7 @@ local function createFrame()
         end
     end)
     treeScroll:SetScript("OnMouseWheel", function(self, delta)
+        self.centerTarget = nil
         local x, y = self:GetHorizontalScroll(), self:GetVerticalScroll()
         if IsShiftKeyDown() then
             scrollTo(self, x - delta * 60, y)
@@ -2291,6 +2332,7 @@ local function createFrame()
     treeScroll:EnableMouse(true)
     treeScroll:RegisterForDrag("LeftButton")
     function frame.startPan()
+        treeScroll.centerTarget = nil
         dragger.startX, dragger.startY = GetCursorPosition()
         dragger.startH, dragger.startV = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
         dragger:Show()

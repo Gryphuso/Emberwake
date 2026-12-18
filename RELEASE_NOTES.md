@@ -1,3 +1,4 @@
+- 1.5.33: picking a quest in the search list puts its button exactly in the middle of the chain window
 - 1.5.32: the search box above the quest tree searches all quests, with a list of results; a click opens the quest in its chain (built on 1.5.31: 1.5.8 cards, tint, fishing, tracker fixes)
 - 1.5.25: new card drawing from 1.5.8: the card's face in screen pixels (pixel-exact edge, text shrinks in whole pixels, full card fades in), pixel-exact chain lines
 - 1.5.24: quest tree cards back as in 1.5.21 (1.5.22/1.5.23 edge and title changes undone)
