@@ -914,12 +914,16 @@ local function header(i)
         h.close:SetAlpha(0.75)
         h.close:SetScript("OnClick", ns.Protect("trackerRemove", function(self)
             local region = self:GetParent().region
-            if region and isShown(region) then T.ToggleRegion(region) end
+            if region then T.RemoveRegion(region) end
         end))
         h.close:SetScript("OnEnter", function(self)
             self:SetAlpha(1)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:AddLine("Take this region out of the list", 1, 1, 1)
+            local region = self:GetParent().region
+            if region and not isShown(region) then
+                GameTooltip:AddLine("Its quests here were tracked one by one (or selected): they stop being tracked.", 1, 0.82, 0, true)
+            end
             GameTooltip:Show()
         end)
         h.close:SetScript("OnLeave", function(self) self:SetAlpha(0.75); GameTooltip:Hide() end)
@@ -1146,6 +1150,19 @@ function T.StopTracking(id)
     if q and (isShown(q.region) or (q.place and isShown(q.place))) then s.untracked[id] = true end
     if superTracked() == id then setArrow(newestActive(id)) end
     sync()
+end
+
+-- (2.91) The cross on a region's name: a ticked region is unticked; a region that is only listed
+-- because you tracked some of its quests by hand (or selected one) loses those quests instead
+function T.RemoveRegion(region)
+    if type(region) ~= "string" then return false end
+    if isShown(region) then T.ToggleRegion(region) return true end
+    local ids = {}
+    for _, r in ipairs(T.rows or {}) do
+        if r.region == region and type(r.id) == "number" then ids[#ids + 1] = r.id end
+    end
+    for _, id in ipairs(ids) do T.StopTracking(id) end
+    return #ids > 0
 end
 
 -- what the game knows about a quest's own item (the button in the tracker), or nil
@@ -1978,7 +1995,7 @@ function T.Render()
                 for k, n in ipairs(order) do if n == region then place = k end end
                 h.up:SetShown(place ~= nil and place > 1)
                 h.down:SetShown(place ~= nil and place < count)
-                h.close:SetShown(isShown(region))      -- not for the region of a merely selected or pinned quest
+                h.close:Show()                         -- (2.91) on every region, also one of only pinned or selected quests
                 h:Show()
                 y = y + NAME_ROOM
             end

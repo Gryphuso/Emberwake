@@ -81,9 +81,7 @@ local holder
 -- centered in it (offX, offY: where the canvas starts, in the view's units). Bigger, it starts at the top-left.
 local offX, offY = 0, 0
 ns.treeGoHome = true -- the first tree drawn starts at its top
--- (1.5.14) mode "grow": the holder's new size and offX/offY worked out, the holder only made bigger (never smaller)
--- and the canvas left where it is (the zoom's settling, below, finishes it a frame later)
-local function syncHolder(mode)
+local function syncHolder()
     if not holder then return end
     local scale = canvas:GetScale() or 1
     local cw, ch = canvas:GetWidth() * scale, canvas:GetHeight() * scale
@@ -95,14 +93,9 @@ local function syncHolder(mode)
     local mx, my = math.floor(vw), math.floor(vh)
     local w = math.max(cw, vw) + 2 * mx
     local h = math.max(ch, vh) + 2 * my
+    holder:SetSize(math.max(1, w), math.max(1, h))
     offX, offY = (w - cw) / 2, (h - ch) / 2
     ns.TREE_HOME_X, ns.TREE_HOME_Y = mx, my
-    if mode == "grow" then
-        holder:SetSize(math.max(1, w, holder:GetWidth() or 0), math.max(1, h, holder:GetHeight() or 0))
-        return
-    end
-    holder:SetSize(math.max(1, w), math.max(1, h))
-    if view then view.canvasAt = nil end
     canvas:ClearAllPoints()
     canvas:SetPoint("TOPLEFT", holder, "TOPLEFT", offX / scale, -offY / scale)
     if ns.treeGoHome and view then
@@ -1633,18 +1626,12 @@ local function createFrame()
     -- window's width (layoutToolbar, below).
     local toolbarLeft = mainLeft()
     local toolbarItems = {}
-    local box = T.CreateSearchBox(body, 200, ns.L["Search by title"])
+    local box = T.CreateSearchBox(body, 200, ns.L["Search all quests"])
     searchBox = box
     toolbarItems[#toolbarItems + 1] = { frame = box, w = 200, h = 24, dy = 0 }
-    -- only a change by the player counts: the game also tells of the box being emptied by the addon (opening a quest),
-    -- and later than that, which would undo the chain view just opened
-    box:HookScript("OnTextChanged", function(self, userInput)
-        local text = strtrim(self:GetText() or ""):lower()
-        if text == searchText then return end
-        searchText = text
-        if userInput then focusChain = nil end
-        ns.RequestRefresh()
-    end)
+    -- (1.5.32) the box searches every quest, in a list that drops down under it (ns.QuickSearch_Attach, at the end of this file); it no longer
+    -- filters the tree on show
+    if ns.QuickSearch_Attach then ns.QuickSearch_Attach(box) end
 
     -- The filters live in a "Filters" drop-down next to the search box (FilterMenu.lua).
     -- (the same menu, store and words as in every table: Filters.lua)
@@ -1932,14 +1919,11 @@ local function createFrame()
     holder:SetSize(1, 1)
     mainTreeView = ns.NewTreeView(holder, {
         -- a click on a node: enters its chain if it has one, toggles its details, scrolls it into view
-        -- (1.5.18) the clicked quest stays where it is on screen while the tree around it changes (it used to be
-        -- centered: the tree jumped away, in two steps)
         onClick = function(quest)
-            local spot = frame.questSpot and frame.questSpot(quest.id)
-            ns.UI_EnterChain(quest)
+            local entered = ns.UI_EnterChain(quest)
             ns.Detail_Toggle(quest)
             ns.UI_Refresh()
-            if spot and frame.keepQuestAt then frame.keepQuestAt(quest.id, spot) end
+            if entered and frame.scrollToQuest then frame.scrollToQuest(quest.id) end
         end,
         -- dragging a node pans the view, same as dragging the background
         onDragStart = function() if frame.startPan then frame.startPan() end end,
@@ -2142,27 +2126,6 @@ local function createFrame()
         scrollTo(treeScroll, cx - treeScroll:GetWidth() / 2, cy - treeScroll:GetHeight() / 2)
     end
 
-    -- (1.5.18) where quest `id` is in the view now ({ x, y } from the view's top-left), and putting it back there
-    -- after a redraw: the scroll set at once and again a frame later (the game can keep the old scroll range for a
-    -- frame after the tree changed size)
-    function frame.questSpot(id)
-        local p = nodePos[id]
-        if not p then return nil end
-        if frame.settleZoomNow then frame.settleZoomNow() end -- (a zoom under way is finished first)
-        return { offX + p.x * zoom - treeScroll:GetHorizontalScroll(), offY + p.y * zoom - treeScroll:GetVerticalScroll() }
-    end
-    function frame.mainTreeViewButtons() return mainTreeView.nodeButtons end -- (for the tests)
-    function frame.keepQuestAt(id, spot)
-        local function put()
-            local p = nodePos[id]
-            if not p then return end
-            if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
-            scrollTo(treeScroll, offX + p.x * zoom - spot[1], offY + p.y * zoom - spot[2])
-        end
-        put()
-        if C_Timer and C_Timer.After then C_Timer.After(0, function() if not frame.panning then put() end end) end
-    end
-
     -- Zooms to `newZoom` keeping the point at (cx, cy) of the view where it is. (1.5.5) Smoothly: the zoom glides there
     -- in a short animation (a wheel turned on during it heads further). While it glides only the canvas' scale and the
     -- scroll change, cheap; the cards' text, edges and the links are fitted once, when it comes to rest.
@@ -2171,42 +2134,24 @@ local function createFrame()
     local ZOOM_EASE = 14
     local glide -- { to, cx, cy, contentX, contentY } while gliding
     local glider = CreateFrame("Frame")
-    -- (1.5.14) While the zoom glides nothing but the canvas moves: its scale, and its place in the holder so the spot
-    -- under the cursor stays put. The holder's size and the scroll are left alone (changing them every frame made the
-    -- game cut the scroll to the old size for a frame: the tree flickered). treeScroll.canvasAt: where the canvas is
-    -- then, in the holder (nil: at offX, offY).
-    local function glideTo(z, g)
+    local function placeZoom(z, cx, cy, contentX, contentY)
         zoom = z
         ns.char.zoom = zoom
         canvas:SetScale(zoom)
-        local sx, sy = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
-        local left, top = g.cx + sx - g.contentX * zoom, g.cy + sy - g.contentY * zoom
-        treeScroll.canvasAt = { left, top }
-        canvas:ClearAllPoints()
-        canvas:SetPoint("TOPLEFT", holder, "TOPLEFT", left / zoom, -top / zoom)
+        syncHolder()
+        -- the scroll frame learns the new size of what it scrolls only later: told now, and the spot set again as soon
+        -- as it has (OnScrollRangeChanged), else the scroll got cut to the old size and the zoom drifted off the cursor
+        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
+        local tx, ty = offX + contentX * zoom - cx, offY + contentY * zoom - cy
+        treeScroll.zoomTarget = { tx, ty, GetTime and GetTime() or 0 }
+        scrollTo(treeScroll, tx, ty)
     end
-    -- At rest: the holder made the size this zoom needs and the canvas put back in its centre, the view unchanged. In two
-    -- steps a frame apart, so the scroll is only set once the game knows the holder's new size.
-    local function settle()
+    local function zoomRest()
         setNodeZoom(zoom, true)
         treeBarUpdate()
         showZoom()
-        local at = treeScroll.canvasAt
-        if not at then return end
-        local sx, sy = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
-        syncHolder("grow")
-        local tx, ty = sx + offX - at[1], sy + offY - at[2]
-        local function finish()
-            if treeScroll.canvasAt ~= at then return end
-            if frame.panning then -- (a drag under way moved the scroll since: finish from where it is now)
-                local h, v = frame.settleZoomNow()
-                if frame.rebasePan then frame.rebasePan(h, v) end
-                return
-            end
-            syncHolder()
-            scrollTo(treeScroll, tx, ty)
-        end
-        if C_Timer and C_Timer.After then C_Timer.After(0, finish) else finish() end
+        local t = treeScroll.zoomTarget
+        if t then scrollTo(treeScroll, t[1], t[2]) end
     end
     glider:Hide()
     glider:SetScript("OnUpdate", function(self, elapsed)
@@ -2215,55 +2160,28 @@ local function createFrame()
         local f = 1 - math.exp(-(elapsed or 0.016) * ZOOM_EASE)
         local left = math.log(g.to / zoom)
         local k = math.abs(left) < 0.003 and 1 or 0
-        glideTo(k == 1 and g.to or zoom * math.exp(left * f), g)
+        placeZoom(k == 1 and g.to or zoom * math.exp(left * f), g.cx, g.cy, g.contentX, g.contentY)
         mainTreeView:GlideText(zoom) -- (1.5.6) the titles grow and shrink along
         showZoom()
         if k >= 1 then
             glide = nil
             self:Hide()
-            settle()
+            zoomRest()
         end
     end)
     local function zoomAt(newZoom, cx, cy)
         newZoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, newZoom))
         if newZoom == (glide and glide.to or zoom) then return end
         local x, y = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
-        -- the point of the tree under (cx, cy), in the canvas' own units, from where the canvas is now
-        local at = treeScroll.canvasAt
-        local contentX = (x + cx - (at and at[1] or offX)) / zoom
-        local contentY = (y + cy - (at and at[2] or offY)) / zoom
-        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY }
+        -- the point of the tree under (cx, cy), in the canvas' own units (the centering margin left out)
+        local contentX, contentY = (x + cx - offX) / zoom, (y + cy - offY) / zoom
         if not (C_Timer and GetTime) then -- (no clock: straight there)
-            glideTo(newZoom, glide)
-            glide = nil
-            settle()
+            placeZoom(newZoom, cx, cy, contentX, contentY)
+            zoomRest()
             return
         end
+        glide = { to = newZoom, cx = cx, cy = cy, contentX = contentX, contentY = contentY }
         glider:Show()
-    end
-    -- (1.5.17) A drag starting while a zoom glides or settles: the zoom is finished at once (its goal, the holder and
-    -- the scroll set now) and the drag starts from that scroll. (It used to start from the scroll of before, and the
-    -- settling, a frame later, then put the tree somewhere else: a jump.) Returns the scroll to start from.
-    function frame.settleZoomNow()
-        local g = glide
-        if g then
-            glideTo(g.to, g)
-            glide = nil
-            glider:Hide()
-            setNodeZoom(zoom, true)
-            treeBarUpdate()
-            showZoom()
-        end
-        local sx, sy = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
-        local at = treeScroll.canvasAt
-        if not at then return sx, sy end
-        syncHolder()
-        if treeScroll.UpdateScrollChildRect then pcall(treeScroll.UpdateScrollChildRect, treeScroll) end
-        local tx, ty = sx + offX - at[1], sy + offY - at[2]
-        local maxX, maxY = maxScroll(treeScroll)
-        tx, ty = math.max(0, math.min(tx, maxX)), math.max(0, math.min(ty, maxY))
-        scrollTo(treeScroll, tx, ty)
-        return tx, ty
     end
     -- where a wheel turn or a zoom button heads from: the end of the glide under way, else the zoom now
     local function zoomGoal() return glide and glide.to or zoom end
@@ -2273,6 +2191,13 @@ local function createFrame()
 
     -- Wheel: zoom, centered on the cursor (the point under the cursor doesn't move). Shift+wheel: scrolls
     -- sideways; Ctrl+wheel: scrolls vertically. Drag the background to move the view.
+    treeScroll:HookScript("OnScrollRangeChanged", function(self)
+        local t = self.zoomTarget
+        if t then
+            self.zoomTarget = nil
+            if not GetTime or GetTime() - t[3] < 0.5 then scrollTo(self, t[1], t[2]) end
+        end
+    end)
     treeScroll:SetScript("OnMouseWheel", function(self, delta)
         local x, y = self:GetHorizontalScroll(), self:GetVerticalScroll()
         if IsShiftKeyDown() then
@@ -2367,19 +2292,13 @@ local function createFrame()
     treeScroll:RegisterForDrag("LeftButton")
     function frame.startPan()
         dragger.startX, dragger.startY = GetCursorPosition()
-        dragger.startH, dragger.startV = frame.settleZoomNow()
-        frame.panning = true
+        dragger.startH, dragger.startV = treeScroll:GetHorizontalScroll(), treeScroll:GetVerticalScroll()
         dragger:Show()
     end
-    -- the drag goes on from scroll (h, v) and the cursor where it is now
-    function frame.rebasePan(h, v)
-        dragger.startX, dragger.startY = GetCursorPosition()
-        dragger.startH, dragger.startV = h, v
-    end
-    function frame.stopPan() frame.panning = false dragger:Hide() end
+    function frame.stopPan() dragger:Hide() end
     treeScroll:SetScript("OnDragStart", frame.startPan)
     treeScroll:SetScript("OnDragStop", frame.stopPan)
-    treeScroll:SetScript("OnHide", function() frame.panning = false dragger:Hide() end)
+    treeScroll:SetScript("OnHide", function() dragger:Hide() end)
 
     emptyText = canvas:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     emptyText:SetPoint("TOPLEFT", 20, -20)
@@ -2497,3 +2416,186 @@ ns.UI_QuestLogChanged = onQuestLogToggled
 if ToggleQuestLog then hooksecurefunc("ToggleQuestLog", onQuestLogToggled) end
 local logFrame = QuestLogFrame or WorldMapFrame
 if logFrame then logFrame:HookScript("OnHide", onQuestLogToggled) end
+
+-- (1.5.32) the search box above the tree: every quest, in a list that drops down under it
+do
+
+-- (1.5.32) The search box above the tree searches every quest of the addon (every zone, dungeon, raid, class...):
+-- while you type, a list of matching quests drops down under it (icon, title, level, where it is). A click on one, or
+-- Enter on the one lit (arrow keys move it), opens its tree with the quest picked in its chain (ns.UI_OpenQuest).
+-- ns.QuickSearch_Attach(box) is called for the toolbar box (above, in createFrame); the box no longer filters the tree itself.
+
+local MAX_ROWS, ROW_H, LIST_W, MIN_CHARS = 12, 22, 420, 2
+
+-- the quests meant for this character, once each (as the Search tab has them), with their lowercase titles
+local candidates, candidatesKey
+local function allQuests()
+    local key = #ns.entryList .. ":" .. tostring(ns.char and ns.char.filters and ns.char.filters.otherFaction)
+    if candidates and candidatesKey == key then return candidates end
+    candidates, candidatesKey = {}, key
+    local seen = {}
+    for _, d in ipairs(ns.entryList) do
+        for _, q in ipairs(d.quests or {}) do
+            if not seen[q.id] then
+                seen[q.id] = true
+                local ok, visible = pcall(ns.QuestVisible, q, nil)
+                if not ok or visible then candidates[#candidates + 1] = { q = q, d = d } end
+            end
+        end
+    end
+    return candidates
+end
+
+local lowerTitles = {}
+local function lowerTitle(q)
+    local t = lowerTitles[q.id]
+    if t then return t end
+    local live = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(q.id)
+    if live and live ~= "" then
+        lowerTitles[q.id] = live:lower()
+        return lowerTitles[q.id]
+    end
+    return (q.name or ""):lower()
+end
+
+-- the quests whose title holds `needle`: the ones that start with it first, then by level
+local function find(needle)
+    local found = {}
+    for _, c in ipairs(allQuests()) do
+        local title = lowerTitle(c.q)
+        local at = title:find(needle, 1, true)
+        if not at and c.q.name then at = c.q.name:lower():find(needle, 1, true) end
+        if at then found[#found + 1] = { q = c.q, d = c.d, starts = at == 1 } end
+    end
+    table.sort(found, function(a, b)
+        if a.starts ~= b.starts then return a.starts end
+        local la, lb = a.q.level or a.q.minLevel or 0, b.q.level or b.q.minLevel or 0
+        if la ~= lb then return la < lb end
+        return (a.q.name or "") < (b.q.name or "")
+    end)
+    return found
+end
+
+local function statusIcon(q)
+    local ok, status = pcall(ns.QuestStatus, q)
+    if not ok then return "available" end
+    if status == "active" and ns.IsReadyToTurnIn and ns.IsReadyToTurnIn(q.id) then return "ready" end
+    local looks = ns.TREE_LOOKS or {}
+    return looks[status] and looks[status].icon or "available"
+end
+
+function ns.QuickSearch_Attach(box)
+    local list = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    list:SetFrameStrata("DIALOG")
+    list:SetToplevel(true)
+    list:SetClampedToScreen(true)
+    list:SetWidth(LIST_W)
+    list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
+    T.EmberBox(list)
+    list:EnableMouse(true)
+    list:Hide()
+    local rows, shown, lit = {}, {}, 1
+    local more = T.Text(list, "small", "muted")
+    more:SetPoint("BOTTOMLEFT", 10, 6)
+    more:SetJustifyH("LEFT")
+
+    local function open(r)
+        if not r then return end
+        list:Hide()
+        box:ClearFocus()
+        ns.UI_OpenQuest(r.d.id, r.q.id)
+    end
+    local function light()
+        for i, row in ipairs(rows) do row.lit:SetShown(i == lit and row:IsShown()) end
+    end
+    local function getRow(i)
+        local row = rows[i]
+        if row then return row end
+        row = CreateFrame("Button", nil, list)
+        row:SetHeight(ROW_H)
+        row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ROW_H)
+        row:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * ROW_H)
+        row.lit = row:CreateTexture(nil, "BACKGROUND")
+        row.lit:SetAllPoints()
+        row.lit:SetColorTexture(1, 0.82, 0.2, 0.14)
+        row.lit:Hide()
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(14, 14)
+        row.icon:SetPoint("LEFT", 6, 0)
+        row.where = T.Text(row, "small", "muted")
+        row.where:SetPoint("RIGHT", -6, 0)
+        row.where:SetJustifyH("RIGHT")
+        row.where:SetWidth(150)
+        row.where:SetWordWrap(false)
+        row.title = T.Text(row, "body")
+        row.title:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+        row.title:SetPoint("RIGHT", row.where, "LEFT", -8, 0)
+        row.title:SetJustifyH("LEFT")
+        row.title:SetWordWrap(false)
+        row:SetScript("OnEnter", function() lit = i light() end)
+        row:SetScript("OnClick", function() open(shown[i]) end)
+        rows[i] = row
+        return row
+    end
+
+    local function update()
+        local text = strtrim(box:GetText() or ""):lower()
+        if #text < MIN_CHARS then list:Hide() return end
+        local found = find(text)
+        for k in pairs(shown) do shown[k] = nil end
+        for i = 1, math.min(MAX_ROWS, #found) do shown[i] = found[i] end
+        for i, row in ipairs(rows) do row:SetShown(shown[i] ~= nil) end
+        local n = #shown
+        if n == 0 then
+            more:SetText(ns.L["No quests match the filters."] or "No quests found")
+        elseif #found > n then
+            more:SetText(("+%d more: type more of the title"):format(#found - n))
+        else
+            more:SetText("")
+        end
+        for i, r in ipairs(shown) do
+            local row = getRow(i)
+            row:Show()
+            ns.SetTreeIcon(row.icon, statusIcon(r.q))
+            local level = r.q.level or r.q.minLevel
+            local title = ns.QuestTitle(r.q.id, r.q.name) or r.q.name or ""
+            row.title:SetText(level and ("[%d] %s"):format(level, title) or title)
+            if level and ns.QuestLevelColorRGB then
+                local cr, cg, cb = ns.QuestLevelColorRGB(level)
+                row.title:SetTextColor(cr, cg, cb)
+            else
+                row.title:SetTextColor(1, 0.82, 0)
+            end
+            row.where:SetText(ns.EntryName and ns.EntryName(r.d) or r.d.name or "")
+        end
+        local extra = (more:GetText() or "") ~= "" and 20 or 4
+        list:SetHeight(8 + n * ROW_H + extra)
+        lit = math.min(math.max(1, lit), math.max(1, n))
+        light()
+        list:Show()
+    end
+
+    box:HookScript("OnTextChanged", function(_, userInput)
+        if userInput then lit = 1 end
+        update()
+    end)
+    box:HookScript("OnEditFocusGained", update)
+    -- (a click on the list takes the focus from the box first: it hides a moment later, unless the mouse is on it)
+    box:HookScript("OnEditFocusLost", function()
+        C_Timer.After(0.25, function()
+            if not box:HasFocus() and not list:IsMouseOver() then list:Hide() end
+        end)
+    end)
+    box:HookScript("OnEnterPressed", function() if list:IsShown() then open(shown[lit]) end end)
+    box:HookScript("OnEscapePressed", function() list:Hide() end)
+    box:HookScript("OnHide", function() list:Hide() end)
+    if box.SetAltArrowKeyMode then box:SetAltArrowKeyMode(false) end
+    box:HookScript("OnArrowPressed", function(_, key)
+        if not list:IsShown() or #shown == 0 then return end
+        if key == "DOWN" then lit = lit % #shown + 1 elseif key == "UP" then lit = (lit - 2) % #shown + 1 end
+        light()
+    end)
+    box.quickList = list
+    return list
+end
+end

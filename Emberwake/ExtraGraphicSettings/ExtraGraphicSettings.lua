@@ -96,6 +96,7 @@ local function same(a, b)
 end
 
 local db
+local widgets = {}   -- everything on the options page that shows a value
 local ALL = {}       -- every on/off tweak, in order
 for _, g in ipairs(GROUPS) do for _, t in ipairs(g[2]) do ALL[#ALL + 1] = t end end
 for _, t in ipairs(FLICKER) do ALL[#ALL + 1] = t end
@@ -150,10 +151,283 @@ local function applySaved()
 end
 
 ---------------------------------------------------------------------------
+-- World map tint
+-- The world map is the zone's painted picture; the minimap is drawn from the real ground
+-- textures, and on many zones the painting came out more yellow/olive than the ground. A
+-- "multiply" layer over the map's art (under its names and icons) takes some green and blue
+-- out, so the map's colours come closer to the minimap's. Only an approximation, the same
+-- for every zone. Off by default. Nothing of the game's map or of OpenMap is changed.
+---------------------------------------------------------------------------
+local TINT_FULL = { 1, 0.6, 0.6 }   -- the colour at 100 %
+local TINT_DEFAULT, TINT_MIN, TINT_MAX = 70, 10, 100   -- percent
+local tint                            -- the layer: a frame over the map's view
+local tintTex
+local tintState = { shown = false }
+
+local function tintPct()
+    local v = db and tonumber(db.mapTintPct)
+    if not v then return TINT_DEFAULT end
+    return math.max(TINT_MIN, math.min(TINT_MAX, v))
+end
+local function tintColour(pct)
+    local s = (pct or tintPct()) / 100
+    return 1 - s * (1 - TINT_FULL[1]), 1 - s * (1 - TINT_FULL[2]), 1 - s * (1 - TINT_FULL[3])
+end
+
+local function num(v) return type(v) == "number" and not (issecretvalue and issecretvalue(v)) end
+
+-- the frame level for the layer: right over the map's art, under its labels and icons
+local function tintLevel(map, canvas)
+    local api = rawget(_G, "OpenMapAPI")
+    if type(api) == "table" and type(api.IsStitched) == "function" and type(api.ArtTopLevel) == "function" then
+        local ok, stitched = pcall(api.IsStitched)
+        local ok2, top = pcall(api.ArtTopLevel)
+        -- (OpenMap's art runs up to its top level; its zone names, marks and grain sit in the
+        -- last 3 levels, its icons on a frame of their own above all of it)
+        if ok and stitched and ok2 and num(top) then return math.max(1, top - 4), "openmap" end
+    end
+    -- the game's own map: its art is on the canvas, the pins start at the pin levels
+    if type(map.GetPinFrameLevelsManager) == "function" then
+        local ok, fl = pcall(map.GetPinFrameLevelsManager, map)
+        if ok and type(fl) == "table" and type(fl.GetValidFrameLevel) == "function" then
+            local ok2, lv = pcall(fl.GetValidFrameLevel, fl, "PIN_FRAME_LEVEL_MAP_EXPLORATION")
+            if ok2 and num(lv) then return lv + 1, "game" end
+        end
+    end
+    local ok, lv = pcall(canvas.GetFrameLevel, canvas)
+    return (ok and num(lv)) and lv + 2 or 3, "game"
+end
+
+-- dungeon and other inside maps stay as they are (the minimap there isn't ground either)
+local function outdoorMap(map)
+    if type(map.GetMapID) ~= "function" or not (C_Map and C_Map.GetMapInfo) then return true end
+    local ok, id = pcall(map.GetMapID, map)
+    if not ok or not num(id) then return true end
+    local ok2, info = pcall(C_Map.GetMapInfo, id)
+    if not ok2 or type(info) ~= "table" or not num(info.mapType) then return true end
+    local dungeon = (Enum and Enum.UIMapType and Enum.UIMapType.Dungeon) or 4
+    return info.mapType ~= dungeon
+end
+
+local function tintRefresh()
+    if not tint then return end
+    local map = rawget(_G, "WorldMapFrame")
+    local on = db and db.mapTint and map and map.IsShown and map:IsShown() and outdoorMap(map)
+    if not on then
+        tint:Hide()
+        tintState.shown = false
+        return
+    end
+    local canvas = map.ScrollContainer.Child or (map.GetCanvas and map:GetCanvas()) or map.ScrollContainer
+    local level, kind = tintLevel(map, canvas)
+    if tint:GetFrameLevel() ~= level then tint:SetFrameLevel(level) end
+    local r, g, b = tintColour()
+    tintTex:SetColorTexture(r, g, b, 1)
+    tintTex:SetBlendMode("MOD")
+    tint:Show()
+    tintState.shown, tintState.level, tintState.kind = true, level, kind
+    tintState.r, tintState.g, tintState.b = r, g, b
+end
+
+local function tintSetup()
+    if tint then return true end
+    local map = rawget(_G, "WorldMapFrame")
+    if type(map) ~= "table" or type(map.ScrollContainer) ~= "table" then return false end
+    tint = CreateFrame("Frame", nil, map.ScrollContainer)
+    tint:SetAllPoints(map.ScrollContainer)
+    if tint.EnableMouse then tint:EnableMouse(false) end   -- (clicks go through to the map)
+    tintTex = tint:CreateTexture(nil, "ARTWORK")
+    tintTex:SetAllPoints(tint)
+    tint:Hide()
+    -- the level again now and then while it shows: OpenMap builds its art when the map first opens
+    local wait = 0
+    tint:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait + (elapsed or 0)
+        if wait < 0.5 then return end
+        wait = 0
+        tintRefresh()
+    end)
+    if map.HookScript then
+        map:HookScript("OnShow", tintRefresh)
+        map:HookScript("OnHide", tintRefresh)
+    end
+    if type(map.OnMapChanged) == "function" then hooksecurefunc(map, "OnMapChanged", tintRefresh) end
+    local api = rawget(_G, "OpenMapAPI")
+    if type(api) == "table" and type(api.RegisterCallback) == "function" then
+        pcall(api.RegisterCallback, "Emberwake_MapTint", "OpenMap_StitchedChanged", function() tintRefresh() end)
+    end
+    return true
+end
+
+local function tintMenuRefresh()
+    local api = rawget(_G, "OpenMapAPI")
+    if type(api) == "table" and type(api.RefreshMenuToggles) == "function" then pcall(api.RefreshMenuToggles) end
+end
+
+local function setMapTint(on)
+    if not db then return end
+    db.mapTint = on and true or nil
+    tintSetup()
+    tintRefresh()
+end
+
+-- a switch in OpenMap's own menu too (its "look" tab), where you look at the map
+local function tintMenu()
+    local api = rawget(_G, "OpenMapAPI")
+    if type(api) ~= "table" or type(api.RegisterMenuToggle) ~= "function" then return end
+    pcall(api.RegisterMenuToggle, "Emberwake", {
+        id = "mapTint", label = "Tint like the minimap", tab = "look", section = NAME,
+        get = function() return db and db.mapTint and true or false end,
+        set = function(v) setMapTint(v); if widgets then for _, w in ipairs(widgets) do w:Refresh() end end end,
+    })
+end
+
+-- for /egs's tests and reports
+EmberwakeMapTint = {
+    State = function() return tintState end,
+    Refresh = function() tintRefresh() end,
+    Colour = tintColour,
+}
+
+---------------------------------------------------------------------------
+-- Fishing: a clear bite splash
+-- The game tells addons nothing when a fish bites (on purpose, against fishing bots), so no
+-- addon can play a sound of its own at that moment. What can be done: while you fish, the
+-- game's sound effects (the bite splash is one) are set to the loudness chosen on the page
+-- (default: as loud as the game allows), while music, ambience and voices keep the loudness
+-- they had. How: the master volume goes up only as far as needed, the effects volume makes up
+-- the rest, and music, ambience and dialog are turned down by exactly as much as the master
+-- went up, so they sound the same as before. Sound also stays on when the
+-- game window is in the background. The moment a cast ends, everything is put back as it
+-- was (a volume you changed yourself in the meantime is kept).
+-- On by default; db.fishLoud = false is off.
+---------------------------------------------------------------------------
+local FISH_ON = {   -- set to a fixed value
+    { "Sound_EnableAllSound", "1" },
+    { "Sound_EnableSFX", "1" },
+    { "Sound_EnableSoundWhenGameIsInBackground", "1" },
+}
+-- "Effects volume while fishing" (page slider): how loud sound effects are overall while you
+-- fish (master x effects), in percent. 100 = as loud as the game goes.
+local FISH_VOL_DEFAULT, FISH_VOL_MIN, FISH_VOL_MAX = 100, 5, 100
+local FISH_KEEP = { "Sound_MusicVolume", "Sound_AmbienceVolume", "Sound_DialogVolume" }   -- same loudness as before
+-- the Fishing spell in its Classic and later forms (the name is checked as well)
+local FISH_IDS = { [7620] = true, [7731] = true, [7732] = true, [18248] = true, [33095] = true, [51294] = true,
+    [88868] = true, [110410] = true, [131474] = true, [131476] = true, [131490] = true, [158743] = true }
+local FISH_MAX = 35       -- a cast never lasts longer than this (in case its end is missed)
+local fishState = { active = false, fishing = false, told = false }
+local fishGen = 0
+local fishNames
+
+local function spellName(id)
+    local ok, n
+    if C_Spell and type(C_Spell.GetSpellName) == "function" then ok, n = pcall(C_Spell.GetSpellName, id)
+    elseif type(GetSpellInfo) == "function" then ok, n = pcall(GetSpellInfo, id) end
+    if ok and type(n) == "string" and not (issecretvalue and issecretvalue(n)) then return n end
+end
+local function isFishing(id)
+    if not num(id) then return false end
+    if FISH_IDS[id] then return true end
+    if not fishNames then
+        fishNames = { Fishing = true }
+        for _, x in ipairs({ 7620, 131474 }) do local n = spellName(x) if n then fishNames[n] = true end end
+    end
+    local n = spellName(id)
+    return n ~= nil and fishNames[n] == true
+end
+local function fishOn() return db and db.fishLoud ~= false end
+
+local function fmt(v) return (("%.4f"):format(v):gsub("0+$", ""):gsub("%.$", "")) end
+local function fishVol()
+    local v = db and tonumber(db.fishVolume)
+    if not v then return FISH_VOL_DEFAULT end
+    return math.max(FISH_VOL_MIN, math.min(FISH_VOL_MAX, v))
+end
+local function fishBoost()
+    if fishState.active or not db then return end
+    local saved, set = {}, {}
+    local function put(name, value)
+        local now = get(name)
+        if now ~= nil and not same(now, value) and write(name, value) then saved[name] = now; set[name] = value end
+    end
+    for _, c in ipairs(FISH_ON) do put(c[1], c[2]) end
+    local target = fishVol() / 100
+    local master = tonumber(get("Sound_MasterVolume") or "")
+    if master and master > 0 then
+        -- master up only as far as needed; effects make up the rest
+        local newMaster = math.max(master, target)
+        put("Sound_MasterVolume", fmt(newMaster))
+        put("Sound_SFXVolume", fmt(math.min(1, target / newMaster)))
+        -- music, ambience and voices: down by as much as the master went up, so they sound the same
+        for _, name in ipairs(FISH_KEEP) do
+            local v = tonumber(get(name) or "")
+            if v then put(name, fmt(math.max(0, math.min(1, v * master / newMaster)))) end
+        end
+    else
+        -- (a master volume at 0 means all sound off on purpose: then it is left alone)
+        put("Sound_SFXVolume", fmt(target))
+    end
+    db.fishSaved, db.fishSet = saved, set   -- in the saved data, so a crash mid-fishing is undone at the next login
+    fishState.active = true
+    if not fishState.told then
+        fishState.told = true
+        Print(("fishing: sound effects at %d%% so the bite splash is clear; music, ambience and voices stay as loud as before. Back to normal the moment the cast ends (/egs, Fishing: switch and volume)."):format(fishVol()))
+    end
+end
+local function fishRestore()
+    local saved, set = db and db.fishSaved, db and db.fishSet
+    if type(saved) == "table" then
+        for name, back in pairs(saved) do
+            local mine = type(set) == "table" and set[name]
+            if mine == nil or same(get(name), mine) then write(name, back) end
+        end
+    end
+    if db then db.fishSaved, db.fishSet = nil, nil end
+    fishState.active = false
+end
+local function fishStop()
+    -- straight back to your own volumes the moment the cast ends (bite clicked, or no bite)
+    fishState.fishing = false
+    fishGen = fishGen + 1
+    if fishState.active then fishRestore() end
+end
+local function fishStart()
+    fishState.fishing = true
+    fishGen = fishGen + 1
+    if fishOn() then fishBoost() end
+    local my = fishGen
+    if C_Timer and C_Timer.After then
+        C_Timer.After(FISH_MAX, function() if my == fishGen and fishState.fishing then fishStop() end end)
+    end
+end
+local function setFishLoud(on)
+    if not db then return end
+    if on then
+        db.fishLoud = nil
+        if fishState.fishing then fishBoost() end
+    else
+        db.fishLoud = false
+        fishRestore()
+    end
+end
+
+local function setFishVolume(v)
+    if not db then return end
+    db.fishVolume = math.max(FISH_VOL_MIN, math.min(FISH_VOL_MAX, math.floor(v / 5 + 0.5) * 5))
+    -- while fishing: heard at once
+    if fishState.active then fishRestore(); fishBoost() end
+end
+
+-- for /egs's tests
+EmberwakeFishing = {
+    State = function() return fishState end,
+    IsFishing = isFishing,
+}
+
+---------------------------------------------------------------------------
 -- The page in the game's options (Options > AddOns)
 ---------------------------------------------------------------------------
 local panel, category, win   -- win: own window when part of Emberwake
-local widgets = {}
 
 local function refresh()
     for _, w in ipairs(widgets) do w:Refresh() end
@@ -314,6 +588,132 @@ local function build()
         end
     end
 
+    header("World map")
+    do
+        local cb = CreateFrame("CheckButton", nil, c, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("TOPLEFT", 6, y)
+        local txt = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        txt:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        txt:SetText("Tint the world map like the minimap")
+        cb:SetHitRectInsets(0, -230, 0, 0)
+        cb.mapTint = true
+        tip(cb, "Tint the world map like the minimap",
+            "The world map is a painted picture of each zone; the minimap shows the real ground, which is often redder. This takes some yellow and green out of the whole world map so it looks closer. The same tint for every zone; dungeon maps stay as they are. Also in OpenMap's menu, Look tab.")
+        cb:SetScript("OnClick", function(self)
+            setMapTint(self:GetChecked() and true or false)
+            tintMenuRefresh()
+            refresh()
+        end)
+        cb.Refresh = function(self) self:SetChecked(db and db.mapTint and true or false) end
+        widgets[#widgets + 1] = cb
+
+        local x, width = 296, 270
+        local title = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        title:SetPoint("TOPLEFT", x + 4, y)
+        title:SetText("Tint strength")
+        local value = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        value:SetPoint("TOPLEFT", x + width - 50, y)
+        value:SetWidth(50)
+        value:SetJustifyH("RIGHT")
+        local sl = CreateFrame("Slider", nil, c, "BackdropTemplate")
+        sl.mapTint = true
+        sl:SetOrientation("HORIZONTAL")
+        sl:SetPoint("TOPLEFT", x + 4, y - 17)
+        sl:SetSize(width - 4, 17)
+        sl:SetBackdrop({
+            bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+            edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+            tile = true, tileSize = 8, edgeSize = 8,
+            insets = { left = 3, right = 3, top = 6, bottom = 6 },
+        })
+        sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        sl:SetMinMaxValues(TINT_MIN, TINT_MAX)
+        sl:SetValueStep(5)
+        if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+        sl:EnableMouseWheel(true)
+        sl:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * 5) end)
+        tip(sl, "Tint strength", "How much yellow and green is taken out. " .. TINT_DEFAULT .. "% is about the minimap's colour on red ground like the Badlands; lower is subtler.")
+        local updating = false
+        sl:SetScript("OnValueChanged", function(_, v)
+            v = math.max(TINT_MIN, math.min(TINT_MAX, math.floor(v / 5 + 0.5) * 5))
+            value:SetText(v .. "%")
+            if updating or not db then return end
+            db.mapTintPct = v
+            tintRefresh()
+        end)
+        sl.Refresh = function(self)
+            updating = true
+            self:SetValue(tintPct())
+            updating = false
+            value:SetText(tintPct() .. "%")
+        end
+        widgets[#widgets + 1] = sl
+        y = y - 44
+    end
+
+    header("Fishing")
+    do
+        local cb = CreateFrame("CheckButton", nil, c, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("TOPLEFT", 6, y)
+        local txt = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        txt:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+        txt:SetText("Clear bite splash while fishing")
+        cb:SetHitRectInsets(0, -230, 0, 0)
+        cb.fishLoud = true
+        tip(cb, "Clear bite splash while fishing",
+            "While you fish, sound effects (the bite splash is one) are set to the volume on the right (100% = as loud as the game goes); music, ambience and voices stay as loud as they were. Sound also stays on when the game is in the background. The moment a cast ends your own volumes come back. (The game doesn't tell addons when a fish bites, so a sound of its own isn't possible.)")
+        cb:SetScript("OnClick", function(self)
+            setFishLoud(self:GetChecked() and true or false)
+            refresh()
+        end)
+        cb.Refresh = function(self) self:SetChecked(fishOn() and true or false) end
+        widgets[#widgets + 1] = cb
+
+        local x, width = 296, 270
+        local title = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        title:SetPoint("TOPLEFT", x + 4, y)
+        title:SetText("Effects volume while fishing")
+        local value = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        value:SetPoint("TOPLEFT", x + width - 50, y)
+        value:SetWidth(50)
+        value:SetJustifyH("RIGHT")
+        local sl = CreateFrame("Slider", nil, c, "BackdropTemplate")
+        sl.fishVolume = true
+        sl:SetOrientation("HORIZONTAL")
+        sl:SetPoint("TOPLEFT", x + 4, y - 17)
+        sl:SetSize(width - 4, 17)
+        sl:SetBackdrop({
+            bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+            edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+            tile = true, tileSize = 8, edgeSize = 8,
+            insets = { left = 3, right = 3, top = 6, bottom = 6 },
+        })
+        sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        sl:SetMinMaxValues(FISH_VOL_MIN, FISH_VOL_MAX)
+        sl:SetValueStep(5)
+        if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+        sl:EnableMouseWheel(true)
+        sl:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * 5) end)
+        tip(sl, "Effects volume while fishing", "How loud sound effects, and so the bite splash, are while you fish. 100% is as loud as the game goes. Music, ambience and voices are not changed by it. Move it while you fish to hear the difference at once.")
+        local updating = false
+        sl:SetScript("OnValueChanged", function(_, v)
+            v = math.max(FISH_VOL_MIN, math.min(FISH_VOL_MAX, math.floor(v / 5 + 0.5) * 5))
+            value:SetText(v .. "%")
+            if updating or not db then return end
+            setFishVolume(v)
+        end)
+        sl.Refresh = function(self)
+            updating = true
+            self:SetValue(fishVol())
+            updating = false
+            value:SetText(fishVol() .. "%")
+        end
+        widgets[#widgets + 1] = sl
+        y = y - 44
+    end
+
     header("Against flicker")
     local note = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     note:SetPoint("TOPLEFT", 10, y)
@@ -401,7 +801,21 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
-ev:SetScript("OnEvent", function(_, event, arg1)
+ev:RegisterEvent("PLAYER_LOGOUT")
+ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
+ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
+ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
+    if event == "UNIT_SPELLCAST_CHANNEL_START" then
+        if arg1 == "player" and isFishing(arg3) then fishStart() end
+        return
+    elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if arg1 == "player" and fishState.fishing then fishStop() end
+        return
+    elseif event == "PLAYER_LOGOUT" then
+        -- (also at /reload) your own volumes go into the game's settings, not the fishing ones
+        fishRestore()
+        return
+    end
     if event == "ADDON_LOADED" and arg1 == ADDON then
         ExtraGraphicSettingsDB = type(ExtraGraphicSettingsDB) == "table" and ExtraGraphicSettingsDB or {}
         db = ExtraGraphicSettingsDB
@@ -418,6 +832,10 @@ ev:SetScript("OnEvent", function(_, event, arg1)
             for _, t in ipairs(ALL) do if isOn(t) then db.on[t[1]] = true end end
         end
         applySaved()
+        if db.fishSaved then pcall(fishRestore) end   -- left over from a crash while fishing
+        pcall(tintSetup)
+        pcall(tintMenu)
+        pcall(tintRefresh)
     end
 end)
 
