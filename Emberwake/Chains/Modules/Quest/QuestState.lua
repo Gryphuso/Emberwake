@@ -320,6 +320,32 @@ function ns.QuestOtherFaction(q)
 end
 ns.FACTION_ONLY = { Horde = "Horde only", Alliance = "Alliance only" }
 
+-- (1.5.42) Whether a quest done in an instance is also picked up inside it: its giver stands in the instance (the
+-- start's area is the instance's own), or the start has no place outside (an item or object found inside). The
+-- tooltip and the details then say "Starts inside the instance" instead of where to pick it up.
+local NEW_INSTANCE_AREA = { hot = 16919, rol = 153, exw = 16732, dal = 16544, dc = 16550, kds = 16842, alc = 16620,
+    bmh = 16554, sht = 16667 }
+function ns.QuestStartsInside(q)
+    if not (q and q.dungeon and q.start) then return false end
+    local e = ns.entries and ns.entries[q.dungeon]
+    local area = e and (e.nameArea or NEW_INSTANCE_AREA[q.dungeon])
+    if q.start.area == nil then return true end
+    return area ~= nil and q.start.area == area
+end
+-- Where to pick a quest up, as one line: "giver, zone" (either part may be missing); nil when the data has no start.
+function ns.QuestPickupText(q)
+    local st = q and q.start
+    if not st then return nil end
+    local zone
+    if st.area and C_Map and C_Map.GetAreaInfo then
+        local ok, name = pcall(C_Map.GetAreaInfo, st.area)
+        if ok and type(name) == "string" and name ~= "" then zone = name end
+    end
+    local who = st.npc or st.object or q.giver
+    if who and zone then return who .. ", " .. zone end
+    return who or zone
+end
+
 -- The character being played, as the visibility rules see it: class, race and faction. The class and race are read
 -- once; the faction every time (a Pandaren picks one, and a mercenary's changes).
 local player

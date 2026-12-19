@@ -474,6 +474,13 @@ do
     for _, c in ipairs(ns.entries.z16591 and ns.entries.z16591.quests or {}) do if c.id == 95312 then copy = true end end
     check(copy, "a quest Questie files under the Riverglades is listed there too")
 end
+print("== (1.5.42) dungeon quests say where they are picked up")
+do
+    local outside = ns.FindQuestDef(1486) -- "Deviate Hides": from Nalpak, outside Wailing Caverns
+    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestPickupText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
+    local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
+    check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
+end
 print("== (1.5) several sections open at once")
 do
     local function headers()
