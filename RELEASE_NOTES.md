@@ -1,3 +1,37 @@
+- 1.5.39: quests of one faction that the data left without it are hidden for the other faction; quests of the other faction (with "Show other faction" on) carry its crest and "Horde only" / "Alliance only" (also includes 1.5.34-1.5.38: tracker abandon, wrapping, track sync and more)
+- 1.5.33: picking a quest in the search list puts its button exactly in the middle of the chain window
+- 1.5.32: the search box above the quest tree searches all quests, with a list of results; a click opens the quest in its chain (built on 1.5.31: 1.5.8 cards, tint, fishing, tracker fixes)
+- 1.5.25: new card drawing from 1.5.8: the card's face in screen pixels (pixel-exact edge, text shrinks in whole pixels, full card fades in), pixel-exact chain lines
+- 1.5.24: quest tree cards back as in 1.5.21 (1.5.22/1.5.23 edge and title changes undone)
+- 1.5.23: pixel-exact card edges in button style; card titles at a fixed pixel size that doesn't rescale while zooming
+- 1.5.22: card edges in the game's button style again (pixel-exact, no shimmer); card text keeps one size on the card at every zoom
+- 1.5.21: titles show all lines again; card edges are 2 px pixel-snapped lines; chain links stay the same width while zooming
+- 1.5.20: quest card edges stay the same thickness on every side at every zoom (own layer that cancels the zoom)
+- 1.5.19: quest card titles keep the same lines at every zoom (the game no longer re-wraps them)
+- 1.5.18: a clicked quest stays where it is on screen when the chain view opens (no more jump)
+- 1.5.17: dragging the tree right after zooming no longer makes it jump.
+- 1.5.16: zoom back as in 1.5.14.
+- 1.5.15: smoother zoom: card edges scale with the zoom (nothing rebuilt when it stops), a softer glide.
+- 1.5.14: while zooming only the tree moves; the scroll view is left alone until the zoom stops (no card flicker).
+- 1.5.13: zoom back as in 1.5.11; zoomed-out card titles scale smoothly instead of flickering.
+- 1.5.12: no more flicker when zooming the quest tree fast.
+- 1.5.11: zoomed out, quest card titles keep the same line breaks at every zoom step.
+- 1.5.10: quest cards keep one layout at every zoom (the icon grows smoothly, the title stays beside it).
+- 1.5.9: zoomed out, quest card titles stay in one place while zooming.
+- 1.5.8: right-click a quest in the tracker: "Share quest" (grey when it can't be shared or you are not in a group).
+- 1.5.7: even smoother zoom: wheel turns flow into one glide, titles change half a point at a time.
+- 1.5.6: quest card titles grow and shrink smoothly with the zoom.
+- 1.5.5: the quest tree zooms smoothly, gliding to each new zoom around the cursor.
+- 1.5.4: smoother wheel zoom in the quest tree.
+- 1.5.3: wheel zoom keeps the spot under the cursor in place; quests ready to turn in have a green edge.
+- 1.5.2: no extra yellow pin of its own on the world map any more; the waypoint shows with TomTom's marker or the game's own.
+- 1.5.1: zoomed out, the quest icon and title on a quest card sit inside its edge instead of on it.
+- 1.5: the quest chain window redesigned in the game's own look (all of 1.4.12 below), and several side-panel sections can now be open at the same time (each opens and closes on its own; the open ones are remembered).
+- 1.4.12: the quest chain window restyled: one bronze button style everywhere (the main action in ember red), search, filters and Tree/List in the header bar, the zone's (or dungeon's, or the world's) own map as an old chart behind the tree, bolder quest cards that stay sharp zoomed out, real buttons for the categories, the tables clear of the window's edges; the waypoint marker only for a quest focused in the quest chains, not for one picked in the game's log or tracker. The floating "Focused Quest" window no longer shows. Right-click a quest in the tracker: "Link in chat". Also: quest card edges equally thick on every side at any zoom, names stay inside their card zoomed far out, the zoom reads up to 1200 %, the banner light fades softly on all sides, the zoom controls and side-panel arrow as proper game-style buttons, an engraved scroll bar with a bronze grip, and the header row lined up (all 24 high, evenly spaced, the search box clear of the portrait). The collapsed side strip shows round section icons in a gold ring, the collapse button sits in the zone filter row, and the quest cards have thin, quiet edges (only the picked one stands out). Waypoint in a quest page now also opens the world map zoomed in on the marker, and Map zooms in on the same spot. Where many quests lead to many, the tree draws one shared bar instead of a bundle of parallel lines. The zoom reads 0-100 %. Crisp icons on every small button (plus, minus, close, chevrons, full screen), the gear and minimize as ember plates, and the preferences made anew: sections in a column on the left, each setting a row with the game's own slider and checkbox. Quest cards without the hard glow and shadow blocks: the picked one has a thicker gold edge, icon and name sit together on the left. New section icons, square with cut corners in the game's action button frame (also on the banner); the window on dark stone with a chiselled inner line and bronze corner ornaments; the tree's links with depth, diamond bends and a crisp arrowhead touching the card; smaller zoom icons; preferences sections without pictures.
+- 1.4.11: the tabs no longer overlap, less clutter on zoomed-out quests, the zone list starts higher.
+- The quest chain window laid out anew (1.4.10), same size: the views (Quest Chains, Quest Log, Tracked, To Turn In, Saved, Search) are tabs under the window; a quest's page opens in the left column instead of the zones, so the tree keeps the whole width; the quest log and the search use the whole width; one button style; the zone's levels and progress under its name.
+- The quest chain window redrawn (1.4.9): each quest in the tree shows its state with the game's quest icon (! to take, ? in progress, gold ? ready to turn in, a tick done, a lock locked), a colour strip and a title colour, with a legend under the tree; the selected quest gets a gold edge; the zoom buttons sit under the tree instead of over it; slim scroll bars; a cleaner side panel (+/- sections, counts on the right); the zone's levels and progress next to its name; the quest page with plain red buttons, three to a row.
+- New: Emberwake's own quest chain window (`/chains`): everything Completao does (chain trees, requirements, search, quest log, focused quest, pinned chains, waypoints), in the game's own look. It runs while Completao is off: on the first start Emberwake asks to switch (copies your Completao settings, turns Completao off, reloads); `/chains completao` goes back (1.4.8).
 - Completao's pin on the world map is back, but small and without the bounce, so a step you click in Completao's chain shows clearly on the map (1.4.7). Completao's waypoint and arrow stay.
 - Completao's waypoints are no longer removed by Emberwake: clicking an empty spot on the map, or picking another quest, only clears a waypoint Emberwake set itself (1.4).
 - Own drop rate on quest-item lines that Questie has no rate for (1.4.1).
@@ -5,4 +39,4 @@
 - New Emberwake page under Options > AddOns: buttons for quest settings, hidden quests, graphics switches, the play time report, drop rates and the minimap ring, with all commands listed (1.4.4).
 - Play time: no "Deaths: 0, costing ..." when you were still dead from before; quests done at the same time say their time is shared; data is kept when the game starts giving the realm name (1.4.4).
 - Options > AddOns shows one Emberwake entry; the graphics switches (button on that page, or /egs) open in their own window, Escape closes it (1.4.6).
-- A /reload is enough after updating from 1.3 or later.
+- Updating to 1.4.8 needs a full game restart (new files). From 1.4.8 to 1.4.9 a /reload is enough.

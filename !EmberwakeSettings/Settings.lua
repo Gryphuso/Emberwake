@@ -28,6 +28,6 @@ f:SetScript("OnEvent", function(self, _, name)
     end
     ns.data = nil
     if applied > 0 then
-        print("|cff33ccffEmberwake|r: starting settings applied. Addons you had already set up keep your own settings.")
+        print("|cffff9933Emberwake|r: starting settings applied. Addons you had already set up keep your own settings.")
     end
 end)

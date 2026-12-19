@@ -759,7 +759,8 @@ local function textWidth(fs, text)
 end
 
 local function completao()
-    local api = _G.CompletaoAPI
+    -- Emberwake's own quest chain window (2.90) when it runs, else Completao's
+    local api = _G.EmberwakeChainsAPI or _G.CompletaoAPI
     if type(api) == "table" and type(api.ShowQuest) == "function" and type(api.HasQuest) == "function" then return api end
 end
 
@@ -913,12 +914,16 @@ local function header(i)
         h.close:SetAlpha(0.75)
         h.close:SetScript("OnClick", ns.Protect("trackerRemove", function(self)
             local region = self:GetParent().region
-            if region and isShown(region) then T.ToggleRegion(region) end
+            if region then T.RemoveRegion(region) end
         end))
         h.close:SetScript("OnEnter", function(self)
             self:SetAlpha(1)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:AddLine("Take this region out of the list", 1, 1, 1)
+            local region = self:GetParent().region
+            if region and not isShown(region) then
+                GameTooltip:AddLine("Its quests here were tracked one by one (or selected): they stop being tracked.", 1, 0.82, 0, true)
+            end
             GameTooltip:Show()
         end)
         h.close:SetScript("OnLeave", function(self) self:SetAlpha(0.75); GameTooltip:Hide() end)
@@ -1147,6 +1152,19 @@ function T.StopTracking(id)
     sync()
 end
 
+-- (2.91) The cross on a region's name: a ticked region is unticked; a region that is only listed
+-- because you tracked some of its quests by hand (or selected one) loses those quests instead
+function T.RemoveRegion(region)
+    if type(region) ~= "string" then return false end
+    if isShown(region) then T.ToggleRegion(region) return true end
+    local ids = {}
+    for _, r in ipairs(T.rows or {}) do
+        if r.region == region and type(r.id) == "number" then ids[#ids + 1] = r.id end
+    end
+    for _, id in ipairs(ids) do T.StopTracking(id) end
+    return #ids > 0
+end
+
 -- what the game knows about a quest's own item (the button in the tracker), or nil
 local function questItem(id)
     if type(GetQuestLogSpecialItemInfo) ~= "function" or not QL.GetLogIndexForQuestID then return nil end
@@ -1213,13 +1231,13 @@ local function chainButton(row)
         local api = completao()
         if api and type(self.questId) == "number" then
             local ok, shown = pcall(api.ShowQuest, self.questId)
-            if not ok or shown == false then ns.Print("Completao!! has no chain for this quest.") end
+            if not ok or shown == false then ns.Print("no quest chain is known for this quest.") end
         end
     end))
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Quest chain")
-        GameTooltip:AddLine("Click to show this quest in its chain in Completao!!", 1, 1, 1, true)
+        GameTooltip:AddLine("Click to show this quest in its quest chain", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1237,12 +1255,12 @@ local function placeChain(row)
         if b then b:Hide(); b.questId = nil end
     end
     if not (api and on() and ns.db.trackerChain and ns.ChainStage and type(id) == "number" and type(fs) == "table") then
-        return no(not api and "no Completao API" or "off")
+        return no(not api and "no quest chain API" or "off")
     end
     local okHas, has = pcall(api.HasQuest, id)
     local ok, step, total = pcall(ns.ChainStage, id)
     if not (ok and step) then return no("no chain") end
-    if not (okHas and has) then return no(okHas and "Completao doesn't know it" or "HasQuest error") end
+    if not (okHas and has) then return no(okHas and "no chain known" or "HasQuest error") end
     local text = fs.GetText and fs:GetText()
     if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return no("title unreadable") end
     local chain = ("(%d/%d)"):format(step, total)
@@ -1267,6 +1285,117 @@ local function placeChain(row)
 end
 T.PlaceChain = placeChain
 
+-- (Emberwake 1.4.12) the quest's link in the chat box, as shift-click does in the game's quest log: added to what is
+-- being typed, or a new line opened with it
+local function linkInChat(id, title)
+    local link
+    if GetQuestLink then
+        local ok, l = pcall(GetQuestLink, id)
+        if ok and type(l) == "string" and l ~= "" then link = l end
+    end
+    link = link or ("[" .. (title or ("Quest " .. id)) .. "]")
+    local inserted = false
+    if ChatEdit_InsertLink then
+        local ok, r = pcall(ChatEdit_InsertLink, link)
+        inserted = ok and r and true or false
+    end
+    if not inserted and ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, link) end
+end
+
+-- (Emberwake 1.5.8) sharing the quest with the group, as the game's quest log "Share" button. canShare: whether it
+-- can be shared now, and why not (the menu shows "Share quest" grey then).
+local function questLogIndex(id)
+    if C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
+        local ok, i = pcall(C_QuestLog.GetLogIndexForQuestID, id)
+        if ok and type(i) == "number" and i > 0 then return i end
+    end
+    if GetNumQuestLogEntries and GetQuestLogTitle then
+        local okN, n = pcall(GetNumQuestLogEntries)
+        for i = 1, (okN and tonumber(n) or 0) do
+            local ok, _, _, _, isHeader, _, _, _, qid = pcall(GetQuestLogTitle, i)
+            if ok and not isHeader and qid == id then return i end
+        end
+    end
+    return nil
+end
+local function canShare(id)
+    if not (IsInGroup and IsInGroup()) then return false, "You are not in a group." end
+    if C_QuestLog and C_QuestLog.IsPushableQuest then
+        local ok, push = pcall(C_QuestLog.IsPushableQuest, id)
+        if ok then return push and true or false, "This quest can't be shared." end
+    end
+    local idx = questLogIndex(id)
+    if not idx then return false, "This quest is not in your quest log." end
+    if not (SelectQuestLogEntry and GetQuestLogPushable) then return false, "This quest can't be shared." end
+    local before = GetQuestLogSelection and GetQuestLogSelection()
+    local ok, push = pcall(function() SelectQuestLogEntry(idx) return GetQuestLogPushable() end)
+    if before and before > 0 then pcall(SelectQuestLogEntry, before) end
+    return ok and push and true or false, "This quest can't be shared."
+end
+local function shareQuest(id)
+    if not canShare(id) then return end
+    if C_QuestLog and C_QuestLog.SetSelectedQuest and QuestLogPushQuest then
+        pcall(C_QuestLog.SetSelectedQuest, id)
+        pcall(QuestLogPushQuest)
+        return
+    end
+    local idx = questLogIndex(id)
+    if idx and SelectQuestLogEntry and QuestLogPushQuest then
+        local before = GetQuestLogSelection and GetQuestLogSelection()
+        pcall(SelectQuestLogEntry, idx)
+        pcall(QuestLogPushQuest, idx)
+        if before and before > 0 and before ~= idx then pcall(SelectQuestLogEntry, before) end
+    end
+end
+T.CanShareQuest = canShare
+
+-- (2.92) abandoning the quest, the game's own way: the quest is set to be abandoned and the game's own
+-- "Abandon quest?" question comes up (with the items you would lose); only "Accept" there abandons it
+function T.AbandonQuest(id)
+    if type(id) ~= "number" then return false end
+    local QLx = C_QuestLog
+    local title
+    if QLx and QLx.SetSelectedQuest and QLx.SetAbandonQuest then
+        local before = QLx.GetSelectedQuest and select(2, pcall(QLx.GetSelectedQuest))
+        pcall(QLx.SetSelectedQuest, id)
+        local ok = pcall(QLx.SetAbandonQuest)
+        if QLx.GetAbandonQuest then
+            local okT, aid = pcall(QLx.GetAbandonQuest)
+            if okT and aid ~= id then ok = false end
+        end
+        if type(before) == "number" and before ~= id then pcall(QLx.SetSelectedQuest, before) end
+        if not ok then return false end
+        if QLx.GetTitleForQuestID then
+            local okT, t = pcall(QLx.GetTitleForQuestID, id)
+            if okT and type(t) == "string" then title = t end
+        end
+        local items = QLx.GetAbandonQuestItems and select(2, pcall(QLx.GetAbandonQuestItems))
+        if type(items) == "table" and #items > 0 and type(GetItemInfo) == "function" then
+            local names = {}
+            for _, item in ipairs(items) do
+                local okN, n = pcall(GetItemInfo, item)
+                if okN and type(n) == "string" then names[#names + 1] = n end
+            end
+            if #names > 0 and StaticPopup_Show then
+                pcall(StaticPopup_Show, "ABANDON_QUEST_WITH_ITEMS", title or "", table.concat(names, ", "))
+                return true
+            end
+        end
+        if StaticPopup_Show then pcall(StaticPopup_Show, "ABANDON_QUEST", title or "") end
+        return true
+    end
+    -- older clients: by the quest log's line
+    local idx = questLogIndex(id)
+    if not (idx and SelectQuestLogEntry and SetAbandonQuest) then return false end
+    local before = GetQuestLogSelection and GetQuestLogSelection()
+    pcall(SelectQuestLogEntry, idx)
+    pcall(SetAbandonQuest)
+    local name = GetAbandonQuestName and select(2, pcall(GetAbandonQuestName))
+    if before and before > 0 and before ~= idx then pcall(SelectQuestLogEntry, before) end
+    if StaticPopup_Show then pcall(StaticPopup_Show, "ABANDON_QUEST", type(name) == "string" and name or "") end
+    return true
+end
+
 local function openQuestMenu(row)
     local id = row.id
     if type(id) ~= "number" then return end
@@ -1277,13 +1406,26 @@ local function openQuestMenu(row)
         root:CreateButton(isActive and "Not active any more" or "Make active (on top, the arrow points to it)",
             ns.Protect("trackerSelect", function() T.ToggleActive(id) end))
         root:CreateButton("Open the quest", ns.Protect("trackerOpen", function() openQuest(id) end))
+        root:CreateButton("Link in chat", ns.Protect("trackerLink", function() linkInChat(id, row.plainTitle) end))
+        local shareable, why = canShare(id)
+        local share = root:CreateButton("Share quest", ns.Protect("trackerShare", function() shareQuest(id) end))
+        if not shareable and share then
+            if share.SetEnabled then pcall(share.SetEnabled, share, false) end -- grey, as the game shows a button off
+            if share.SetTooltip then
+                pcall(share.SetTooltip, share, function(tooltip)
+                    if GameTooltip_SetTitle then GameTooltip_SetTitle(tooltip, "Share quest") end
+                    if GameTooltip_AddNormalLine then GameTooltip_AddNormalLine(tooltip, why) end
+                end)
+            end
+        end
         local api = completao()
         local okHas, has = false, false
         if api then okHas, has = pcall(api.HasQuest, id) end
         if okHas and has then
-            root:CreateButton("Show its chain in Completao!!", ns.Protect("trackerChainMenu", function() pcall(api.ShowQuest, id) end))
+            root:CreateButton("Show its quest chain", ns.Protect("trackerChainMenu", function() pcall(api.ShowQuest, id) end))
         end
         root:CreateButton("Stop tracking", ns.Protect("trackerUntrack", function() T.StopTracking(id) end))
+        root:CreateButton("|cffff5a4aAbandon quest|r", ns.Protect("trackerAbandon", function() T.AbandonQuest(id) end))
         root:CreateDivider()
         root:CreateButton("Copy Wowhead link", function() ns.ShowWowheadLink(id) end)
     end)
@@ -1584,7 +1726,9 @@ local function fillRow(r, id, q, width, hasItem)
         fs.dash:SetPoint("TOPLEFT", r, "TOPLEFT", LEFT_TEXT, -y)
         fs.text:ClearAllPoints()
         fs.text:SetPoint("TOPLEFT", r, "TOPLEFT", LEFT_TEXT + 10, -y)
-        fs.text:SetWidth(width - LEFT_TEXT - 10)
+        -- (2.93) lines beside the quest's item button wrap before it, not under it
+        local besideItem = hasItem and y < ITEM_SIZE + 10
+        fs.text:SetWidth(width - LEFT_TEXT - 10 - (besideItem and (right + 6) or 0))
         fs.text:SetText(l[1])
         fs.text:SetTextColor(l[2][1], l[2][2], l[2][3])
         fs.dash:SetTextColor(l[2][1], l[2][2], l[2][3])
@@ -1660,6 +1804,29 @@ local function buildPanel()
         GameTooltip:Show()
     end)
     bar.fold:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- (1.5.37) a book left of the fold button: opens the quest chain window
+    bar.chains = CreateFrame("Button", "QuestReadyTrackerChainsButton", bar)
+    bar.chains:SetSize(16, 16)
+    bar.chains:SetPoint("RIGHT", bar.fold, "LEFT", -4, 0)
+    bar.chains.icon = bar.chains:CreateTexture(nil, "ARTWORK")
+    bar.chains.icon:SetAllPoints()
+    bar.chains.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+    bar.chains.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local chl = bar.chains:CreateTexture(nil, "HIGHLIGHT")
+    chl:SetAllPoints()
+    chl:SetColorTexture(1, 1, 1, 0.2)
+    bar.chains:SetScript("OnClick", ns.Protect("trackerChains", function()
+        local chains = ns.Chains
+        if chains and not chains.waiting and type(chains.UI_Toggle) == "function" then chains.UI_Toggle()
+        else ns.Print("the quest chains are not running (/chains).") end
+    end))
+    bar.chains:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Quest chains", 1, 1, 1)
+        GameTooltip:AddLine("Opens or closes the quest chain window: every chain, its steps and your progress.", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    bar.chains:SetScript("OnLeave", function() GameTooltip:Hide() end)
     wheel(panel)
     -- (2.80) how many quests are out of view, above and below: scroll to see them
     panel.more = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1901,7 +2068,7 @@ function T.Render()
                 for k, n in ipairs(order) do if n == region then place = k end end
                 h.up:SetShown(place ~= nil and place > 1)
                 h.down:SetShown(place ~= nil and place < count)
-                h.close:SetShown(isShown(region))      -- not for the region of a merely selected or pinned quest
+                h.close:Show()                         -- (2.91) on every region, also one of only pinned or selected quests
                 h:Show()
                 y = y + NAME_ROOM
             end
@@ -1992,10 +2159,27 @@ T.LayoutHeaders = T.Recolor
 
 
 -- The region button in the list's bar, left of the fold button
+local function chainsShown()
+    local chains = ns.Chains
+    return chains ~= nil and not chains.waiting and type(chains.UI_Toggle) == "function"
+end
+
 local function placeButton()
     if not (button and T.bar) then return end
+    local book = T.bar.chains
+    if book then book:SetShown(chainsShown()) end
     button:ClearAllPoints()
-    button:SetPoint("RIGHT", T.bar.fold, "LEFT", -4, 0)
+    button:SetPoint("RIGHT", (book and book:IsShown()) and book or T.bar.fold, "LEFT", -4, 0)
+end
+
+-- room for the region button between the bar's title and the buttons on the right (the title never moves)
+local function buttonRoom()
+    local bar = T.bar
+    local w = bar and bar.GetWidth and bar:GetWidth()
+    local tw = bar and bar.title and bar.title.GetStringWidth and bar.title:GetStringWidth()
+    if type(w) ~= "number" or type(tw) ~= "number" or w <= 0 then return 190 end
+    local right = 4 + 16 + 4 + ((bar.chains and chainsShown()) and 20 or 0)
+    return math.min(190, w - 6 - tw - 10 - right)
 end
 
 function T.UpdateButton()
@@ -2042,7 +2226,10 @@ function T.UpdateButton()
         button.text:SetTextColor(1, 0.82, 0)
     end
     button.text:SetText(long and "Regions and categories" or shownRegions()[1] or "No region")
-    button:SetWidth(math.min(190, (button.text:GetStringWidth() or 60) + 18))
+    local room = buttonRoom()
+    -- too long next to the title (the book takes room too): the short name
+    if long and (button.text:GetStringWidth() or 60) + 18 > room then button.text:SetText("Regions") end
+    button:SetWidth(math.min(room, (button.text:GetStringWidth() or 60) + 18))
     placeButton()
     button:Show()
 end
@@ -2263,8 +2450,9 @@ ev:SetScript("OnEvent", ns.Protect("tracker", function(self, event, arg1, arg2)
                 local now = GetTime()
                 local ours = T.ourAdds[id] and now - T.ourAdds[id] < 3
                 local bySelecting = (T.superAt and now - T.superAt < 1.5) or superTracked() == id
-                local listed = isShown(q.region) or (q.place and isShown(q.place))
-                if not justAccepted and not ours and not bySelecting and not listed and not byHandOff(id) then
+                -- (2.94) also one of a listed region: it can only get here when it had been left out
+                -- (no room, or untracked earlier); tracked by you it is pinned and always shown
+                if not justAccepted and not ours and not bySelecting and not byHandOff(id) then
                     s.pins = type(s.pins) == "table" and s.pins or {}
                     s.pinSeq = (s.pinSeq or 0) + 1
                     s.pins[id] = s.pinSeq

@@ -4,8 +4,8 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "2.89"
-ns.PREFIX = "|cffffd100Emberwake|r: "
+ns.VERSION = type(Emberwake_VERSION) == "string" and Emberwake_VERSION or "?"   -- one version for the whole addon (Main.lua)
+ns.PREFIX = "|cffff9933Emberwake|r: "
 function ns.Print(msg) print(ns.PREFIX .. tostring(msg)) end
 
 local MAX_ERRORS = 30
@@ -180,13 +180,14 @@ function ns.BuildReport()
     local r = {}
     local function add(k, v) r[#r + 1] = k .. ": " .. tostring(v) end
     local version, build, _, toc = GetBuildInfo()
-    add("Emberwake", (type(Emberwake_VERSION) == "string" and Emberwake_VERSION or "?") .. " (quest part " .. ns.VERSION .. ")")
+    add("Emberwake", ns.VERSION)
     add("Client", ("%s (%s) interface %s, %s"):format(tostring(version), tostring(build), tostring(toc), GetLocale and GetLocale() or "?"))
     add("Character", ("level %s %s %s"):format(tostring(UnitLevel("player")), tostring(select(2, UnitRace("player"))), tostring(select(2, UnitClass("player")))))
     add("Questie", loaded("Questie") and addonVersion("Questie") or "NOT LOADED")
     add("Questie ready", ns.ready and "yes" or "no")
     add("TomTom", loaded("TomTom") and addonVersion("TomTom") or "no")
     add("Completao", loaded("Completao") and addonVersion("Completao") or "no")
+    add("Quest chains", (ns.ChainsActive and ns.ChainsActive()) and "Emberwake's own" or (loaded("Completao") and "Completao's" or "none"))
     add("ForeverQuestPins", loaded("ForeverQuestPins") and addonVersion("ForeverQuestPins") or "no")
     add("Map library", ns.PinsLibInfo and ns.PinsLibInfo() or "?")
     add("Native icons", ns.NativeIconInfo and ns.NativeIconInfo() or "?")

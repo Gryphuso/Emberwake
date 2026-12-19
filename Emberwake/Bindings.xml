@@ -1,0 +1,12 @@
+<Bindings>
+    <!-- Chains\Switch.lua forwards these. TOGGLE: the quest chain window (does nothing while the Completao addon runs).
+         PREFS (old name, kept for keys already set): Emberwake's settings window. -->
+    <Binding name="EMBERWAKECHAINS_TOGGLE" category="Emberwake">
+        EmberwakeChains_Toggle()
+    </Binding>
+    <Binding name="EMBERWAKECHAINS_PREFS" category="Emberwake">
+        EmberwakeChains_TogglePreferences()
+    </Binding>
+    <!-- a secure button (Chains\Modules\UI\FocusWindow.lua): the game only lets its own code change the target -->
+    <Binding name="CLICK EmberwakeChainsTargetButton:LeftButton" category="Emberwake"></Binding>
+</Bindings>
