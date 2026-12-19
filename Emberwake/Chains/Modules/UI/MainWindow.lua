@@ -2608,6 +2608,10 @@ function ns.QuickSearch_Attach(box)
             else
                 row.title:SetTextColor(1, 0.82, 0)
             end
+            local other = ns.QuestOtherFaction and ns.QuestOtherFaction(r.q)
+            if other then -- (1.5.39) a quest of the other faction says so in red
+                row.title:SetText(row.title:GetText() .. "  |cffff4040(" .. ns.L[ns.FACTION_ONLY[other]] .. ")|r")
+            end
             row.where:SetText(ns.EntryName and ns.EntryName(r.d) or r.d.name or "")
         end
         local extra = (more:GetText() or "") ~= "" and 20 or 4

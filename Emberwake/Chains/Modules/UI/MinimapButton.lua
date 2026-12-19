@@ -47,12 +47,14 @@ local function create()
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:RegisterForDrag("LeftButton")
     button:SetScript("OnClick", function(_, mouseButton)
-        if mouseButton == "RightButton" then
-            ns.Prefs_Toggle()
-        elseif IsShiftKeyDown and IsShiftKeyDown() then
+        -- Emberwake's main button: left-click opens the Emberwake settings,
+        -- right-click the quest chains (also: the book in the quest list, or a key).
+        if IsShiftKeyDown and IsShiftKeyDown() then
             ns.Focus_ToggleHelpers()
-        else
+        elseif mouseButton == "RightButton" then
             ns.UI_Toggle()
+        else
+            ns.Prefs_Toggle()
         end
     end)
     button:SetScript("OnDragStart", function(self)
@@ -65,9 +67,9 @@ local function create()
     end)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("Emberwake: " .. L["Quest Chains"])
-        GameTooltip:AddLine(L["Left-click: open"], 1, 1, 1)
-        GameTooltip:AddLine(L["Right-click: preferences"], 1, 1, 1)
+        GameTooltip:SetText("Emberwake")
+        GameTooltip:AddLine("Left-click: Emberwake settings", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: quest chains", 1, 1, 1)
         GameTooltip:AddLine(ns.HelpersOff() and L["Shift-click: turn quest helpers on"] or L["Shift-click: turn quest helpers off"], 1, 1, 1)
         GameTooltip:AddLine(L["Drag: move"], 0.7, 0.7, 0.7)
         GameTooltip:Show()

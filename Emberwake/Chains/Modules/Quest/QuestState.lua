@@ -311,6 +311,15 @@ function ns.QuestFaction(q)
     if horde and not alliance then return "Horde" end
 end
 
+-- (1.5.39) The faction a quest is limited to when that is not the played character's ("Horde" for an Alliance character,
+-- and the other way round), else nil: what the tree, its tooltip and the search list mark as "Horde only" / "Alliance only".
+function ns.QuestOtherFaction(q)
+    local f = q and ns.QuestFaction(q)
+    local ok, mine = pcall(UnitFactionGroup, "player")
+    if f and ok and mine and f ~= mine and (mine == "Alliance" or mine == "Horde") then return f end
+end
+ns.FACTION_ONLY = { Horde = "Horde only", Alliance = "Alliance only" }
+
 -- The character being played, as the visibility rules see it: class, race and faction. The class and race are read
 -- once; the faction every time (a Pandaren picks one, and a mercenary's changes).
 local player

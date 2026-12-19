@@ -4,8 +4,8 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "2.91"
-ns.PREFIX = "|cffffd100Emberwake|r: "
+ns.VERSION = type(Emberwake_VERSION) == "string" and Emberwake_VERSION or "?"   -- one version for the whole addon (Main.lua)
+ns.PREFIX = "|cffff9933Emberwake|r: "
 function ns.Print(msg) print(ns.PREFIX .. tostring(msg)) end
 
 local MAX_ERRORS = 30
@@ -180,7 +180,7 @@ function ns.BuildReport()
     local r = {}
     local function add(k, v) r[#r + 1] = k .. ": " .. tostring(v) end
     local version, build, _, toc = GetBuildInfo()
-    add("Emberwake", (type(Emberwake_VERSION) == "string" and Emberwake_VERSION or "?") .. " (quest part " .. ns.VERSION .. ")")
+    add("Emberwake", ns.VERSION)
     add("Client", ("%s (%s) interface %s, %s"):format(tostring(version), tostring(build), tostring(toc), GetLocale and GetLocale() or "?"))
     add("Character", ("level %s %s %s"):format(tostring(UnitLevel("player")), tostring(select(2, UnitRace("player"))), tostring(select(2, UnitClass("player")))))
     add("Questie", loaded("Questie") and addonVersion("Questie") or "NOT LOADED")

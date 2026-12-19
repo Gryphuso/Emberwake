@@ -1,13 +1,11 @@
--- (MinimapGameRing: part of Emberwake. Skipped if the old stand-alone MinimapGameRing addon is loaded too.)
-do local f = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  if type(f) == "function" then local ok, a = pcall(f, "MinimapGameRing") if ok and a then return end end end
 -- Minimap Game Ring
 -- Draws the game's own round minimap ring (Blizzard's atlas from the player's own game files) around
 -- the minimap while OpenMap - MiniMap is used with its Border set to "None". It does not change,
 -- call into or copy anything of OpenMap - MiniMap: it only reads that addon's saved Border and Shape
 -- choice to know when a ring is wanted, and places its own texture on its own frame centred on the
 -- game's Minimap frame.
-local ADDON = ...
+local ADDON, EW = ...
+if EW and EW.OldAddonLoaded and EW.OldAddonLoaded("MinimapGameRing") then return end
 local ns = {}
 ns.VERSION = "1.2"
 
@@ -139,7 +137,7 @@ local function Hint()
     local p = Profile()
     if p and (p.shape == nil or p.shape == "round") and p.border ~= "none" then
         ns.db.hinted = true
-        print("|cff33ccffEmberwake|r: to see the game's own minimap ring, set Border to None in OpenMap - MiniMap (/omm). Type /gamering to switch the ring off.")
+        print("|cffff9933Emberwake|r: to see the game's own minimap ring, set Border to None in OpenMap - MiniMap (/omm). Type /gamering to switch the ring off.")
     end
 end
 
@@ -171,12 +169,26 @@ ev:SetScript("OnEvent", function(self, event, name)
     if C_Timer and C_Timer.After then C_Timer.After(5, function() pcall(Hint) end) end
 end)
 
+-- its row on the Map & markers page of Emberwake's settings
+if EW and EW.Options then
+    EW.Options.Add("map", "Minimap", { kind = "check", id = "ring.enabled", label = "The game's round minimap ring",
+        tip = "The game's own round edge around the minimap, for when OpenMap - MiniMap has its Border set to None.",
+        get = function() return ns.db ~= nil and ns.db.enabled ~= false end,
+        set = function(on) if ns.db then ns.db.enabled = on and true or false; pcall(ns.Update) end end })
+    EW.Options.Add("map", "Minimap", { kind = "note", id = "ring.state", indent = true, color = { 0.6, 0.6, 0.6 },
+        text = function()
+            if not ns.db or ns.db.enabled == false then return "Ring: off." end
+            local why = ns.Why()
+            return why and ("No ring now: " .. why .. ".") or "Ring shown."
+        end })
+end
+
 SLASH_MINIMAPGAMERING1 = "/gamering"
 SlashCmdList.MINIMAPGAMERING = function()
     if not ns.db then return end
     ns.db.enabled = (ns.db.enabled == false)
     pcall(ns.Update)
     local why = ns.Why()
-    print("|cff33ccffEmberwake|r minimap ring: " .. (ns.db.enabled and "on" or "off")
+    print("|cffff9933Emberwake|r: minimap ring: " .. (ns.db.enabled and "on" or "off")
         .. (ns.db.enabled and (why and (" - no ring now: " .. why) or " - ring shown") or ""))
 end

@@ -1,18 +1,18 @@
 ## Interface: 16001
 ## Title: Emberwake
-## Notes: Quest markers and quest list (QuestReady), quest chains (/chains), extra graphics switches (/egs), the game's minimap ring, measured drop rates (/fdrops) and a play time report (/playtime), for WoW Forever.
+## Notes: Quest markers, a quest list by region, quest chains, graphics and sound switches, drop rates and a play time report for WoW Forever. Settings: /emberwake
 ## Author: Sven
-## Version: 1.5.33
-## X-QuestReady-Version: 2.91
+## Version: 1.5.39
 ## X-License: GPL-3.0-or-later
 ## RequiredDeps: Questie
 ## OptionalDeps: Completao, ForeverQuestPins, OpenMap, OpenMap_MiniMap, QuestieDB, TomTom
 ## SavedVariables: QuestReadyDB, ExtraGraphicSettingsDB, MinimapGameRingDB, ForeverDropsDB, EmberwakePlayTimeDB, EmberwakeChainsDB, EmberwakeChainsAsked
 ## SavedVariablesPerCharacter: EmberwakeChainsCharDB
-## AddonCompartmentFunc: QuestReady_Toggle
+## AddonCompartmentFunc: Emberwake_OpenSettings
 ## IconTexture: Interface\AddOns\Emberwake\Media\available.tga
 
 Main.lua
+Settings\Options.lua
 QuestReady\Debug.lua
 QuestReady\Core.lua
 QuestReady\Rewards.lua
