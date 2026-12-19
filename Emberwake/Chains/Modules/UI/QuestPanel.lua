@@ -158,7 +158,9 @@ local function buildText(q)
     if detail.steps and #detail.steps > 0 then section(L["Steps"], stepsText()) end
     if q.dungeon then
         local inside = ns.entries[q.dungeon]
-        section(L["Instance"], (inside and ns.EntryName(inside) or "?") .. " -- " .. L["done inside the instance"])
+        -- (1.5.42) says whether it is picked up inside too
+        section(L["Instance"], (inside and ns.EntryName(inside) or "?") .. " -- "
+            .. (ns.QuestStartsInside(q) and ("|cffffd133" .. L["starts and is done inside the instance"] .. "|r") or L["done inside the instance"]))
     end
     if q.start then
         section(L["Starts"], describeLocation(q.start, L["Starts"]))
