@@ -1,0 +1,659 @@
+-- Emberwake's quest chains (Chains\, based on Completao!!): loads the built files in the mock client and checks that
+-- they work without Completao, look native (no Completao art, no Completao name), wait while Completao runs, and that
+-- the switch copies Completao's settings once.
+FAILS = 0
+local function check(cond, msg) if not cond then FAILS = FAILS + 1; print("  FAIL: " .. msg) end return cond end
+local unpack = unpack or table.unpack
+
+------------------------------------------------------------------- more of the client than QuestReady's mock needs
+local Obj = getmetatable(UIParent)
+function Obj:CreateLine() local l = CreateFrame("Line", nil, self) return l end
+function Obj:SetFontString(fs) self._fs = fs end
+function Obj:GetFontString() return self._fs end
+function Obj:IsEnabled() return self._enabled ~= false end
+function Obj:SetEnabled(v) self._enabled = v and true or false end
+function Obj:Enable() self._enabled = true end
+function Obj:Disable() self._enabled = false end
+function Obj:GetNormalTexture() self._nt = self._nt or self:CreateTexture() return self._nt end
+function Obj:GetHighlightTexture() self._ht = self._ht or self:CreateTexture() return self._ht end
+function Obj:GetPushedTexture() self._pt = self._pt or self:CreateTexture() return self._pt end
+function Obj:GetThumbTexture() self._th = self._th or self:CreateTexture() return self._th end
+function Obj:GetScrollChild() return self._child end
+function Obj:SetScrollChild(c) self._child = c end
+function Obj:GetVerticalScrollRange() return 0 end
+function Obj:GetHorizontalScrollRange() return 0 end
+function Obj:GetVerticalScroll() return 0 end
+function Obj:GetHorizontalScroll() return 0 end
+function Obj:GetScale() return 1 end
+function Obj:GetEffectiveScale() return 1 end
+function Obj:GetNumLines() return 1 end
+function Obj:GetUnboundedStringWidth() return 60 end
+function Obj:GetFont() return "Fonts\\FRIZQT__.TTF", 11, "" end
+function Obj:IsMouseOver() return false end
+function Obj:GetCursorPosition() return 0, 0 end
+function Obj:GetLeft() return 10 end
+function Obj:GetRight() return 900 end
+function Obj:GetTop() return 700 end
+function Obj:GetBottom() return 10 end
+function Obj:GetRect() return 10, 10, 900, 700 end
+function Obj:IsPlaying() return false end
+function Obj:GetFrameLevel() return self._level or 1 end
+function Obj:SetFrameLevel(l) self._level = l end
+function Obj:GetNumChildren() return #self._children end
+function Obj:GetID() return 1 end
+function Obj:SetTexture(t) self._tex = t; self._atlas = nil; TEXTURES_SET[#TEXTURES_SET + 1] = t end
+function Obj:SetNormalTexture(t) TEXTURES_SET[#TEXTURES_SET + 1] = t end
+function Obj:SetHighlightTexture(t) TEXTURES_SET[#TEXTURES_SET + 1] = t end
+function Obj:SetPushedTexture(t) TEXTURES_SET[#TEXTURES_SET + 1] = t end
+function Obj:SetBackdrop(b)
+    if type(b) == "table" then
+        TEXTURES_SET[#TEXTURES_SET + 1] = b.bgFile
+        TEXTURES_SET[#TEXTURES_SET + 1] = b.edgeFile
+    end
+end
+function Obj:SetText(t) self._text = t; if type(t) == "string" then TEXTS_SET[#TEXTS_SET + 1] = t end end
+TEXTURES_SET, TEXTS_SET = {}, {}
+
+-- the game's templates this part asks for (or none, with TEMPLATES_FAIL)
+local plainCreate = CreateFrame
+function CreateFrame(kind, name, parent, template)
+    -- only the templates this part added to Completao's own (the rest Completao and Emberwake used before)
+    local NEW = { PortraitFrameTemplate = true, UIPanelButtonTemplate = true, SearchBoxTemplate = true,
+        InsetFrameTemplate = true, DialogBorderTemplate = true }
+    if TEMPLATES_FAIL and template and NEW[template] then
+        error("Couldn't find inherited node: " .. template)
+    end
+    local f = plainCreate(kind, name, parent)
+    f._template = template
+    if template == "PortraitFrameTemplate" then
+        f.CloseButton = plainCreate("Button", nil, f)
+        f.TitleContainer = plainCreate("Frame", nil, f)
+        f.TitleContainer.TitleText = f:CreateFontString()
+        f.PortraitContainer = plainCreate("Frame", nil, f)
+        f.PortraitContainer.portrait = f:CreateTexture()
+        function f:SetTitle(t) self.TitleContainer.TitleText:SetText(t) end
+        function f:SetPortraitToAsset(t) self.PortraitContainer.portrait:SetTexture(t) end
+    elseif template == "UIPanelButtonTemplate" then
+        f:SetFontString(f:CreateFontString())
+    elseif template == "UICheckButtonTemplate" then
+        f.Text = f:CreateFontString()
+    elseif template == "UIPanelScrollFrameTemplate" then
+        f.ScrollBar = plainCreate("Slider", nil, f)
+    elseif template == "SearchBoxTemplate" then
+        f.Instructions = f:CreateFontString()
+        f.clearButton = plainCreate("Button", nil, f)
+    end
+    return f
+end
+
+C_QuestLog.IsQuestFlaggedCompleted = function(id) return COMPLETED_Q[id] or false end
+C_QuestLog.GetAllCompletedQuestIDs = function() local t = {} for id in pairs(COMPLETED_Q) do t[#t + 1] = id end return t end
+C_QuestLog.GetQuestTagInfo = function() return nil end
+C_QuestLog.GetTitleForQuestID = function() return nil end
+C_QuestLog.RequestLoadQuestByID = function() end
+C_QuestLog.GetQuestObjectives = function() return {} end
+C_QuestLog.ReadyForTurnIn = function() return false end
+C_QuestLog.GetSelectedQuest = function() return 0 end
+C_QuestLog.IsQuestFlaggedCompletedOnAccount = function() return false end
+COMPLETED_Q = {}
+function GetQuestsCompleted() local t = {} for id in pairs(COMPLETED_Q) do t[id] = true end return t end
+function C_Map.GetAreaInfo(a) return "Area " .. tostring(a) end
+function C_Map.GetMapInfo(m) return { mapID = m, name = "Map " .. tostring(m), mapType = 3, parentMapID = 947 } end
+function C_Map.GetWorldPosFromMapPos() return 0, { x = 0, y = 0, GetXY = function() return 0, 0 end } end
+function C_Map.GetUserWaypoint() return nil end
+function C_Map.SetUserWaypoint() end
+function C_Map.CanSetUserWaypointOnMap() return true end
+C_Map.GetBestMapForUnit = function() return 1429 end
+function UnitPosition() return 0, 0, 0, 0 end
+function UnitExists() return false end
+function UnitIsDeadOrGhost() return false end
+function UnitSex() return 2 end
+function UnitXP() return 100 end
+function UnitXPMax() return 1000 end
+function GetMoney() return 0 end
+function GetCursorPosition() return 0, 0 end
+function GetUnitSpeed() return 0 end
+function GetScreenWidth() return 1920 end
+function GetScreenHeight() return 1080 end
+function IsControlKeyDown() return false end
+function IsAltKeyDown() return false end
+function IsMouseButtonDown() return false end
+function BreakUpLargeNumbers(n) return tostring(n) end
+function GetCoinTextureString(n) return tostring(n) .. "c" end
+function GetProfessions() return nil end
+function GetNumSkillLines() return 0 end
+function GetSkillLineInfo() return nil end
+function GetNumFactions() return 0 end
+function GetFactionInfoByID() return nil end
+function GetItemQualityColor() return 1, 1, 1, "ffffffff" end
+function GetQuestGreenRange() return 8 end
+function GetQuestDifficultyColor(l) return { r = 1, g = 0.82, b = 0 } end
+function GameTooltip_Hide() end
+function GetBindingKey() return nil end
+function IsInGroup() return false end
+function IsInRaid() return false end
+function GetNumGroupMembers() return 0 end
+function PlaySound() end
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+function Mixin(t, ...) for _, m in ipairs({ ... }) do for k, v in pairs(m) do t[k] = v end end return t end
+function tinsert(t, v) table.insert(t, v) end
+function tremove(t, i) return table.remove(t, i) end
+function format(...) return string.format(...) end
+function strlower(s) return s:lower() end
+function strfind(...) return string.find(...) end
+function strsub(...) return string.sub(...) end
+function strupper(s) return s:upper() end
+function gsub(...) return string.gsub(...) end
+function max(...) return math.max(...) end
+function min(...) return math.min(...) end
+function floor(x) return math.floor(x) end
+function abs(x) return math.abs(x) end
+LOCALIZED_CLASS_NAMES_MALE = { MAGE = "Mage", WARRIOR = "Warrior" }
+CLOSE = "Close"
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+UIDROPDOWNMENU_INIT_MENU = nil
+ADDON_LIST = {}
+C_AddOns.DisableAddOn = function(n) ADDON_LIST[n] = "off" end
+C_AddOns.EnableAddOn = function(n) ADDON_LIST[n] = "on" end
+C_AddOns.GetAddOnMetadata = function(a, k) if k == "Version" then return "1.4.8" end end
+C_UI = { Reload = function() RELOADED = true end }
+GameFontHighlightSmall, GameFontNormal = {}, {}
+Enum.UIMapType = { Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4, Micro = 5, Orphan = 6 }
+
+------------------------------------------------------------------- loading
+local tocFiles = {}
+for line in io.lines(EMBERWAKE_DIR .. "/Emberwake.toc") do
+    if line:match("^Chains\\") or line:match("^Settings\\") then tocFiles[#tocFiles + 1] = line:gsub("\\", "/") end
+end
+
+local function load(completaoOn)
+    LOADED = { Completao = completaoOn, TomTom = false }
+    EmberwakeChainsAPI, CompletaoAPI = nil, nil
+    SlashCmdList.EMBERWAKECHAINS = nil
+    local EW = {}
+    for _, f in ipairs(tocFiles) do
+        local chunk = assert(loadfile(EMBERWAKE_DIR .. "/" .. f))
+        local ok, err = pcall(chunk, "Emberwake", EW)
+        check(ok, "loading " .. f .. ": " .. tostring(err))
+    end
+    return EW
+end
+
+local function step(label, fn)
+    local ok, err = pcall(fn)
+    check(ok, label .. ": " .. tostring(err))
+    return ok
+end
+
+------------------------------------------------------------------- 1. without Completao
+print("== the quest chains run on their own when Completao is off")
+check(#tocFiles > 40, "the toc lists the chain files (" .. #tocFiles .. ")")
+local EW = load(false)
+local ns = EW.Chains
+check(ns and not ns.waiting, "not waiting")
+check(type(EmberwakeChainsAPI) == "table", "EmberwakeChainsAPI is there")
+check(CompletaoAPI == EmberwakeChainsAPI, "addons written for Completao's API (QuestReady's chain click) get ours")
+step("ADDON_LOADED", function() FIRE("ADDON_LOADED", "Emberwake") end)
+check(type(EmberwakeChainsDB) == "table" and type(EmberwakeChainsCharDB) == "table", "its own saved data")
+step("PLAYER_ENTERING_WORLD", function() FIRE("PLAYER_ENTERING_WORLD") ADVANCE(3) end)
+
+local entries, quests, firstQuest, firstEntry = 0, 0, nil, nil
+for _, d in ipairs(ns.entryList or {}) do
+    entries = entries + 1
+    quests = quests + #d.quests
+    if not firstQuest and d.category == "zones" and #d.quests > 3 then firstEntry, firstQuest = d, d.quests[2] end
+end
+print(("   %d entries, %d quests"):format(entries, quests))
+check(entries > 100, "all of Completao's entries are there")
+check(quests > 5000, "all of Completao's quests are there")
+check(firstQuest ~= nil, "a zone with quests")
+check(EmberwakeChainsAPI.HasQuest(firstQuest.id), "HasQuest knows a quest of the data")
+check(not EmberwakeChainsAPI.HasQuest(-5), "HasQuest: not an unknown id")
+
+print("== the window and its views")
+step("open with /chains", function() SlashCmdList.EMBERWAKECHAINS("") ADVANCE(1) end)
+local frame = _G.EmberwakeChainsFrame
+check(frame and frame:IsShown(), "the window opens")
+check(frame and frame._template == "PortraitFrameTemplate", "it is the game's own window template")
+check(frame and frame.TitleContainer and (frame.TitleContainer.TitleText:GetText() or ""):find("^Emberwake: Quest Chains"), "titled Emberwake: Quest Chains")
+step("ShowQuest", function()
+    check(EmberwakeChainsAPI.ShowQuest(firstQuest.id) ~= false, "ShowQuest opens the quest")
+    ADVANCE(1)
+end)
+check(ns.Detail_Current and ns.Detail_Current() and ns.Detail_Current().id == firstQuest.id, "its details are open")
+for _, view in ipairs({ "search", "log", "tracked", "saved", "turnin" }) do
+    step("view " .. view, function() ns.UI_SetSearchMode(true, view) ADVANCE(1) end)
+end
+step("back to the tree", function() ns.UI_SetSearchMode(false) ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
+step("every entry draws", function()
+    for _, d in ipairs(ns.entryList) do if d.quests[1] then ns.UI_OpenQuest(d.id, d.quests[1].id) end end
+    ADVANCE(1)
+end)
+step("zoom", function() if ns.UI_SetZoom then ns.UI_SetZoom(0.6) ns.UI_SetZoom(1) end end)
+step("preferences: the Quest chains page of Emberwake's settings", function()
+    ns.Prefs_Toggle()
+    local O = EW.Options
+    check(O.IsShown() and O.Current() == "chains" and ns.Prefs_IsShown(), "the gear opens Emberwake's settings on the Quest chains page")
+    check(_G.EmberwakeChainsPreferencesFrame == nil, "no window of its own any more")
+    local alpha = O.Find("chains.windowAlpha")
+    alpha.control:SetValue(0.6)
+    check(math.abs((ns.char.windowAlpha or 0) - 0.6) < 1e-9, "the opacity slider sets the window's opacity")
+    local live = O.Find("chains.focusLive")
+    check(live ~= nil and O.Find("chains.distanceUnit") ~= nil and O.Find("chains.perCharacter") ~= nil, "focus, distance units and per-character rows are there")
+    local unit = O.Find("chains.distanceUnit")
+    unit.control:Click(); check(ns.char.distanceUnit == "m", "distance units: a click picks the next (meters)")
+    unit.control:Click(); unit.control:Click(); check(ns.char.distanceUnit == nil, "and round to automatic again")
+    check(not O.Find("chains.switch"):IsShown(), "no switch button while Emberwake's chains run")
+    for _, p in ipairs(O.PAGES) do O.Open(p.id) end
+    O.Open("tracker")
+    check(O.Find("chains.hideBlizzardTracker") ~= nil, "the game's tracker switch is on the Quest list page")
+    ns.Prefs_Toggle(); ns.Prefs_Toggle()
+    check(not O.IsShown(), "and closes again")
+end)
+step("pin a chain", function() ns.Pin_Toggle(firstEntry.id, firstQuest.id) ADVANCE(1) ns.Pin_Refresh() end)
+step("focus window", function() ns.Focus_Refresh() ADVANCE(1) end)
+step("minimap button", function() ns.Minimap_Init() end)
+step("waypoint + small still map pin", function()
+    WorldMapFrame._shown = true
+    WorldMapFrame._mapID = 1429
+    WorldMapFrame.GetMapID = function() return 1429 end
+    ns.SetWaypoint({ zone = 1429, x = 40, y = 60 }, "Test spot")
+end)
+step("close", function() frame:Hide() end)
+
+print("== (1.4.9) the new look: status icons, legend, zoom under the tree, slim scroll bars")
+local T = ns.Theme
+-- the glow round the selected quest: its colour is set before the gradient (after it, it made solid white bands)
+_G.CreateColor = _G.CreateColor or function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+local probe = CreateFrame("Frame", nil, UIParent)
+local bands = T.Halo(probe, 7)
+local overwritten, graded = false, 0
+for _, tex in ipairs(bands) do
+    tex.SetGradient = function(self) self._graded = true graded = graded + 1 end
+    tex.SetVertexColor = function(self) if self._graded then overwritten = true end end
+end
+T.HaloColor(bands, 1, 0.82, 0, 0.9)
+check(graded == 4 and not overwritten, "the glow keeps its gradient (no white bands)")
+-- every state of a quest has its look and its icon in the tree, and the legend shows them all
+for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed" }) do
+    check(ns.TREE_LOOKS[k] and ns.TREE_LOOKS[k].title and ns.TREE_LOOKS[k].strip, "look for " .. k)
+    check((ns.TreeIconText(k, 14) or ""):find("|[TA]"), "icon for " .. k)
+end
+step("open again on a tree", function() frame:Show() ns.UI_SetSearchMode(false) ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
+local legend = frame.treeLegend and frame.treeLegend:GetText() or ""
+check(legend:find("Available") and legend:find("In progress") and legend:find("Completed") and legend:find("Locked"), "the legend under the tree")
+check(frame.treeHelp ~= nil, "the help icon with the mouse controls")
+local _, rel, relPoint = frame.zoomBar:GetPoint(1)
+check(rel == frame.treeScroll and relPoint == "BOTTOMRIGHT", "the zoom controls sit under the tree, not over it")
+check((frame.headerStats:GetText() or ""):find("done"), "the header says how much is done")
+local d = ns.Detail_Frame()
+check(d and d.btnFocus and d.btnFocus.icon == nil and d.btnMap.icon == nil, "the quest's buttons are the game's plain red buttons")
+check(frame.treeScroll.ScrollBar and frame.treeScroll.ScrollBar.ewSkinned, "the tree's scroll bar is the slim one")
+check(frame.listScroll.ScrollBar and frame.listScroll.ScrollBar.ewSkinned, "the side panel's scroll bar is the slim one")
+step("chain view header", function() ns.UI_EnterChain(firstQuest) ns.UI_Refresh() end)
+step("close again", function() frame:Hide() end)
+
+print("== (1.4.10) new layout: views as tabs under the window, the quest's page in the left column")
+step("open (1.4.10)", function() frame:Show() ns.UI_SetSearchMode(false) ns.UI_SelectEntry(firstEntry.id) ADVANCE(1) end)
+check(frame.tabs and #frame.tabs == 6, "six tabs under the window")
+check(frame.tabs and frame.tabs[1].kind == "chains" and frame.tabs[2].kind == "log", "the chains first, then the quest log")
+check(ns.UI_LeftColumn() == "side", "the zones in the left column")
+step("Quest Log tab", function() frame.tabs[2]:GetScript("OnClick")(frame.tabs[2]) ADVANCE(1) end)
+check(ns.UI_IsSearchMode() and ns.Search_Mode() == "log", "the tab opens the quest log")
+check(ns.UI_LeftColumn() == "none" and not frame.listScroll:IsShown(), "the table has the whole width (no zones beside it)")
+check((frame.tabs[2]:GetText() or ""):find("^Quest Log"), "the tab is named")
+step("Quest Chains tab", function() frame.tabs[1]:GetScript("OnClick")(frame.tabs[1]) ADVANCE(1) end)
+check(not ns.UI_IsSearchMode() and frame.listScroll:IsShown(), "back to the zones and the tree")
+step("pick a quest", function() ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
+check(ns.UI_LeftColumn() == "details", "its page takes the left column")
+check(not frame.listScroll:IsShown(), "the zones make way for it")
+local dp = ns.Detail_Frame()
+local point = dp:GetPoint(1)
+check(point == "TOPLEFT", "the page is on the left")
+check((ns.DETAIL_INSET or 0) == 0, "the tree keeps the whole width right of it")
+step("close the page", function() ns.Detail_Hide() ns.UI_Refresh() end)
+check(ns.UI_LeftColumn() == "side" and frame.listScroll:IsShown(), "closing it brings the zones back")
+step("close (1.4.10)", function() frame:Hide() end)
+
+print("== (1.4.12) one button style, the toolbar in the header bar, the zone's map behind the tree")
+step("open (1.4.12)", function() frame:Show() ns.UI_SetSearchMode(false) ns.UI_SelectEntry(firstEntry.id) ADVANCE(1) end)
+local T = ns.Theme
+local gb = T.CreateGoldButton(frame, "x", 80, 24)
+check(gb.themeStyle == "primary" and gb.fill ~= nil, "the main action is our ember plate, not the game's red button")
+check(T.CreateGhostButton(frame, "y", 80, 24).themeStyle == "ghost", "the other buttons are the same plate")
+check((ns.TREE_TOP or 999) <= (ns.CONTENT_TOP or 0) + 70, "the tree starts right under the banner (" .. tostring(ns.TREE_TOP) .. ")")
+local _, _, _, _, sy = frame.filtersButton:GetPoint(1)
+check(sy and -sy < (ns.CONTENT_TOP or 0), "the filters sit in the header bar (" .. tostring(sy) .. ")")
+step("enter a chain (1.4.12)", function() ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
+local bp, brel = frame.chainBack:GetPoint(1)
+check(bp == "RIGHT" and brel == frame.pinButton, "Back sits beside Pin on the banner")
+local oldLayers, oldTex = C_Map.GetMapArtLayers, C_Map.GetMapArtLayerTextures
+C_Map.GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end
+C_Map.GetMapArtLayerTextures = function() local t = {} for i = 1, 12 do t[i] = 1000 + i end return t end
+step("a map behind the tree", function() frame.treeMap:SetMap(1440) end)
+check(frame.treeMap.frame:IsShown(), "the map shows")
+C_Map.GetMapArtLayers = function() error("no such map") end
+step("a map the client lacks", function() frame.treeMap:SetMap(9999) end)
+check(not frame.treeMap.frame:IsShown(), "no map, no error")
+C_Map.GetMapArtLayers, C_Map.GetMapArtLayerTextures = oldLayers, oldTex
+step("EntryMap", function() ns.EntryMap(firstEntry) end)
+step("Quest Log tab (1.4.12)", function() frame.tabs[2]:GetScript("OnClick")(frame.tabs[2]) ADVANCE(1) end)
+check(not frame.pinButton:IsShown() and not frame.chainBack:IsShown(), "no Pin or Back left behind the table's Group by")
+local _, holder = frame.searchPanel.box:GetPoint(1)
+check(holder == frame.searchPanel:GetParent(), "the table's search box sits in the header bar too")
+step("Quest Chains tab (1.4.12)", function() frame.tabs[1]:GetScript("OnClick")(frame.tabs[1]) ADVANCE(1) end)
+step("close (1.4.12)", function() ns.Detail_Hide() frame:Hide() end)
+
+print("== (1.4.12) game-art controls, soft banner, zoom shown 0-100 %")
+do
+    local T = ns.Theme
+    local oldID = _G.GetFileIDFromPath
+    _G.GetFileIDFromPath = function() return 1 end
+    local ok1, ab = pcall(T.CreateArrowButton, frame, "prev", 26, "x")
+    check(ok1 and ab ~= nil, "the side panel's arrow uses the game's page-arrow art when it is there (" .. tostring(ab) .. ")")
+    local ok2, tb = pcall(T.CreateToolButton, frame, "center", 24, "x", "Interface\\X")
+    check(ok2 and tb ~= nil and tb.icon ~= nil, "a tool button shows the game's picture when the file is there")
+    _G.GetFileIDFromPath = nil
+    local ok3, tb2 = pcall(T.CreateToolButton, frame, "plusBold", 24, "x", "Interface\\X")
+    check(ok3 and tb2 ~= nil and tb2.icon == nil and tb2.shape == "plusBold", "else it draws its crisp shape")
+    local okS = pcall(T.SetIcon, tb2, "restore") and pcall(T.SetIcon, tb2, "center")
+    check(okS and tb2.glyph == "center" and tb2.shape == nil, "a kind with no shape falls back to the glyph")
+    local oldHas = T.HasAtlas
+    T.HasAtlas = function() return true end
+    local okSl = pcall(function()
+        local sl = CreateFrame("Slider", nil, frame)
+        T.StyleSlider(sl)
+    end)
+    check(okSl, "the game's options slider art is used with no error where the client has it")
+    local okA, tb3 = pcall(T.CreateToolButton, frame, "plusBold", 24, "x", { atlas = { "common-icon-zoomin" } })
+    check(okA and tb3.icon ~= nil, "the zoom buttons use the game's zoom icons where the client has them")
+    local okR = pcall(function()
+        local rb = CreateFrame("Button", nil, frame)
+        ns.UI_RoundIcon(rb, "Interface\\Icons\\INV_Misc_Note_02", true, 19, 16)
+        ns.UI_RoundIcon(rb, "Interface\\Icons\\INV_Misc_Note_02", false)
+        ns.UI_RoundIcon(rb, nil)
+    end)
+    check(okR, "section icons in the action buttons' frame draw with no error")
+    T.HasAtlas = oldHas
+    _G.GetFileIDFromPath = oldID
+    local band = frame.headerBand
+    check(band.ewStrips and #band.ewStrips >= 8, "the banner's light is soft strips, no hard rectangle")
+    band:Hide()
+    local allHidden = true
+    for _, t in ipairs(band.ewStrips) do if t:IsShown() then allHidden = false end end
+    check(allHidden, "hiding the banner hides all its strips")
+    band:Show()
+    local sb = T.CreateSearchBox(frame, 200, "s")
+    check(math.floor(sb:GetHeight() + 0.5) == 24, "the search box is as high as the buttons beside it")
+    local oldHas2 = T.HasAtlas
+    T.HasAtlas = function() return true end
+    local okF, fb = pcall(ns.FilterMenu, frame, { options = { { key = "a", label = "A" } }, get = function() return false end, set = function() end })
+    T.HasAtlas = oldHas2
+    check(okF and fb.dropLine ~= nil and fb.shape == "chevronDown" and not (fb.arrowTex and fb.arrowTex:IsShown()),
+        "the Filters button: the crisp gold chevron in its own compartment, not the orange drop-down arrow")
+end
+print("== (1.5.5) the wheel zoom glides there")
+do
+    local ts = frame.treeScroll
+    local z0 = ns.char.zoom or 1
+    if z0 > 1.3 then ts:GetScript("OnMouseWheel")(ts, -1) ADVANCE(1) z0 = ns.char.zoom end
+    ts:GetScript("OnMouseWheel")(ts, 1)
+    ts:GetScript("OnMouseWheel")(ts, 1)
+    ADVANCE(1)
+    check(math.abs(ns.char.zoom - math.min(1.6, z0 * 1.15 * 1.15)) < 1e-3,
+        "two wheel turns in a row add up (" .. tostring(z0) .. " -> " .. tostring(ns.char.zoom) .. ")")
+end
+print("== (1.5.32) the box above the tree searches every quest, in a list under it")
+do
+    frame:Show() ns.UI_SetSearchMode(false) ns.UI_SelectEntry(firstEntry.id) ADVANCE(1)
+    local box
+    local function scan(f) for _, c in ipairs({ f:GetChildren() }) do if rawget(c, "quickList") then box = c end scan(c) end end
+    scan(frame)
+    check(box ~= nil, "the box has its list")
+    if box then
+        -- a quest of another entry than the one on show
+        local other
+        for _, d in ipairs(ns.entryList) do
+            if d.id ~= firstEntry.id then
+                for _, q in ipairs(d.quests or {}) do if q.name and #q.name > 6 then other = { d = d, q = q } break end end
+            end
+            if other then break end
+        end
+        if other then
+            box:SetFocus()
+            box:SetText(other.q.name)
+            box:GetScript("OnTextChanged")(box, true)
+            check(box.quickList:IsShown(), "typing shows the list")
+            local hit
+            for _, c in ipairs({ box.quickList:GetChildren() }) do
+                if c:IsShown() and rawget(c, "title") and c.title:GetText():find(other.q.name, 1, true) then hit = c end
+            end
+            check(hit ~= nil, "it lists a quest of another zone (" .. other.q.name .. ")")
+            if hit then
+                hit:GetScript("OnClick")(hit)
+                ADVANCE(1)
+                check(ns.char.selected == other.d.id, "a click opens that quest's tree (" .. tostring(ns.char.selected) .. " vs " .. tostring(other.d.id) .. ", " .. tostring(hit.title:GetText()) .. ")")
+                local cur = ns.Detail_Current()
+                check(cur and cur.id and true or false, "with a quest picked")
+            end
+        end
+    end
+end
+print("== (1.5.39) quests of the other faction: hidden, and marked when shown")
+do
+    local q = ns.FindQuestDef(95663) -- "Dragonmaw Rumors": Horde, left without its faction by the generator
+    if q then
+        check(q.faction == "Horde", "the data fix gives it its faction (" .. tostring(q.faction) .. ")")
+        check(ns.QuestOtherFaction(q) == "Horde", "an Alliance character sees it as the other faction's")
+        check(not ns.QuestVisible(q, nil), "hidden while \"Show other faction\" is off")
+        ns.char.filters.otherFaction = true
+        check(ns.QuestVisible(q, nil), "shown with \"Show other faction\" on")
+        ns.char.filters.otherFaction = false
+    end
+    local mine = ns.FindQuestDef(95737) -- "Seeking Caitlin": Alliance
+    check(mine and mine.faction == "Alliance" and ns.QuestOtherFaction(mine) == nil, "the character's own faction is not marked")
+end
+print("== (1.5.40) the new dungeons list their quests")
+for _, id in ipairs({ "kds", "dc", "alc", "bmh", "sht" }) do
+    local d = ns.entries[id]
+    check(d and #d.quests > 0, id .. " has quests (" .. tostring(d and #d.quests) .. ")")
+    local q = d and d.quests[1]
+    check(q and q.dungeon == id and q.entryId == id, id .. ": its quests are done inside it")
+end
+print("== (1.5.41) every dungeon and raid lists quests; the quests the data lacked are there")
+do
+    local empty = {}
+    for _, d in ipairs(ns.entryList) do
+        if (d.category == "dungeons" or d.category == "raids") and #d.quests == 0 then empty[#empty + 1] = d.id end
+    end
+    print("  dungeons/raids without quests: " .. (#empty > 0 and table.concat(empty, " ") or "none"))
+    for _, id in ipairs(empty) do check(id == "dt" or id == "naxx", id .. " has no quests") end
+    local q = ns.FindQuestDef(95454) -- "The Honor of the Kor'kron" (Alcaz Prison), missing from the generated data
+    check(q and q.dungeon == "alc" and q.faction == "Horde", "a quest added from Questie's database is in its dungeon")
+    local copy = false
+    for _, c in ipairs(ns.entries.z16591 and ns.entries.z16591.quests or {}) do if c.id == 95312 then copy = true end end
+    check(copy, "a quest Questie files under the Riverglades is listed there too")
+end
+print("== (1.5) several sections open at once")
+do
+    local function headers()
+        local list = {}
+        for _, c in ipairs({ frame.listChild:GetChildren() }) do
+            if c.cat and not c.entry and c:IsShown() then list[#list + 1] = c end
+        end
+        return list
+    end
+    local hs = headers()
+    check(#hs >= 3, "the side panel shows the sections (" .. #hs .. ")")
+    local a, b = hs[2] and hs[2].cat.id, hs[3] and hs[3].cat.id
+    local function header(id) for _, h in ipairs(headers()) do if h.cat.id == id then return h end end end
+    local function click(id) local h = header(id) h:GetScript("OnClick")(h) ADVANCE(1) end
+    if a and b then
+        if not header(a).open then click(a) end
+        if not header(b).open then click(b) end
+        check(header(a).open and header(b).open, "two sections stay open together")
+        check(ns.char.categories and ns.char.categories[a] and ns.char.categories[b], "both are remembered")
+        click(a)
+        check(not header(a).open and header(b).open, "closing one leaves the other open")
+    end
+end
+print("== (1.4.12) the collapsed strip: round icons in a ring; the collapse button in the zone filter's row")
+do
+    local ok = pcall(ns.UI_SetSideCollapsed, true)
+    check(ok, "the side panel collapses with no error")
+    local okR = pcall(ns.UI_Refresh)
+    check(okR, "the collapsed strip draws with no error")
+    ok = pcall(ns.UI_SetSideCollapsed, false)
+    check(ok, "and expands again")
+    pcall(ns.UI_Refresh)
+    local _, rel = frame.collapseButton:GetPoint(1)
+    check(rel == frame.zoneFilter, "the collapse button sits beside the zone filter (" .. tostring(rel) .. ")")
+end
+print("== (1.4.12) the map zooms in on the waypoint's spot")
+do
+    local oldOpen, oldWM, oldTimer = _G.OpenWorldMap, _G.WorldMapFrame, _G.C_Timer
+    local opened, zoomed
+    _G.OpenWorldMap = function(m) opened = m end
+    _G.WorldMapFrame = { GetMapID = function() return opened end,
+        ScrollContainer = { GetScaleForMaxZoom = function() return 2 end,
+            InstantPanAndZoom = function(_, s, x, y) zoomed = { s, x, y } end } }
+    _G.C_Timer = { After = function(_, f) f() end }
+    local ok = pcall(ns.OpenMapAt, 1453, 0.5, 0.25)
+    check(ok and opened == 1453, "the map opens on the waypoint's map")
+    check(zoomed and zoomed[1] == 2 and zoomed[2] == 0.5 and zoomed[3] == 0.25, "and zooms in on the spot")
+    _G.WorldMapFrame = { GetMapID = function() return opened end }
+    check(pcall(ns.OpenMapAt, 1453, 0.5, 0.25), "a map with no scroll container just opens")
+    _G.OpenWorldMap, _G.WorldMapFrame, _G.C_Timer = oldOpen, oldWM, oldTimer
+end
+print("== (1.4.12) many quests leading to many: one bar, not a bundle of lines")
+do
+    local base = {}
+    for _, q in ipairs(firstEntry.quests) do
+        base[#base + 1] = q
+        if #base >= 8 then break end
+    end
+    if #base < 8 then
+        for _, d in pairs(ns.entries) do
+            if #d.quests >= 8 then base = {} for k = 1, 8 do base[k] = d.quests[k] end break end
+        end
+    end
+    if #base >= 8 then
+        local qs = {}
+        for i = 1, 8 do
+            local c = {}
+            for k, v in pairs(base[i]) do c[k] = v end
+            c.requires, c.requiresAny = nil, nil
+            qs[i] = c
+        end
+        for i = 5, 8 do qs[i].requiresAny = { qs[1].id, qs[2].id, qs[3].id, qs[4].id } end
+        local view = ns.NewTreeView(frame)
+        local ok, err = pcall(view.Render, view, qs)
+        check(ok, "the tree draws a many-to-many link (" .. tostring(err) .. ")")
+        local ys = {}
+        for _, t in ipairs(view.rails) do
+            if t:IsShown() and t.isCore then
+                local w, h = t:GetWidth(), t:GetHeight()
+                if w > h then
+                    local _, _, _, _, y = t:GetPoint(1)
+                    ys[math.floor((y or 0) + 0.5)] = true
+                end
+            end
+        end
+        local n = 0
+        for _ in pairs(ys) do n = n + 1 end
+        check(n == 1, "four quests leading to four others share one bar (" .. n .. " heights)")
+    else
+        print("   (skipped: fewer than 8 quests in the test data)")
+    end
+end
+print("== (1.4.12) the waypoint marker only for a quest focused in the quest chains")
+do
+    local QL = C_QuestLog
+    local oldOn = QL.IsOnQuest
+    QL.IsOnQuest = function() return true end
+    step("focus by hand", function() ns.Focus_Set(firstQuest.id) end)
+    check(ns.char.focusMarker == firstQuest.id, "focused in the chains: its marker")
+    step("picked in the game's tracker", function() ns.Focus_Set(firstQuest.id + 1, nil, true) end)
+    check(ns.char.focusMarker == nil, "picked in the game's log or tracker: no marker")
+    step("autofocus", function() ns.Focus_Set(firstQuest.id + 2, true) end)
+    check(ns.char.focusMarker == nil, "autofocus: no marker")
+    step("clear", function() ns.Focus_Clear() end)
+    QL.IsOnQuest = oldOn
+end
+
+print("== the game's own look: no Completao art, no Completao name on screen")
+local own = {}
+for _, t in ipairs(TEXTURES_SET) do
+    if type(t) == "string" and t:find("AddOns") then own[#own + 1] = t end
+end
+check(#own == 0, "no addon-made art (" .. table.concat(own, ", ") .. ")")
+local named = {}
+for _, t in ipairs(TEXTS_SET) do if t:find("Completao") then named[#named + 1] = t end end
+check(#named == 0, "the name Completao isn't shown (" .. table.concat(named, " | ") .. ")")
+
+print("== without the game's templates it still works (plain frames)")
+TEMPLATES_FAIL = true
+for k in pairs(_G) do if type(k) == "string" and k:find("^EmberwakeChains") and k ~= "EmberwakeChainsDB" and k ~= "EmberwakeChainsCharDB" then _G[k] = nil end end
+local EW2 = load(false)
+step("ADDON_LOADED (2)", function() FIRE("ADDON_LOADED", "Emberwake") FIRE("PLAYER_ENTERING_WORLD") ADVANCE(3) end)
+step("open (2)", function() EW2.Chains.UI_Toggle() ADVANCE(1) end)
+check(_G.EmberwakeChainsFrame and _G.EmberwakeChainsFrame:IsShown(), "the plain window opens")
+step("ShowQuest (2)", function() EmberwakeChainsAPI.ShowQuest(firstQuest.id) ADVANCE(1) end)
+TEMPLATES_FAIL = false
+
+------------------------------------------------------------------- 2. with Completao on
+print("== with Completao on, the chains wait and offer the switch once")
+RESET()
+EmberwakeChainsDB, EmberwakeChainsCharDB, EmberwakeChainsAsked = nil, nil, nil
+CompletaoDB = { shared = { zoom = 0.8 }, chars = { ["Tester-Realm"] = { done = { [5] = true } } } }
+CompletaoCharDB = { perCharacter = true, pinned = { { entryId = "z1", questId = 7 } }, minimap = { angle = 100 } }
+RELOADED, ADDON_LIST, POPUP_SHOWN = nil, {}, nil
+local EW3 = load(true)
+check(EW3.Chains.waiting, "waiting while Completao runs")
+check(EmberwakeChainsAPI == nil, "no API of ours (Completao's own stays)")
+check(EW3.Chains.entryList == nil, "the data isn't loaded twice")
+FIRE("PLAYER_ENTERING_WORLD")
+ADVANCE(5)
+check(POPUP_SHOWN and POPUP_SHOWN.name == "EMBERWAKE_CHAINS_SWITCH", "the switch is offered in a dialog")
+local dlg = StaticPopupDialogs.EMBERWAKE_CHAINS_SWITCH
+check(dlg and dlg.button1 == "Switch", "a Switch button")
+step("Not now", function() dlg.OnCancel(nil, nil, "clicked") end)
+check(EmberwakeChainsAsked == true, "Not now: not asked again")
+POPUP_SHOWN = nil
+load(true)
+FIRE("PLAYER_ENTERING_WORLD")
+ADVANCE(5)
+check(POPUP_SHOWN == nil, "not asked again after Not now")
+step("/chains switch", function() SlashCmdList.EMBERWAKECHAINS("switch") end)
+check(type(EmberwakeChainsDB) == "table" and EmberwakeChainsDB.shared and EmberwakeChainsDB.shared.zoom == 0.8, "Completao's account settings copied")
+check(EmberwakeChainsDB.chars and EmberwakeChainsDB.chars["Tester-Realm"], "the progress of other characters copied")
+check(EmberwakeChainsDB ~= CompletaoDB and EmberwakeChainsDB.shared ~= CompletaoDB.shared, "a copy, not the same table")
+check(type(EmberwakeChainsCharDB) == "table" and EmberwakeChainsCharDB.pinned and EmberwakeChainsCharDB.pinned[1].questId == 7, "pinned chains copied")
+check(ADDON_LIST.Completao == "off", "Completao turned off")
+check(RELOADED, "reloaded")
+EmberwakeChainsDB.shared.zoom = 1.3
+step("/chains switch again", function() SlashCmdList.EMBERWAKECHAINS("switch") end)
+check(EmberwakeChainsDB.shared.zoom == 1.3, "a second switch doesn't overwrite what changed since")
+
+print("== after the switch the copied settings are used; /chains completao goes back")
+RESET()
+local EW4 = load(false)
+step("start (4)", function() FIRE("ADDON_LOADED", "Emberwake") FIRE("PLAYER_ENTERING_WORLD") ADVANCE(3) end)
+check(EW4.Chains.char and EW4.Chains.char.minimap and EW4.Chains.char.minimap.angle == 100, "the copied per-character settings are read")
+ADDON_LIST, RELOADED = {}, nil
+step("/chains completao", function() SlashCmdList.EMBERWAKECHAINS("completao") end)
+check(ADDON_LIST.Completao == "on" and RELOADED, "Completao back on, reloaded")
+
+------------------------------------------------------------------- key bindings never call a missing function
+print("== key bindings")
+check(type(EmberwakeChains_Toggle) == "function" and type(EmberwakeChains_TogglePreferences) == "function", "binding functions exist")
+local bind = io.open(EMBERWAKE_DIR .. "/Bindings.xml"):read("*a")
+check(bind:find("EmberwakeChains_Toggle%(%)") and bind:find("EmberwakeChainsTargetButton"), "Bindings.xml calls them")
+load(true)
+step("toggle key while Completao runs", function() EmberwakeChains_Toggle() end)
+
+local unknown = {}
+for k in pairs(UNKNOWN_METHODS or {}) do unknown[#unknown + 1] = k end
+table.sort(unknown)
+print("WIDGET METHODS CALLED (mock no-ops): " .. table.concat(unknown, " "))
+print("FAILS", FAILS)

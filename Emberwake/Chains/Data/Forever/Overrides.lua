@@ -82,3 +82,126 @@ for entryId, ids in pairs(INSTANCE_QUESTS) do
     end
     ns.AddQuests(entryId, list)
 end
+
+-- (1.5.41) A check of every quest in Questie's Forever database against this data (tools/chains/audit_questie.mjs).
+-- The quests the generated data doesn't have at all (newer than it), from that database: name, levels, requirement,
+-- faction, giver and objective; placed in the zone or instance Questie files them in, else the giver's zone.
+do
+    ns.AddQuests("alc", {
+        { id = 95454, name = "The Honor of the Kor'kron", level = 53, minLevel = 48, requires = { 95309 }, faction = "Horde", dungeon = "alc", giver = "Commander Folkar", start = { npc = "Commander Folkar", area = 16620 }, objective = "Look for King Varian Wrynn in Alcaz Prison." },
+        { id = 96335, name = "The Man in the Iron Chains", level = 53, minLevel = 48, dungeon = "alc", giver = "Mason Connery", start = { npc = "Mason Connery", area = 16620 }, finish = { npc = "Mason Connery", area = 16620 }, objective = "Recover the Alcaz Shackle Key from The Questioner in Alcaz Prison." },
+        { id = 96369, name = "Bad News for Folkar", level = 53, minLevel = 48, requires = { 95454 }, faction = "Horde", dungeon = "alc", finish = { npc = "Commander Folkar", area = 16620 }, objective = "Report back to Commander Folkar." },
+    })
+    ns.AddQuests("bmh", {
+        { id = 92067, name = "Feeding Time!", level = 55, minLevel = 45, dungeon = "bmh", giver = "Flesh-Eating Lasher", start = { npc = "Flesh-Eating Lasher", area = 16554 }, finish = { npc = "Flesh-Eating Lasher", area = 16554 } },
+    })
+    ns.AddQuests("dm", {
+        { id = 98685, name = "Libram of Binding", level = 60, minLevel = 54, dungeon = "dm", giver = "Lorekeeper Lydros", start = { npc = "Lorekeeper Lydros" }, finish = { npc = "Lorekeeper Lydros" }, objective = "Bring a Libram of Binding, 1 Pristine Black Diamond, 2 Large Brilliant Shards, and 1 Arcane Crystal to Lorekeeper Lydros in Dire Maul to receive an Arcanum of Binding." },
+    })
+    ns.AddQuests("hs", {
+        { id = 93314, name = "The Gods of the Summit", level = 60, dungeon = "hs", objective = "Fully explore the Verdant Labyrinth, the Undergrove, and the Southern Peaks areas of Hyjal Summit." },
+    })
+    ns.AddQuests("z12", {
+        { id = 99366, name = "An Epic Ride", level = 60, minLevel = 60, faction = "Alliance", giver = "Gregor MacVince", start = { npc = "Gregor MacVince", area = 15, x = 65.2, y = 51.5 }, finish = { npc = "Gregor MacVince", area = 15, x = 65.2, y = 51.5 }, objective = "Inspect the armored riding horses to choose your epic mount." },
+        { id = 99367, name = "An Epic Ride", level = 60, minLevel = 60, faction = "Alliance", giver = "Merideth Carlson", start = { npc = "Merideth Carlson", area = 267, x = 52.2, y = 55.5 }, finish = { npc = "Merideth Carlson", area = 267, x = 52.2, y = 55.5 }, objective = "Inspect the armored riding horses to choose your epic mount." },
+    })
+    ns.AddQuests("z1537", {
+        { id = 84185, name = "Anthion's Parting Words", level = 60, minLevel = 58, requires = { 9015 }, faction = "Alliance", giver = "Anthion Harmon", start = { npc = "Anthion Harmon", area = 139, x = 26.1, y = 11.3 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Return to Deliana in Ironforge with a set of Dreadmist Sandals, Dreadmist Leggings and Dreadmist Mantle." },
+        { id = 84197, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8997 }, faction = "Alliance", giver = "Deliana", start = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Give Deliana your Magister's Crown and Magister's Robes." },
+        { id = 84198, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8997 }, faction = "Alliance", giver = "Deliana", start = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Give Deliana your Lightforge Helm and Lightforge Breastplate." },
+        { id = 84199, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8997 }, faction = "Alliance", giver = "Deliana", start = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Give Deliana your Devout Crown and Devout Robe." },
+        { id = 84201, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8997 }, faction = "Alliance", giver = "Deliana", start = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Give Deliana your Dreadmist Mask and Dreadmist Robe." },
+        { id = 97449, name = "Anthion's Parting Words", level = 60, minLevel = 58, requires = { 9015 }, faction = "Alliance", giver = "Anthion Harmon", start = { npc = "Anthion Harmon", area = 139, x = 26.1, y = 11.3 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Return to Deliana in Ironforge with a set of Boots of Elements, Kilt of Elements and Pauldrons of Elements." },
+        { id = 97450, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8997 }, faction = "Alliance", giver = "Deliana", start = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, finish = { npc = "Deliana", area = 1537, x = 43.6, y = 52.7 }, objective = "Give Deliana your Coif of Elements and Vest of Elements." },
+    })
+    ns.AddQuests("z16", {
+        { id = 86747, name = "Legashi Horns", level = 53, minLevel = 47, requires = { 86746 }, finish = { npc = "Ekkal", area = 16, x = 42, y = 38.9 } },
+    })
+    ns.AddQuests("z1637", {
+        { id = 84204, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8998 }, faction = "Horde", giver = "Mokvar", start = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Give Mokvar your Beaststalker's Cap and Beaststalker's Tunic." },
+        { id = 84205, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8998 }, faction = "Horde", giver = "Mokvar", start = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Give Mokvar your Magister's Crown and Magister's Robes." },
+        { id = 84206, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8998 }, faction = "Horde", giver = "Mokvar", start = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Give Mokvar your Devout Crown and Devout Robe." },
+        { id = 84207, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8998 }, faction = "Horde", giver = "Mokvar", start = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Give Mokvar your Shadowcraft Cap and Shadowcraft Tunic." },
+        { id = 84209, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8998 }, faction = "Horde", giver = "Mokvar", start = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Give Mokvar your Dreadmist Mask and Dreadmist Robe." },
+        { id = 95820, name = "Karolek", level = 60, minLevel = 1, requires = { 95819 }, faction = "Horde", giver = "Jornah", start = { npc = "Jornah", area = 17, x = 49.9, y = 29.4 }, finish = { npc = "Karolek", area = 1637, x = 62.8, y = 44.2 }, objective = "Meet Karolek at the Kodohide Leatherworkers shop in Orgrimmar." },
+        { id = 95821, name = "A Quick Craft", level = 60, minLevel = 1, requires = { 95820 }, faction = "Horde", giver = "Karolek", start = { npc = "Karolek", area = 1637, x = 62.8, y = 44.2 }, finish = { npc = "Karolek", area = 1637, x = 62.8, y = 44.2 }, objective = "Bring the requested materials to Karolek in the Kodohide Leatherworkers shop in Orgrimmar." },
+        { id = 97413, name = "Anthion's Parting Words", level = 60, minLevel = 58, requires = { 9015 }, faction = "Horde", giver = "Anthion Harmon", start = { npc = "Anthion Harmon", area = 139, x = 26.1, y = 11.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Return to Mokvar in Orgrimmar with a set of Lightforge Boots, Lightforge Legplates and Lightforge Spaulders." },
+        { id = 97414, name = "Saving the Best for Last", level = 60, minLevel = 58, requires = { 8998 }, faction = "Horde", giver = "Mokvar", start = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, finish = { npc = "Mokvar", area = 1637, x = 35, y = 38.3 }, objective = "Give Mokvar your Lightforge Helm and Lightforge Breastplate." },
+    })
+    ns.AddQuests("z16606", {
+        { id = 96917, name = "Field of Honor: Week 6", level = 60, minLevel = 60, requires = { 96916 }, giver = "Wizzik Dustfizz", start = { npc = "Wizzik Dustfizz", area = 440, x = 51.9, y = 27.2 }, finish = { npc = "Wizzik Dustfizz", area = 440, x = 51.9, y = 27.2 }, objective = "Complete 3 Darkspear Islands battles." },
+        { id = 98916, name = "Take Full Control", level = 60, minLevel = 50, faction = "Horde", giver = "Nizook Boof", start = { npc = "Nizook Boof", area = 17, x = 65, y = 34.9 }, finish = { npc = "Nizook Boof", area = 17, x = 65, y = 34.9 }, objective = "Win in Darkspear Islands while holding all four bases at the same time, then return to Nizook Boof at The Merchant Coast." },
+        { id = 98917, name = "Darkspear Island Domination", level = 60, minLevel = 50, faction = "Alliance", giver = "Brelinda McFarry", start = { npc = "Brelinda McFarry", area = 17, x = 63.3, y = 58.8 }, finish = { npc = "Brelinda McFarry", area = 17, x = 63.3, y = 58.8 }, objective = "Win in Darkspear Islands while holding all four bases at the same time, then return to Brelinda McFarry at Northwatch Hold." },
+        { id = 98918, name = "Conquering the Isles", level = 60, minLevel = 50, faction = "Alliance", giver = "Brelinda McFarry", start = { npc = "Brelinda McFarry", area = 17, x = 63.3, y = 58.8 }, finish = { npc = "Brelinda McFarry", area = 17, x = 63.3, y = 58.8 }, objective = "Win in Darkspear Islands while holding at least three bases at the same time, then return to Brelinda McFarry at Northwatch Hold." },
+        { id = 98919, name = "Conquering the Island", level = 60, minLevel = 50, faction = "Horde", giver = "Nizook Boof", start = { npc = "Nizook Boof", area = 17, x = 65, y = 34.9 }, finish = { npc = "Nizook Boof", area = 17, x = 65, y = 34.9 }, objective = "Win in Darkspear Islands while holding at least three bases at the same time, then return to Nizook Boof at The Merchant Coast." },
+    })
+    ns.AddQuests("z17", {
+        { id = 100361, name = "You're Hired!", level = 60, minLevel = 1, requires = { 98248 }, faction = "Horde", giver = "Dokimi", start = { npc = "Dokimi", area = 17, x = 50.1, y = 29.4 }, finish = { npc = "Dokimi", area = 17, x = 50.1, y = 29.4 }, objective = "Complete 3 shipments by delivering stocked crates to Dokimi at the Durotar Supply and Logistics trade hub near the Crossroads in the Barrens." },
+    })
+    ns.AddQuests("z357", {
+        { id = 97270, name = "Brawl at the Maul", level = 60, minLevel = 55, finish = { npc = "Griniblix the Spectator" }, objective = "Speak with Griniblix the Spectator above the Maul in Dire Maul." },
+        { id = 97271, name = "Maul or Nothing!", level = 60, minLevel = 55 },
+        { id = 99233, name = "Brawl at the Maul", level = 60, minLevel = 55, finish = { npc = "Griniblix the Spectator" }, objective = "Speak with Griniblix the Spectator above the Maul in Dire Maul." },
+        { id = 99234, name = "Brawl at the Maul", level = 60, minLevel = 55, objective = "Speak with Griniblix the Spectator above the Maul in Dire Maul." },
+    })
+    ns.AddQuests("z361", {
+        { id = 93925, name = "Beads for Brerufa", level = 57, minLevel = 54, requires = { 93952 }, giver = "Brerufa", start = { npc = "Brerufa", area = 616, x = 20.6, y = 71.7 }, finish = { npc = "Brerufa", area = 616, x = 20.6, y = 71.7 } },
+    })
+    ns.AddQuests("z44", {
+        { id = 100360, name = "You're Hired!", level = 60, minLevel = 1, requires = { 98247 }, faction = "Alliance", giver = "Marcy Baker", start = { npc = "Marcy Baker", area = 44, x = 9.7, y = 70.9 }, finish = { npc = "Marcy Baker", area = 44, x = 9.7, y = 70.9 }, objective = "Complete 3 shipments by delivering stocked crates to Marcy Baker at Three Corners in Redridge Mountains." },
+        { id = 100362, name = "Special Deliveries", level = 60, minLevel = 1, requires = { 100360 }, faction = "Alliance", giver = "Marcy Baker", start = { npc = "Marcy Baker", area = 44, x = 9.7, y = 70.9 }, finish = { npc = "Marcy Baker", area = 44, x = 9.7, y = 70.9 }, objective = "Fulfill 3 Craftsman's Writs for customers across the world, then return to Marcy Baker at Three Corners in Redridge Mountains." },
+        { id = 100363, name = "Special Deliveries", level = 60, minLevel = 1, requires = { 100361 }, faction = "Horde", giver = "Dokimi", start = { npc = "Dokimi", area = 17, x = 50.1, y = 29.4 }, finish = { npc = "Dokimi", area = 17, x = 50.1, y = 29.4 }, objective = "Fulfill 3 Craftsman's Writs for customers across the world, then return to Dokimi at the Durotar Supply and Logistics trade hub near the Crossroads in the Barrens." },
+    })
+    ns.AddQuests("z440", {
+        { id = 96916, name = "Field of Honor: Week 5", level = 60, minLevel = 60, requires = { 96915 }, giver = "Wizzik Dustfizz", start = { npc = "Wizzik Dustfizz", area = 440, x = 51.9, y = 27.2 }, finish = { npc = "Wizzik Dustfizz", area = 440, x = 51.9, y = 27.2 }, objective = "Kill 25 players of the enemy faction in Arathi Basin." },
+    })
+    ns.AddQuests("z47", {
+        { id = 82068, name = "Fight the Nightmare Incursions", level = 52, minLevel = 47, giver = "Field Captain Korlian", start = { npc = "Field Captain Korlian", area = 47, x = 61.4, y = 34.4 }, finish = { npc = "Field Captain Korlian", area = 47, x = 61.4, y = 34.4 }, objective = "Complete a Nightmare Incursion mission in Feralas or Hinterlands and then report to Field Captain Korlian or Field Captain Arunnel." },
+    })
+    ns.AddQuests("z490", {
+        { id = 94400, name = "Silithid Intrusion", level = 60, minLevel = 58, faction = "Horde", giver = "Mor'vek", start = { npc = "Mor'vek", area = 490, x = 71.6, y = 73.9 }, finish = { npc = "Mor'vek", area = 490, x = 71.6, y = 73.9 }, objective = "Mor'vek wants you to slay 5 Gorishi Wasps and 5 Gorishi Tunnelers." },
+        { id = 94401, name = "Stomping Giants", level = 60, minLevel = 58, faction = "Horde", giver = "Mor'vek", start = { npc = "Mor'vek", area = 490, x = 71.6, y = 73.9 }, finish = { npc = "Mor'vek", area = 490, x = 71.6, y = 73.9 }, objective = "Mor'vek wants you to kill 8 Stegodons in Terror Run." },
+    })
+    ns.AddQuests("z51", {
+        { id = 93162, name = "Head of the Obliterator", level = 40, minLevel = 40 },
+    })
+    ns.AddQuests("z616", {
+        { id = 96351, name = "Skill Issue", level = 60, objective = "Attain 300 Skill in either Blacksmithing, Leatherworking, or Tailoring, then speak with Aisarra Nightmeadow atop Mount Hyjal." },
+        { id = 96601, name = "CLUCK! CLUCK!", level = 54, minLevel = 54, giver = "Wild Chicken", start = { npc = "Wild Chicken", area = 616, x = 14.4, y = 47.1 }, finish = { npc = "Wild Chicken", area = 616, x = 14.4, y = 47.1 }, objective = "Find something special and return to your befriended chicken. When you find it, /cheer at it before trying to give it what you have found." },
+        { id = 98969, name = "The Eyes of the Spire", level = 60, objective = "Travel to Blackrock Spire and collect the Eye of Blackhand and Eye of Drakkisath for Loren Ravenlock." },
+        { id = 98970, name = "The Eyes of the Spire", level = 60, faction = "Horde", giver = "Loren Ravenlock", start = { npc = "Loren Ravenlock", area = 616, x = 68.5, y = 47.8 }, objective = "Travel to Blackrock Spire and collect the Eye of Blackhand and Eye of Drakkisath for Loren Ravenlock." },
+        { id = 98974, name = "The Eyes of the Spire", level = 60, faction = "Horde", giver = "Loren Ravenlock", start = { npc = "Loren Ravenlock", area = 616, x = 68.5, y = 47.8 }, finish = { npc = "Loren Ravenlock", area = 616, x = 68.5, y = 47.8 }, objective = "Travel to Blackrock Spire and collect the Eye of Blackhand and Eye of Drakkisath for Loren Ravenlock." },
+    })
+    ns.AddQuests("z618", {
+        { id = 96265, name = "Secret of the Barrow Deeps", level = 60, faction = "Horde", objective = "Take the Corrupted Gemstone to Thera Duskwhisper in Winterspring." },
+        { id = 96266, name = "Secret of the Barrow Deeps", level = 60, faction = "Horde", objective = "Bring 2 Arcanite Bars, a Greater Eternal Essence, and an Intricate Filigree for Thera Duskwhisper in Winterspring." },
+        { id = 97235, name = "A Ring of Gems", level = 60, giver = "Nelanna Keeneye", start = { npc = "Nelanna Keeneye", area = 618, x = 53, y = 40.3 }, finish = { npc = "Nelanna Keeneye", area = 618, x = 53, y = 40.3 }, objective = "Acquire 8 Enchanted Thorium Bars for Nelanna Keeneye in Winterspring." },
+    })
+end
+
+-- Quests listed only under another zone than the one Questie files them in are listed there too (copies, as above);
+-- the two new raids get the quests that lead into them ("Secret of the Barrow Deeps": its gemstone drops inside).
+local ALSO_IN = {
+    z1519 = { 99435 },
+    z16 = { 87346 },
+    z16591 = { 95312, 95327, 95383, 95472 },
+    z16651 = { 93016, 93601 },
+    z357 = { 97378 },
+    z4 = { 93684 },
+    z493 = { 92612 },
+    z616 = { 93269, 93773 },
+    bd = { 96265, 96266 },
+}
+for entryId, ids in pairs(ALSO_IN) do
+    local list = {}
+    for _, id in ipairs(ids) do
+        local def = ns.FindQuestDef(id)
+        if def then
+            local q = {}
+            for k, v in pairs(def) do q[k] = v end
+            q.entryId = nil
+            list[#list + 1] = q
+        end
+    end
+    ns.AddQuests(entryId, list)
+end

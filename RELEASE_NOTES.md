@@ -1,3 +1,4 @@
+- 1.5.41: every quest of Questie's Forever database checked: 52 missing quests added, 13 listed in their own zone too, the two new raids list their quests; tools/chains/audit_questie.mjs
 - 1.5.40: Krol'dok Stronghold, The Drowned City, Alcaz Prison, Blackmaw Hold and Shaper's Terrace list their quests
 - 1.5.39: quests of one faction that the data left without it are hidden for the other faction; quests of the other faction (with "Show other faction" on) carry its crest and "Horde only" / "Alliance only" (also includes 1.5.34-1.5.38: tracker abandon, wrapping, track sync and more)
 - 1.5.33: picking a quest in the search list puts its button exactly in the middle of the chain window
