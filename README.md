@@ -1,14 +1,18 @@
 # Emberwake
 
-One addon for **World of Warcraft: Forever** (game version 1.60.1) with four parts:
+One addon for **World of Warcraft: Forever** (game version 1.60.1):
 
-- **QuestReady**: clear quest markers on the world map and minimap (yellow ! = can accept now, grey ! with a lock = not yet, and the tooltip says what is missing), plus an optional tidy quest list sorted by level and grouped by region. Settings: the world map's "Show" menu, or `/qready`.
-- **ExtraGraphicSettings**: on/off switches for graphics settings the game's own options don't offer, plus settings against flicker. Options > AddOns, or `/egs`.
-- **Minimap Game Ring**: the game's own round minimap ring around OpenMap - MiniMap when its Border is set to None. `/gamering`.
-- **ForeverDrops**: records your kills and loot and shows the measured drop rate next to Questie's. `/fdrops`.
-- **PlayTime**: tracks where your play time goes (fighting, travel, idle, deaths, errands, quests) and explains what makes things take longer. `/playtime` opens the report, `/idle` prints idle time.
+- **Quest markers** on the world map and minimap: yellow ! = can accept now, grey ! with a lock = not yet (the tooltip says what is missing), ? = hand-in ready, ! with a bag = starts from an item.
+- **Quest list** by region, lowest level first, in the place of the game's quest tracker.
+- **Quest chains**: every chain, its steps and where to go next (`/chains`).
+- **Graphics and sound**: on/off switches for graphics settings the game's own options don't offer, settings against flicker, a world map tint like the minimap, and a clear bite splash while fishing.
+- **Minimap ring**: the game's own round ring around OpenMap - MiniMap when its Border is set to None.
+- **Drop rates**: measured drop rates of quest items next to Questie's.
+- **Play time**: where your play time goes and what makes things take longer (`/playtime`).
 
-Requires [Questie](https://www.curseforge.com/wow/addons/questie). Works with TomTom, Completao, OpenMap and OpenMap - MiniMap when they are installed.
+**Settings:** one window with a tab per subject: `/emberwake`, click the minimap button, or Options > AddOns > Emberwake. The world map's round Show button also has the marker switches.
+
+Requires [Questie](https://www.curseforge.com/wow/addons/questie). Works with TomTom, OpenMap and OpenMap - MiniMap when they are installed.
 
 ## Install
 
@@ -18,6 +22,10 @@ By hand: download `Emberwake-<version>.zip` from [Releases](https://github.com/G
 
 `!EmberwakeSettings` gives the addons of this set starting settings on your first start. Settings you already have are kept.
 
+## Development
+
+See [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## Licence
 
-GPL-3.0-or-later. QuestReady's quest reward table comes from Completao's data (GPL-3.0).
+GPL-3.0-or-later. The quest chains are based on Completao!! (GPL-3.0); the quest reward table comes from Completao's data.

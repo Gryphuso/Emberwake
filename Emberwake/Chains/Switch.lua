@@ -81,13 +81,23 @@ function EmberwakeChains_Toggle()
     if ns.waiting then say("Completao is still on. Type /chains switch to use Emberwake's quest chains.") return end
     call(ns.Toggle)
 end
+-- (the binding's name is the old one, so a key someone already set keeps working)
 function EmberwakeChains_TogglePreferences()
-    if ns.waiting then say("Completao is still on. Type /chains switch to use Emberwake's quest chains.") return end
-    call(ns.TogglePreferences)
+    if EW.Options then EW.Options.Toggle() end
 end
-BINDING_NAME_EMBERWAKECHAINS_TOGGLE = "Quest chains: open / close the window"
-BINDING_NAME_EMBERWAKECHAINS_PREFS = "Quest chains: open / close the preferences"
+BINDING_NAME_EMBERWAKECHAINS_TOGGLE = "Quest chains (quest progress): open / close"
+BINDING_NAME_EMBERWAKECHAINS_PREFS = "Emberwake settings: open / close"
 _G["BINDING_NAME_CLICK EmberwakeChainsTargetButton:LeftButton"] = "Quest chains: target quest creatures and turn-in NPCs"
+
+-- the settings window's Quest chains page, while Completao still runs
+if EW.Options then
+    EW.Options.Add("chains", "Quest chains", { kind = "note", id = "chains.waiting",
+        text = "The Completao addon is on, so Emberwake's quest chains wait. Switch to use Emberwake's own (your Completao settings are copied over).",
+        shown = function() return ns.waiting end })
+    EW.Options.Add("chains", "Quest chains", { kind = "buttons", id = "chains.switch",
+        buttons = { { "Switch to Emberwake's quest chains", function() ns.SwitchFromCompletao() end } },
+        shown = function() return ns.waiting end })
+end
 
 if not ns.waiting then return end
 

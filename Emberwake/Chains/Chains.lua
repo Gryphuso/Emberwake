@@ -103,7 +103,6 @@ end
 -- Key bindings (Emberwake's Bindings.xml, section "Emberwake"); the key functions themselves are in Switch.lua, which
 -- also runs while Completao is on.
 ns.Toggle = function() ns.UI_Toggle() end
-ns.TogglePreferences = function() ns.Prefs_Toggle() end
 
 -- /chains (and, since Completao itself is off while these run, its old /completao and /cpl too)
 SLASH_EMBERWAKECHAINS1 = "/chains"

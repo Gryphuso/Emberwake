@@ -1,4 +1,4 @@
--- QuestReady: windows: settings (/qready), hidden quests (/qready hidden), the world map button
+-- QuestReady: its settings rows (in Emberwake's settings window), the hidden-quests window, the world map button and menu, /emberwake
 
 local ADDON, ns = ...
 
@@ -10,6 +10,7 @@ function UI.RefreshAll()
     for _, w in ipairs(widgets) do
         if w.Refresh and w:IsVisible() then w:Refresh() end
     end
+    if ns.Options then ns.Options.Refresh() end
 end
 
 -- A setting changed: do what it takes to apply it
@@ -80,57 +81,6 @@ function UI.Check(parent, label, tip, key, invert, small)
     return cb
 end
 
-function UI.Slider(parent, label, key, minV, maxV, step, fmt, width, tip)
-    local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(width or 320, 38)
-    local value = holder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    value:SetPoint("TOPRIGHT", -2, 0)
-    value:SetWidth(40)
-    value:SetJustifyH("RIGHT")
-    local title = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOPLEFT", 4, 0)
-    title:SetPoint("RIGHT", value, "LEFT", -6, 0)
-    title:SetJustifyH("LEFT")
-    title:SetWordWrap(false)
-    title:SetText(label)
-
-    local s = CreateFrame("Slider", nil, holder, "BackdropTemplate")
-    s:SetOrientation("HORIZONTAL")
-    s:SetPoint("TOPLEFT", 4, -17)
-    s:SetPoint("TOPRIGHT", -2, -17)
-    s:SetHeight(17)
-    s:SetBackdrop({
-        bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
-        edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-        tile = true, tileSize = 8, edgeSize = 8,
-        insets = { left = 3, right = 3, top = 6, bottom = 6 },
-    })
-    s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-    s:SetMinMaxValues(minV, maxV)
-    s:SetValueStep(step)
-    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-    s:EnableMouseWheel(true)
-    s:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * step) end)
-
-    local updating = false
-    s:SetScript("OnValueChanged", ns.Protect("setting:" .. key, function(_, v)
-        v = math.floor(v / step + 0.5) * step
-        value:SetText(fmt(v))
-        if updating or ns.db[key] == v then return end
-        ns.db[key] = v
-        ns.SettingChanged(key)
-    end))
-    tooltipFor(s, label, tip)
-    holder.Refresh = function()
-        updating = true
-        s:SetValue(ns.db[key] or minV)
-        updating = false
-        value:SetText(fmt(ns.db[key] or minV))
-    end
-    widgets[#widgets + 1] = holder
-    return holder
-end
-
 function UI.Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width, 22)
@@ -171,10 +121,8 @@ local function scrollArea(parent, left, top, right, bottom)
 end
 
 ---------------------------------------------------------------------------
--- Settings
+-- Settings: QuestReady's rows in Emberwake's settings window (Settings\Options.lua)
 ---------------------------------------------------------------------------
-local settings
-
 local LEGEND = {
     { "available", "You can accept this quest now" },
     { "handin", "Hand-in: you carry what it asks for" },
@@ -182,160 +130,154 @@ local LEGEND = {
     { "locked", "Not yet: hover the marker to see why" },
 }
 
-local function buildSettings()
-    settings = window("QuestReadyFrame", "Emberwake " .. (type(Emberwake_VERSION) == "string" and Emberwake_VERSION or ns.VERSION), 400, 560)
-    local sf, c = scrollArea(settings, 12, -30, -32, 44)
-    c:SetWidth(346)
-    local y = -4
-    local function place(w, indent, gap)
-        w:SetPoint("TOPLEFT", c, "TOPLEFT", indent or 0, y)
-        y = y - (w:GetHeight() + (gap or 0))
-    end
-    local function header(text)
-        y = y - 8
-        local h = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        h:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y)
-        h:SetText(text)
-        y = y - 18
-    end
-    local function note(text)
-        local n = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        n:SetPoint("TOPLEFT", c, "TOPLEFT", 4, y)
-        n:SetWidth(338)
-        n:SetJustifyH("LEFT")
-        n:SetText(text)
-        y = y - (n:GetStringHeight() + 6)
-        return n
-    end
+-- The marker types, as they appear in the settings, the map's Show menu and QuestReady's own map menu
+local MENU_ROWS = {
+    { "available", "Available", "showAvailable", false, "Quests you can accept now." },
+    { "handin", "Hand-ins ready", "showHandin", false, "Hand-in quests (cloth, books, ...) whose items you carry." },
+    { "drop", "From items", "showDrop", false, "Quests that start from an item that drops here." },
+    { "locked", "Locked", "showLocked", false, "Quests that need a level, reputation or profession skill." },
+    { "locked", "Behind a quest", "showQuestLocked", false, "Quests that need another quest done first." },
+    { "handinMissing", "Hand-ins to collect", "showHandinMissing", false, "Hand-ins you don't carry the items for." },
+    { nil, "Low-level too", "hideTrivial", true, "Also shows grey quests that have nothing special left to offer, and item-drop quests at any level. Still shown when grey without this: class, profession, active holiday, reputation, repeatable, hand-in and special quests, quests whose reward is a bag or an upgrade for you, and quests that unlock a quest still worth doing." },
+    { nil, "Hidden, faded", "showHidden", false, "Draws quests you hid with Shift-click faded on the map. Shift-click one to bring it back." },
+}
 
-    settings.legend = {}
-    for i, def in ipairs(LEGEND) do
-        local line = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        line:SetPoint("TOPLEFT", c, "TOPLEFT", 6, y)
-        line.state, line.plain = def[1], def[2]
-        line:SetText(ns.IconTag(def[1], 16) .. "   " .. def[2])
-        settings.legend[i] = line
-        y = y - 20
-    end
-    y = y - 2
-    local hint = note("|cff999999Click a marker for a waypoint. Shift-click hides it.|r")
-
-    header("Markers")
-    place(UI.Check(c, "Show Emberwake quest markers", nil, "enabled"))
-    place(UI.Check(c, "Also on the minimap", nil, "showMinimap"))
-    note("|cff999999Which kinds of markers are shown: the round Show button at the top right of the map.|r")
-    place(UI.Check(c, "Repeatable quests", nil, "showRepeatable"))
-    place(UI.Check(c, "Hide low-level (grey) quests",
-        "Plain low-level quests only. Still shown when grey: class, profession, active holiday, reputation, repeatable, hand-in and special quests, quests whose reward is a bag or an upgrade for you, and quests that unlock a quest still worth doing.",
-        "hideTrivial"))
-    y = y - 4
-    place(UI.Slider(c, "Locked quests: levels above you", "lockedLevelRange", 0, 10, 1,
-        function(v) return "+" .. v end, 338,
-        "Quests you can't take yet because of their level are shown up to this many levels above yours."), 0, 6)
-    place(UI.Slider(c, "Item-drop quests: levels below you", "dropLevelBelow", 0, 10, 1,
-        function(v) return "-" .. v end, 338,
-        "Quests that start from a dropped item are shown while they are at most this many levels below yours (lower ones give too little experience). With 'Low-level too' ticked on the map's Show menu they show at any level."), 0, 6)
-
-    header("Look")
-    place(UI.Slider(c, "Icon size", "iconSize", 12, 36, 1, function(v) return tostring(v) end, 338), 0, 6)
-    place(UI.Check(c, "Use the game's own quest icons",
-        "The ! and ? of the game itself, where this client has them. Off: Emberwake's own drawings.", "nativeIcons"))
-    place(UI.Check(c, "Colour markers by quest type",
-        "The ! or ? is tinted for special quests: your class colour for class quests, copper for profession quests, red-orange for dungeon and raid quests, blue for repeatable quests. Ordinary quests stay yellow, and so does a marker with different kinds on it. The tooltip names the kind.",
-        "typeColors"))
-    place(UI.Check(c, "Mark the selected spot",
-        "The icon your waypoint arrow points to is drawn larger with a blue glow, on the map and the minimap; a spot without an icon gets a pin. TomTom's own dots on the map and minimap are switched off for this; its arrow stays.",
-        "glowTarget"))
-    place(UI.Check(c, "Quest info when you mouse over a quest giver", nil, "npcTooltip"))
-    place(UI.Check(c, "Own Emberwake button on the world map",
-        "Emberwake's marker types are in the map's own Show menu (the round button at the top right of the map). This adds a separate Emberwake button next to it as well.",
-        "mapButton"))
-
-    header("Quest tracker")
-    place(UI.Check(c, "Quest list by region, lowest level first",
-        "Emberwake's own quest list, in the place of the game's quest tracker (which is hidden while this is on). It shows the quests of the region you are in, lowest level first, and follows you from region to region. The quest you have selected is always on top, under its region's name. Click a quest's round icon to select it (on the map too, with the arrow; click again to unselect), its title to open it; shift-click stops tracking it, right-click gives a menu. The button at the top of the list lists your regions: tick more to have their quests listed underneath, each under its own name; untick to take them away. A quest the game files under a category (Cooking, Mage, ...) is also listed with the region it plays in, and can still be ticked by category. The quest you have selected is always listed, also from a region that isn't ticked. Untracking a quest by hand is remembered.\n\nQuestie's own tracker must be off for this (Emberwake asks). Switching this option off puts back what you were tracking.",
-        "trackerMode"))
-    place(UI.Check(c, "Clearer text colours in the list",
-        "Quest titles: red and orange above your level, yellow fine for you, pale blue too low to give experience, green when ready to hand in. Objectives are white when untouched, light blue when started and pale green when done.",
-        "trackerColors"), 16)
-    place(UI.Check(c, "Region names above the quests",
-        "Each region gets its name with a gold line above its quests (arrows to move it, a cross to take it away), and the button in the list's bar is called Regions and categories. Off: no names, and the button shows the first region.",
-        "trackerHeaders"), 16)
-    place(UI.Check(c, "Show the step in a quest chain",
-        "Behind a quest that is part of a chain: (2/5) = the second of five quests. Worked out from Questie's data, along the longest way through the chain; quests for other races or classes don't count.",
-        "trackerChain"), 16)
-    place(UI.Check(c, "Show 'low level' behind quests",
-        "Behind a quest that is too low to give experience and has nothing else going for it (no profession, class or repeatable quest, no reward still useful to you, unlocks nothing worth doing), so you can see which ones are safe to drop. Off: the title stays as it is; the pale blue colour still shows it is low.",
-        "trackerLowLevel"), 16)
-    place(UI.Check(c, "Switch a region on when something happens in it",
-        "A region or category that isn't listed is switched on by itself when you accept a quest of it (also one that sends you there) or when an objective of one of its quests moves. It comes at the bottom of the list.",
-        "trackerAutoTick"), 16)
-    place(UI.Slider(c, "Quest list length (then it scrolls)", "trackerLength", 20, 120, 5, function(v) return v .. "%" end, 322,
-        "How long the quest list may get before it scrolls. 100% = the standard, which leaves a strip at the bottom of the screen free. 120% = down to the bottom edge of the screen, 50% = half the standard. What doesn't fit: scroll the list with the mouse wheel (a note at the bottom says how many more). Active quests always stay in view. Put the regions you care about higher with the arrows."), 16, 4)
-    place(UI.Slider(c, "Extra regions at most (besides your own)", "trackerMaxRegions", 1, 8, 1, function(v) return tostring(v) end, 322,
-        "How many regions and categories can be ticked at once, not counting the region you are in (that one is always on top). Tick one more and the one ticked longest ago is switched off."), 16, 4)
-
-    header("Learning")
-    place(UI.Check(c, "Correct markers from what quest givers offer",
-        "A quest giver that doesn't offer a marked quest: the marker is hidden until you level up or finish a related quest. One that offers an unmarked quest: it is shown from then on. Hand-in amounts are remembered.",
-        "learn"))
-
-    header("Other addons")
-    local questie = UI.Button(c, "Set up Questie for Emberwake", 220, function() ns.SetupQuestie(false) end)
-    tooltipFor(questie, "Set up Questie for Emberwake",
-        "Changes Questie's settings, now, to what works best next to Emberwake:\n- Questie's available-quest icons off (Emberwake shows those)\n- with the tracker option above on: Questie's own tracker off (asks first, reloads the interface)\n\nNothing is enforced afterwards. Change Questie's settings as you like, and press this again if they get in Emberwake's way.")
-    place(questie, 4, 6)
-    if ns.IsLoaded("ForeverQuestPins") then
-        place(UI.Check(c, "Hide Forever Quest Pins markers", "Those pins show many quests you can't take yet.", "hideFQP"))
-    end
-    if ns.IsLoaded("Completao") or (ns.ChainsActive and ns.ChainsActive()) then
-        place(UI.Check(c, "Hide the Focused Quest window",
-            "The small window with the focused quest's next step (quest chains). The quest stays focused and its waypoint stays; only the window is hidden.",
-            "hideCompletaoFocus"))
-    end
-    y = y - 4
-    local restore = UI.Button(c, "Restore other addons", 170, function()
-        ns.RestoreOtherAddons()
-        UI.RefreshAll()
-    end)
-    tooltipFor(restore, "Restore other addons",
-        "Gives Questie, Forever Quest Pins, Completao and TomTom their own markers back, and switches Emberwake's tracker option off. Use this before removing Emberwake.")
-    place(restore, 4, 8)
-    c:SetHeight(-y + 8)
-
-    settings.status = settings:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    settings.status:SetPoint("BOTTOMLEFT", 14, 30)
-
-    local hiddenBtn = UI.Button(settings, "Hidden quests", 120, function() ns.ToggleHiddenPanel(true) end)
-    hiddenBtn:SetPoint("BOTTOMLEFT", 12, 6)
-    settings.hiddenBtn = hiddenBtn
-    local refresh = UI.Button(settings, "Refresh", 80, function() ns.Refresh() end)
-    refresh:SetPoint("LEFT", hiddenBtn, "RIGHT", 6, 0)
-    local debug = UI.Button(settings, "Report", 80, function() ns.DebugCommand() end)
-    debug:SetPoint("LEFT", refresh, "RIGHT", 6, 0)
-    tooltipFor(debug, "Report", "Prints Emberwake's status and any errors it logged, and saves them for a bug report.")
-
-    settings:SetScript("OnShow", ns.Protect("settingsShow", function(self)
-        for _, line in ipairs(self.legend) do line:SetText(ns.IconTag(line.state, 16) .. "   " .. line.plain) end
-        UI.RefreshAll()
-        self.hiddenBtn:SetText(("Hidden quests (%d)"):format(ns.char and ns.HiddenCount() or 0))
-        if not ns.ready then
-            self.status:SetText("Waiting for Questie's database...")
-        else
-            local a, l = 0, 0
-            for _, r in pairs(ns.ctx and ns.ctx.cache or {}) do
-                if r and not r.hidden then
-                    if r.state == "locked" or r.state == "handinMissing" then l = l + 1 else a = a + 1 end
-                end
-            end
-            self.status:SetText(("%d quests open to you now, %d not yet"):format(a, l))
+local function openStatus()
+    if not ns.ready then return "Waiting for Questie's database..." end
+    local a, l = 0, 0
+    for _, r in pairs(ns.ctx and ns.ctx.cache or {}) do
+        if r and not r.hidden then
+            if r.state == "locked" or r.state == "handinMissing" then l = l + 1 else a = a + 1 end
         end
-    end))
+    end
+    return ("%d quests open to you now, %d not yet."):format(a, l)
 end
 
+local function addSettings()
+    local O = ns.Options
+    if not O then return end
+    local function setting(key, invert)
+        return function()
+            local on = ns.db and ns.db[key] and true or false
+            if invert then on = not on end
+            return on
+        end, function(on)
+            if invert then on = not on end
+            ns.db[key] = on
+            ns.SettingChanged(key)
+        end
+    end
+    local function check(page, section, key, label, tip, more)
+        local get, set = setting(key, more and more.invert)
+        local def = { kind = "check", id = key, label = label, tip = tip, get = get, set = set }
+        for k, v in pairs(more or {}) do def[k] = v end
+        return O.Add(page, section, def)
+    end
+    local function slider(page, section, key, label, minV, maxV, step, fmt, tip, more)
+        local def = { kind = "slider", id = key, label = label, tip = tip, min = minV, max = maxV, step = step, fmt = fmt,
+            get = function() return ns.db and ns.db[key] end,
+            set = function(v) ns.db[key] = v; ns.SettingChanged(key) end }
+        for k, v in pairs(more or {}) do def[k] = v end
+        return O.Add(page, section, def)
+    end
+    local function trackerOn() return ns.db and ns.db.trackerMode end
+
+    -- General
+    O.Add("general", "Other addons", { kind = "buttons", id = "otherAddons", buttons = {
+        { "Set up Questie for Emberwake", function() ns.SetupQuestie(false) end,
+            "Changes Questie's settings, now, to what works best next to Emberwake:\n- Questie's available-quest icons off (Emberwake shows those)\n- with Emberwake's quest list on: Questie's own tracker off (asks first, reloads the interface)\n\nNothing is enforced afterwards. Change Questie's settings as you like, and press this again if they get in Emberwake's way." },
+        { "Restore other addons", function() ns.RestoreOtherAddons(); UI.RefreshAll() end,
+            "Gives Questie, Forever Quest Pins, Completao and TomTom their own markers back, and switches Emberwake's quest list off. Use this before removing Emberwake." },
+    } })
+    check("general", "Other addons", "hideFQP", "Hide Forever Quest Pins markers", "Those pins show many quests you can't take yet.",
+        { shown = function() return ns.IsLoaded("ForeverQuestPins") end })
+    O.Add("general", "Troubleshooting", { kind = "buttons", id = "troubleshooting", buttons = {
+        { "Refresh markers", function() ns.Refresh() end, "Works out every quest marker again." },
+        { "Report", function() ns.DebugCommand() end, "Prints Emberwake's status and any errors it logged, and saves them for a bug report (written to Emberwake.lua in your SavedVariables at the next /reload)." },
+    } })
+    O.Add("general", "Troubleshooting", { kind = "note", id = "questStatus", text = openStatus, color = { 0.6, 0.6, 0.6 } })
+
+    -- Map & markers
+    O.Add("map", "Quest markers", { kind = "custom", id = "legend", build = function(parent, width)
+        local f = CreateFrame("Frame", nil, parent)
+        f.lines = {}
+        for i, def in ipairs(LEGEND) do
+            local line = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            line:SetPoint("TOPLEFT", 10, -4 - (i - 1) * 20)
+            f.lines[i] = line
+        end
+        function f.Refresh()
+            for i, def in ipairs(LEGEND) do f.lines[i]:SetText(ns.IconTag(def[1], 16) .. "   " .. def[2]) end
+        end
+        f.Refresh()
+        return f, #LEGEND * 20 + 8
+    end })
+    O.Add("map", "Quest markers", { kind = "note", text = "Click a marker for a waypoint. Shift-click hides it.", color = { 0.6, 0.6, 0.6 } })
+    check("map", "Quest markers", "enabled", "Show Emberwake quest markers", "Quest markers on the world map (and the minimap, see below).")
+
+    local section = "Which quests are marked"
+    O.Add("map", section, { kind = "note", text = "The same switches are in the round Show button at the top right of the world map.", color = { 0.6, 0.6, 0.6 } })
+    for _, def in ipairs(MENU_ROWS) do
+        local icon, label = def[1], def[2]
+        check("map", section, def[3], label, def[5], { invert = def[4],
+            labelFn = function() return (icon and (ns.IconTag(icon, 14) .. " ") or "") .. label end })
+    end
+    check("map", section, "showRepeatable", "Repeatable quests", "Repeatable quests get a marker too.")
+    slider("map", section, "lockedLevelRange", "Locked quests: levels above you", 0, 10, 1, function(v) return "+" .. v end,
+        "Quests you can't take yet because of their level are shown up to this many levels above yours.",
+        { enabled = function() return ns.db and ns.db.showLocked end })
+    slider("map", section, "dropLevelBelow", "Item-drop quests: levels below you", 0, 10, 1, function(v) return "-" .. v end,
+        "Quests that start from a dropped item are shown while they are at most this many levels below yours (lower ones give too little experience). With 'Low-level too' ticked they show at any level.",
+        { enabled = function() return ns.db and ns.db.showDrop end })
+    O.Add("map", section, { kind = "buttons", id = "hiddenQuests", buttons = {
+        { "Hidden quests...", function() ns.ToggleHiddenPanel(true) end, "Quests you hid with Shift-click, and quests their quest giver didn't offer. Bring them back one by one or all at once." },
+    } })
+
+    slider("map", "Look", "iconSize", "Icon size", 12, 36, 1, function(v) return tostring(v) end)
+    check("map", "Look", "nativeIcons", "Use the game's own quest icons",
+        "The ! and ? of the game itself, where this client has them. Off: Emberwake's own drawings.")
+    check("map", "Look", "typeColors", "Colour markers by quest type",
+        "The ! or ? is tinted for special quests: your class colour for class quests, copper for profession quests, red-orange for dungeon and raid quests, blue for repeatable quests. Ordinary quests stay yellow, and so does a marker with different kinds on it. The tooltip names the kind.")
+    check("map", "Look", "glowTarget", "Mark the selected spot",
+        "The icon your waypoint arrow points to is drawn larger with a blue glow, on the map and the minimap; a spot without an icon gets a pin. TomTom's own dots on the map and minimap are switched off for this; its arrow stays.")
+
+    check("map", "World map", "mapButton", "Own Emberwake button on the world map",
+        "Emberwake's marker types are in the map's own Show menu (the round button at the top right of the map). This adds a separate Emberwake button next to it as well.")
+    check("map", "Minimap", "showMinimap", "Quest markers on the minimap too")
+    check("map", "Quest givers", "npcTooltip", "Quest info when you mouse over a quest giver")
+    check("map", "Quest givers", "learn", "Correct markers from what quest givers offer",
+        "A quest giver that doesn't offer a marked quest: the marker is hidden until you level up or finish a related quest. One that offers an unmarked quest: it is shown from then on. Hand-in amounts are remembered.")
+
+    -- Quest list
+    section = "Emberwake's quest list"
+    check("tracker", section, "trackerMode", "Quest list by region, lowest level first",
+        "Emberwake's own quest list, in the place of the game's quest tracker (which is hidden while this is on). It shows the quests of the region you are in, lowest level first, and follows you from region to region. The quest you have selected is always on top, under its region's name. Click a quest's round icon to select it (on the map too, with the arrow; click again to unselect), its title to open it; shift-click stops tracking it, right-click gives a menu. The button at the top of the list lists your regions: tick more to have their quests listed underneath, each under its own name; untick to take them away. A quest the game files under a category (Cooking, Mage, ...) is also listed with the region it plays in, and can still be ticked by category. Untracking a quest by hand is remembered.\n\nQuestie's own tracker must be off for this (Emberwake asks). Switching this option off puts back what you were tracking.")
+    local sub = { indent = true, enabled = trackerOn }
+    check("tracker", section, "trackerColors", "Clearer text colours in the list",
+        "Quest titles: red and orange above your level, yellow fine for you, pale blue too low to give experience, green when ready to hand in. Objectives are white when untouched, light blue when started and pale green when done.", sub)
+    check("tracker", section, "trackerHeaders", "Region names above the quests",
+        "Each region gets its name with a gold line above its quests (arrows to move it, a cross to take it away), and the button in the list's bar is called Regions and categories. Off: no names, and the button shows the first region.", sub)
+    check("tracker", section, "trackerChain", "Show the step in a quest chain",
+        "Behind a quest that is part of a chain: (2/5) = the second of five quests. Worked out from Questie's data, along the longest way through the chain; quests for other races or classes don't count.", sub)
+    check("tracker", section, "trackerLowLevel", "Show 'low level' behind quests",
+        "Behind a quest that is too low to give experience and has nothing else going for it (no profession, class or repeatable quest, no reward still useful to you, unlocks nothing worth doing), so you can see which ones are safe to drop. Off: the title stays as it is; the pale blue colour still shows it is low.", sub)
+    check("tracker", section, "trackerAutoTick", "Switch a region on when something happens in it",
+        "A region or category that isn't listed is switched on by itself when you accept a quest of it (also one that sends you there) or when an objective of one of its quests moves. It comes at the bottom of the list.", sub)
+    slider("tracker", section, "trackerLength", "Quest list length (then it scrolls)", 20, 120, 5, function(v) return v .. "%" end,
+        "How long the quest list may get before it scrolls. 100% = the standard, which leaves a strip at the bottom of the screen free. 120% = down to the bottom edge of the screen, 50% = half the standard. What doesn't fit: scroll the list with the mouse wheel (a note at the bottom says how many more). Active quests always stay in view. Put the regions you care about higher with the arrows.", sub)
+    slider("tracker", section, "trackerMaxRegions", "Extra regions at most (besides your own)", 1, 8, 1, function(v) return tostring(v) end,
+        "How many regions and categories can be ticked at once, not counting the region you are in (that one is always on top). Tick one more and the one ticked longest ago is switched off.", sub)
+
+    -- Quest chains: the focus window is the chains' (or Completao's)
+    check("chains", "Focus and waypoints", "hideCompletaoFocus", "Hide the Focused Quest window",
+        "The small window with the focused quest's next step. The quest stays focused and its waypoint stays; only the window is hidden.",
+        { shown = function() return ns.IsLoaded("Completao") or (ns.ChainsActive and ns.ChainsActive()) end })
+end
+addSettings()
+
+-- /emberwake and the addon list's button: the settings window (the page it was last on)
 function QuestReady_Toggle()
-    if not settings then buildSettings() end
-    settings:SetShown(not settings:IsShown())
+    if ns.Options then ns.Options.Toggle() end
 end
 
 ---------------------------------------------------------------------------
@@ -404,9 +346,6 @@ local function fillPanel()
     panel.empty:SetShown(#list == 0)
     panel.showAll:SetText(("Show all (%d)"):format(#list))
     panel.showAll:SetEnabled(#list > 0)
-    if settings and settings:IsShown() then
-        settings.hiddenBtn:SetText(("Hidden quests (%d)"):format(#list))
-    end
     if ns.UpdateMapMenu then ns.UpdateMapMenu() end
 end
 ns.RefreshHiddenPanel = fillPanel
@@ -458,21 +397,8 @@ end
 ---------------------------------------------------------------------------
 local mapButton, menu
 
--- The marker types, as they appear in the map's Show menu and in QuestReady's own menu
-local MENU_ROWS = {
-    { "available", "Available", "showAvailable" },
-    { "handin", "Hand-ins ready", "showHandin" },
-    { "drop", "From items", "showDrop" },
-    { "locked", "Locked", "showLocked", false, "Quests that need a level, reputation or profession skill." },
-    { "locked", "Behind a quest", "showQuestLocked", false, "Quests that need another quest done first." },
-    { "handinMissing", "Hand-ins to collect", "showHandinMissing", false, "Hand-ins you don't carry the items for." },
-    { nil, "Low-level too", "hideTrivial", true, "Also shows grey quests that have nothing special left to offer, and item-drop quests at any level." },
-    { nil, "Hidden, faded", "showHidden", false, "Draws quests you hid with Shift-click faded on the map. Shift-click one to bring it back." },
-}
-
 local function openSettings()
-    if not (settings and settings:IsShown()) then QuestReady_Toggle() end
-    if settings then settings:Raise() end
+    if ns.Options then ns.Options.Open("map") end
 end
 
 local function buildMenu()
@@ -615,7 +541,7 @@ local function buildMapButton()
     mapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     mapButton:SetScript("OnClick", ns.Protect("mapButton", function(self, button)
         if button == "RightButton" then
-            QuestReady_Toggle()
+            if ns.Options then ns.Options.Toggle("map") end
             return
         end
         if not menu then buildMenu() end
