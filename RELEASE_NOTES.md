@@ -1,8 +1,8 @@
-# Emberwake 1.5.38
+# Emberwake 1.5.41
 
-- The minimap button is Emberwake's main button now: left-click opens the Emberwake settings, right-click the quest chains, shift-click still turns the quest helpers on or off.
-- A book button in Emberwake's quest list bar (left of the fold arrow) opens and closes the quest chains.
-- The quest chains no longer open together with the game's quest log (L). Switched off once for everyone; turn it back on under Settings > Quest chains > Quest log if you liked it.
-- The key binding (Options > Key Bindings > Emberwake) is now called "Quest chains (quest progress): open / close".
-
-Install: unzip into `Interface/AddOns` (two folders: `Emberwake` and `!EmberwakeSettings`), then /reload.
+- Quest chains: every quest in Questie's Forever database was checked against the quest chains data.
+  - 52 quests the data didn't have at all are added, in the zone or dungeon they belong to (among them 3 in Alcaz Prison, 1 in Blackmaw Hold, Darkspear Islands, Moonglade, Winterspring, Dire Maul and the "Saving the Best for Last" quests in Ironforge and Orgrimmar).
+  - 13 quests that were only listed under another zone are now also listed in the zone they belong to (Riverglades, Moonglade, Mount Hyjal and more).
+  - The two new raids no longer show "No quest data yet": Barrow Deeps lists "Secret of the Barrow Deeps", Hyjal Summit lists "The Gods of the Summit".
+  - Left out: 9 quests Questie has no name or place for.
+- A check (tools/chains/audit_questie.mjs) and a test now catch a dungeon or raid without quests, so this is found before it reaches the game.

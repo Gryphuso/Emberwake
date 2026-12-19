@@ -102,6 +102,10 @@ local function showNodeTooltip(btn)
     local c = ns.STATUS_COLORS[status]
     local alt = status == "done" and not C_QuestLog.IsQuestFlaggedCompleted(q.id) and ns.DoneByAltsText(q.id)
     GameTooltip:AddLine(alt and ns.L["Completed by %s"]:format(alt) or ns.STATUS_LABELS[status], c[1], c[2], c[3])
+    local other = ns.QuestOtherFaction(q)
+    if other then
+        GameTooltip:AddLine(ns.L[ns.FACTION_ONLY[other]] .. ": " .. ns.L["your character can't take this quest"], 1, 0.25, 0.25, true)
+    end
     if btn.readyToTurnIn then GameTooltip:AddLine(ns.L["Ready to turn in"], 0.35, 1, 0.35) end
     if ns.QuestSetAside(q.id) then GameTooltip:AddLine(ns.L["Ignored: left out of the progress"], 0.62, 0.62, 0.62) end
     if q.repeatable then GameTooltip:AddLine(ns.L["Repeatable"], REPEATABLE_COLOR[1], REPEATABLE_COLOR[2], REPEATABLE_COLOR[3]) end
@@ -152,6 +156,9 @@ local function outsideRequirement(q)
 end
 
 local function nodeSubtitle(q, status, ready)
+    -- (1.5.39) a quest of the other faction says so first: the character can't take it, whatever its state
+    local other = ns.QuestOtherFaction(q)
+    if other and status ~= "done" then return ns.L[ns.FACTION_ONLY[other]], { T.rgba("danger") } end
     if status == "done" then
         local alt = not C_QuestLog.IsQuestFlaggedCompleted(q.id) and ns.DoneByAltsText(q.id)
         return alt and ns.L["Completed by %s"]:format(alt) or ns.STATUS_LABELS.done, { T.rgba("gold") }
@@ -470,6 +477,11 @@ function Instance:getNodeButton(i)
     b.badge:SetSize(16, 16)
     b.badge:SetPoint("TOPLEFT", -6, 6)
     b.badge:Hide()
+    -- (1.5.39) the crest of the faction a quest is limited to, on the top right corner, for a quest of the other faction
+    b.crest = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.crest:SetSize(26, 26)
+    b.crest:SetPoint("TOPRIGHT", 9, 9)
+    b.crest:Hide()
     b.ready = b:CreateTexture(nil, "OVERLAY")
     b.ready:SetSize(18, 18)
     b.ready:SetPoint("TOPRIGHT", 6, 6)
@@ -605,6 +617,14 @@ function Instance:Render(quests, filterFn, selected)
             b.badgeWanted = false
         end
         b.readyToTurnIn = ready
+        local other = ns.QuestOtherFaction(n.quest)
+        if other then
+            b.crest:SetTexture(other == "Horde" and "Interface\\TargetingFrame\\UI-PVP-Horde" or "Interface\\TargetingFrame\\UI-PVP-Alliance")
+            b.crest:SetTexCoord(0, 0.625, 0, 0.625)
+            b.crest:Show()
+        else
+            b.crest:Hide()
+        end
         b.ready:Hide() -- the quest icon says it now (a gold ?)
         b.text:SetText(ns.QuestTitle(n.quest.id, n.quest.name))
         local sub, subColor = nodeSubtitle(n.quest, status, b.readyToTurnIn)
