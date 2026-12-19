@@ -1,3 +1,4 @@
+- 1.5.40: Krol'dok Stronghold, The Drowned City, Alcaz Prison, Blackmaw Hold and Shaper's Terrace list their quests
 - 1.5.39: quests of one faction that the data left without it are hidden for the other faction; quests of the other faction (with "Show other faction" on) carry its crest and "Horde only" / "Alliance only" (also includes 1.5.34-1.5.38: tracker abandon, wrapping, track sync and more)
 - 1.5.33: picking a quest in the search list puts its button exactly in the middle of the chain window
 - 1.5.32: the search box above the quest tree searches all quests, with a list of results; a click opens the quest in its chain (built on 1.5.31: 1.5.8 cards, tint, fishing, tracker fixes)

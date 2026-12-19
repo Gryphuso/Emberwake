@@ -57,3 +57,28 @@ ns.PatchQuest(96403, { faction = false })
 -- "The New Plague" (Ruins of Lordaeron) is not given until the whole "A Recipe For Death" chain (Silverpine Forest) is
 -- done: its last part is the requirement.
 ns.PatchQuest(95216, { requires = { 451 } })
+
+-- (1.5.40) The quests of five new dungeons (Krol'dok Stronghold, The Drowned City, Alcaz Prison, Blackmaw Hold,
+-- Shaper's Terrace) and a few of Dalaran's were only listed under their zone, so the dungeon showed no quests. Listed
+-- under the dungeon too (Questie's Forever database puts them in the instance's zone), as copies marked as done inside it.
+local INSTANCE_QUESTS = {
+    alc = { 95262, 95263, 95309, 95483, 96332, 96334, 96337, 96376, 96377, 96379, 96381, 96772 },
+    bmh = { 92065, 92066, 92069, 92070, 92343, 92344, 96246, 97173, 97198, 97327 },
+    dal = { 96603, 96609, 96812 },
+    dc = { 95775, 95776, 95787, 95788, 95789, 95791, 96774, 97130 },
+    kds = { 94968, 94972, 94973, 94974, 94975, 94980, 94981, 94982, 94983, 94984, 94997, 94998, 96771 },
+    sht = { 95790, 95924, 95925, 95926, 95928, 97049 },
+}
+for entryId, ids in pairs(INSTANCE_QUESTS) do
+    local list = {}
+    for _, id in ipairs(ids) do
+        local def = ns.FindQuestDef(id)
+        if def then
+            local q = {}
+            for k, v in pairs(def) do q[k] = v end
+            q.entryId, q.dungeon = nil, entryId
+            list[#list + 1] = q
+        end
+    end
+    ns.AddQuests(entryId, list)
+end
