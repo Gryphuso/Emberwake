@@ -1,3 +1,4 @@
+- 1.5.44: quests of the town of Dalaran are no longer listed as Dalaran dungeon quests
 - 1.5.42: dungeon quest tooltips say where to pick the quest up, or that it starts inside the instance
 - 1.5.41: every quest of Questie's Forever database checked: 52 missing quests added, 13 listed in their own zone too, the two new raids list their quests; tools/chains/audit_questie.mjs
 - 1.5.40: Krol'dok Stronghold, The Drowned City, Alcaz Prison, Blackmaw Hold and Shaper's Terrace list their quests

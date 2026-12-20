@@ -59,12 +59,12 @@ ns.PatchQuest(96403, { faction = false })
 ns.PatchQuest(95216, { requires = { 451 } })
 
 -- (1.5.40) The quests of five new dungeons (Krol'dok Stronghold, The Drowned City, Alcaz Prison, Blackmaw Hold,
--- Shaper's Terrace) and a few of Dalaran's were only listed under their zone, so the dungeon showed no quests. Listed
+-- Shaper's Terrace) were only listed under their zone, so the dungeon showed no quests. (1.5.44: not Dalaran's: Questie files every quest
+-- of the town of Dalaran under the same zone id, also the ones given and done outside the instance.) Listed
 -- under the dungeon too (Questie's Forever database puts them in the instance's zone), as copies marked as done inside it.
 local INSTANCE_QUESTS = {
     alc = { 95262, 95263, 95309, 95483, 96332, 96334, 96337, 96376, 96377, 96379, 96381, 96772 },
     bmh = { 92065, 92066, 92069, 92070, 92343, 92344, 96246, 97173, 97198, 97327 },
-    dal = { 96603, 96609, 96812 },
     dc = { 95775, 95776, 95787, 95788, 95789, 95791, 96774, 97130 },
     kds = { 94968, 94972, 94973, 94974, 94975, 94980, 94981, 94982, 94983, 94984, 94997, 94998, 96771 },
     sht = { 95790, 95924, 95925, 95926, 95928, 97049 },

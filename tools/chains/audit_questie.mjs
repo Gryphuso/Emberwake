@@ -23,7 +23,8 @@ for (const im of ov.matchAll(/local (?:INSTANCE_QUESTS|ALSO_IN) = \{([\s\S]*?)\n
 const AREA = {};
 for (const f of ["Classic/Dungeons.lua","Classic/Raids.lua","Classic/Battlegrounds.lua"]) {
   for (const m of readFileSync(D+"/"+f,"utf8").matchAll(/id = "([a-z0-9_]+)",\s*name = "[^"]*", nameArea = (\d+)/g)) { AREA[+m[2]] = m[1]; entries.add(m[1]); } }
-Object.assign(AREA, {3217:"z357",16842:"kds",16550:"dc",16620:"alc",16554:"bmh",16667:"sht",16732:"exw",16544:"dal",16919:"hot",153:"rol"});
+Object.assign(AREA, {3217:"z357",16842:"kds",16550:"dc",16620:"alc",16554:"bmh",16667:"sht",16732:"exw",16919:"hot",153:"rol"});
+// (1.5.44) not 16544: Questie files every quest of the town of Dalaran there, also ones given and done outside the instance
 for (const e of ["kds","dc","alc","bmh","sht","exw","dal","hot","rol"]) entries.add(e);
 const black = new Set([...(process.argv[3] ? readFileSync(process.argv[3],"utf8") : "").matchAll(/\[(\d+)\]\s*=\s*true/g)].map(m=>+m[1]));
 const ids = db.allIds("Quest"); const list = Array.isArray(ids) ? ids : Object.keys(ids);

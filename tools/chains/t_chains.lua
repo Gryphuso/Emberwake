@@ -481,6 +481,12 @@ do
     local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
     check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
 end
+print("== (1.5.44) quests of the town of Dalaran are not listed as Dalaran dungeon quests")
+do
+    local inDal = false
+    for _, q in ipairs(ns.entries.dal and ns.entries.dal.quests or {}) do if q.id == 96609 then inDal = true end end
+    check(not inDal, "\"A Taste of Home\" (given in the town, done in Azshara) is not in the dungeon")
+end
 print("== (1.5) several sections open at once")
 do
     local function headers()
