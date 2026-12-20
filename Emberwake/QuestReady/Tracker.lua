@@ -1506,7 +1506,7 @@ local function newRow(n)
     end))
     r:SetScript("OnEnter", function(self)
         T.hovered = self; if T.PaintRow then T.PaintRow(self) end
-        if T.PartyTooltip then T.PartyTooltip(self) end
+        if not (T.PartyTooltip and T.PartyTooltip(self)) and T.FullTooltip then T.FullTooltip(self) end
     end)
     r:SetScript("OnLeave", function(self)
         if T.hovered == self then T.hovered = nil end; if T.PaintRow then T.PaintRow(self) end
@@ -1528,6 +1528,24 @@ local function questieRemote(id)
     for name in pairs(players) do if type(name) == "string" then names[#names + 1] = name end end
     table.sort(names)
     return #names > 0 and names or nil
+end
+-- (2.95) a quest whose lines were shortened (merged or cut off): hovering shows them all in full
+function T.FullTooltip(row)
+    if not (row and row.hasMore and type(row.lines) == "table" and type(row.lines.all) == "table") then return false end
+    local tip = GameTooltip
+    tip:SetOwner(row, "ANCHOR_NONE")
+    tip:ClearAllPoints()
+    tip:SetPoint("TOPRIGHT", row, "TOPLEFT", -12, 0)
+    tip:AddLine(row.plainTitle or "Quest", 1, 0.82, 0)
+    for _, l in ipairs(row.lines.all) do
+        for _, one in ipairs(l.full or { l }) do
+            local c = one[2] or {}
+            tip:AddLine("- " .. tostring(one[1]), c[1] or 1, c[2] or 1, c[3] or 1, true)
+        end
+    end
+    tip:Show()
+    T.partyTipOwner = row
+    return true
 end
 function T.PartyTooltip(row)
     local id = row and row.id
@@ -1560,6 +1578,9 @@ local function rowLine(r, i)
         l = { dash = r:CreateFontString(nil, "OVERLAY", LINE_FONT), text = r:CreateFontString(nil, "OVERLAY", LINE_FONT) }
         l.dash:SetText("-")
         l.text:SetJustifyH("LEFT")
+        -- (2.95) a very long objective takes two lines at most (ending in "..."); the whole text is
+        -- in the quest's tooltip
+        if l.text.SetMaxLines then pcall(l.text.SetMaxLines, l.text, 2) end
         r.lines[i] = l
     end
     return l
@@ -1609,11 +1630,67 @@ local function linesOf(id)
                 else
                     c = finished and PLAIN_LINE_DONE or PLAIN_LINE
                 end
-                out[#out + 1] = { text, c }
+                out[#out + 1] = { text, c, finished = finished and true or false, n = tonumber(n) or 0 }
             end
         end
     end
-    return out
+    return T.MergeLines(out)
+end
+
+-- (2.95) Objectives that differ only in their last part ("0/1 Green Hills of Stranglethorn - Page 1",
+-- "... - Page 4", ...) become one line: "0/4 Green Hills of Stranglethorn - Pages 1, 4, 6, 8", listing
+-- only the ones still to do. The separate lines stay available as l.full (for the quest's tooltip).
+function T.MergeLines(out)
+    local groups, order = {}, {}
+    for i, l in ipairs(out) do
+        local text = l[1]
+        local name, part
+        if type(text) == "string" then name, part = text:match("^%d+/%d+%s+(.-)%s+%-%s+(.+)$") end
+        if name and name ~= "" then
+            local g = groups[name]
+            if not g then g = { name = name, items = {} }; groups[name] = g; order[#order + 1] = g end
+            g.items[#g.items + 1] = { i = i, part = part, l = l }
+        end
+    end
+    local drop, merged = {}, {}
+    for _, g in ipairs(order) do
+        if #g.items >= 2 then
+            local done, todo, progress, full = 0, {}, false, {}
+            for _, it in ipairs(g.items) do
+                full[#full + 1] = it.l
+                if it.l.finished then done = done + 1 else todo[#todo + 1] = it.part end
+                if (it.l.n or 0) > 0 then progress = true end
+            end
+            -- "Page 1", "Page 4" -> "Pages 1, 4"
+            local word = todo[1] and todo[1]:match("^(%a+)%s+%S+$")
+            local same = word ~= nil
+            for _, t in ipairs(todo) do if not t:match("^" .. (word or "") .. "%s+%S+$") then same = false end end
+            local list
+            if same and #todo > 1 then
+                local rest = {}
+                for _, t in ipairs(todo) do rest[#rest + 1] = t:match("^%a+%s+(%S+)$") end
+                list = word .. "s " .. table.concat(rest, ", ")
+            else
+                list = table.concat(todo, ", ")
+            end
+            local text = ("%d/%d %s"):format(done, #g.items, g.name) .. (#todo > 0 and (" - " .. list) or "")
+            local first = g.items[1].l
+            local c
+            if active() then
+                if #todo == 0 then c = DONE elseif done > 0 or progress then c = PROGRESS else c = TODO end
+            else
+                c = #todo == 0 and PLAIN_LINE_DONE or PLAIN_LINE
+            end
+            merged[g.items[1].i] = { text, c, finished = #todo == 0, n = done, full = full }
+            for k = 2, #g.items do drop[g.items[k].i] = true end
+        end
+    end
+    if next(merged) == nil then return out end
+    local res = {}
+    for i, l in ipairs(out) do
+        if merged[i] then res[#res + 1] = merged[i] elseif not drop[i] then res[#res + 1] = l end
+    end
+    return res
 end
 
 function T.PaintRow(r)
@@ -1719,6 +1796,7 @@ local function fillRow(r, id, q, width, hasItem)
     T.PaintRow(r)
     paintIcon(r)
     local y = top + th + 2
+    local more = false
     local lines = linesOf(id)
     for i, l in ipairs(lines) do
         local fs = rowLine(r, i)
@@ -1733,8 +1811,21 @@ local function fillRow(r, id, q, width, hasItem)
         fs.text:SetTextColor(l[2][1], l[2][2], l[2][3])
         fs.dash:SetTextColor(l[2][1], l[2][2], l[2][3])
         fs.dash:Show(); fs.text:Show()
-        y = y + stringHeight(fs.text, 12) + 1
+        local lh = stringHeight(fs.text, 12)
+        if fs.text.GetLineHeight then
+            local okL, one = pcall(fs.text.GetLineHeight, fs.text)
+            one = okL and num(one, nil) or nil
+            if one and one > 0 then lh = math.min(lh, one * 2 + 2) end
+        end
+        y = y + lh + 1
+        local cut = false
+        if fs.text.IsTruncated then
+            local okT, t = pcall(fs.text.IsTruncated, fs.text)
+            cut = okT and t == true
+        end
+        if cut or l.full then more = true end
     end
+    r.lines.all, r.hasMore = lines, more
     for i = #lines + 1, #r.lines do r.lines[i].dash:Hide(); r.lines[i].text:Hide() end
     local h = math.max(y, hasItem and ITEM_SIZE or ICON)
     r:SetHeight(h)
