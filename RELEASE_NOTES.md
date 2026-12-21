@@ -1,3 +1,4 @@
+- 1.5.47: a mob that drops an item leading to a quest you can take says so in its tooltip
 - 1.5.46: paladins get drop markers on the Burning Blade that drop the Torn Letter (The Broken Hammer)
 - 1.5.45: "Aeonas's Secret Refuge" (paladin) requires "Aeonas the Vindicated"; ns.QUEST_FIX for Questie data seen wrong in game
 - 1.5.44: quests of the town of Dalaran are no longer listed as Dalaran dungeon quests
