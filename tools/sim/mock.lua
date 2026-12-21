@@ -479,7 +479,15 @@ function MenuUtil.CreateContextMenu(owner, gen)
     local root = {}
     function root:CreateTitle(t) table.insert(MENU.items, { title = t }) end
     function root:CreateDivider() table.insert(MENU.items, { divider = true }) end
-    function root:CreateButton(t, fn) table.insert(MENU.items, { text = t, click = fn }) end
+    -- a button is also a submenu: its checkboxes are listed in MENU.items with sub = the button's text
+    function root:CreateButton(t, fn)
+        table.insert(MENU.items, { text = t, click = fn })
+        local sub = {}
+        function sub:CreateCheckbox(st, isSel, setSel, data)
+            table.insert(MENU.items, { text = st, data = data, sub = t, selected = isSel(data), click = function() setSel(data) end })
+        end
+        return sub
+    end
     function root:CreateCheckbox(t, isSel, setSel, data)
         table.insert(MENU.items, { text = t, data = data, selected = isSel(data), click = function() setSel(data) end })
     end

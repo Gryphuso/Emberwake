@@ -93,7 +93,8 @@ check(QuestReadyTrackerButton:IsShown() and QuestReadyTrackerButton.text._text =
 ZONE = "Westfall"; FIRE("ZONE_CHANGED_NEW_AREA"); ADVANCE(2)
 check(watches() == "202,201,301,102,101,103", "the region you enter comes first: " .. watches())
 QuestReadyTrackerButton:Click()
-check(menuItem("Duskwood") ~= nil, "visited region without quests is in the menu")
+check(menuItem("Duskwood") ~= nil and (menuItem("Duskwood").sub or ""):find("Visited, no quests (1)", 1, true),
+    "(1.5.48) visited region without quests is in the submenu \"Visited, no quests\"")
 for _, it in ipairs(MENU.items) do if it.text == "Only the region I'm in" then it.click() end end
 ADVANCE(2)
 check(watches() == "202,201", "'Only the region I'm in' resets: " .. watches())

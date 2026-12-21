@@ -959,14 +959,26 @@ local function openMenu(owner)
                 if e.name == here then text = text .. " |cff66ccff- you are here|r" end
                 return text
             end
+            -- (2.96) the regions you visited where you have no quests are many: they sit in a submenu
+            -- (a ticked one stays in the main list, so it can be unticked there)
+            local main, rest = {}, {}
+            for _, e in ipairs(withQuests) do main[#main + 1] = e end
+            for _, e in ipairs(without) do
+                if isShown(e.name) then main[#main + 1] = e else rest[#rest + 1] = e end
+            end
+            withQuests = main
             for _, e in ipairs(withQuests) do
                 root:CreateCheckbox(label(e), isShown, ns.Protect("trackerRegion", T.ToggleRegion), e.name)
             end
-            if #without > 0 then
+            if #withQuests > 22 and root.SetScrollMode then pcall(root.SetScrollMode, root, 22 * 20) end
+            if #rest > 0 then
                 root:CreateDivider()
-                root:CreateTitle("Visited, no quests")
-                for _, e in ipairs(without) do
-                    root:CreateCheckbox(label(e), isShown, ns.Protect("trackerRegion", T.ToggleRegion), e.name)
+                local sub = root:CreateButton(("Visited, no quests (%d)"):format(#rest))
+                if type(sub) == "table" and sub.CreateCheckbox then
+                    for _, e in ipairs(rest) do
+                        sub:CreateCheckbox(label(e), isShown, ns.Protect("trackerRegion", T.ToggleRegion), e.name)
+                    end
+                    if #rest > 22 and sub.SetScrollMode then pcall(sub.SetScrollMode, sub, 22 * 20) end
                 end
             end
             root:CreateDivider()
