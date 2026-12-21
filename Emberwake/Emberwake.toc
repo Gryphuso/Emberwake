@@ -2,7 +2,7 @@
 ## Title: Emberwake
 ## Notes: Quest markers, a quest list by region, quest chains, graphics and sound switches, drop rates and a play time report for WoW Forever. Settings: /emberwake
 ## Author: Sven
-## Version: 1.5.47
+## Version: 1.5.50
 ## X-License: GPL-3.0-or-later
 ## RequiredDeps: Questie
 ## OptionalDeps: Completao, ForeverQuestPins, OpenMap, OpenMap_MiniMap, QuestieDB, TomTom
