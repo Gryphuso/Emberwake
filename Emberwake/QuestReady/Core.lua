@@ -89,7 +89,17 @@ local function safe(f, ...)
 end
 ns.safe = safe
 
-local function Q(id, key) return safe(QDB.QueryQuestSingle, id, key) end
+-- (1.5.45) Fixes over Questie's quest data, field by field, for what it has wrong on WoW Forever; only ones seen in
+-- game. "Aeonas's Secret Refuge" (paladin) lists no requirement, but Harold Riggs doesn't offer it to a paladin who
+-- hasn't finished "Aeonas the Vindicated" (Sven's friend, 21 Dec 2026): it showed on the map too early.
+ns.QUEST_FIX = {
+    [96449] = { preQuestSingle = { 79970 } },
+}
+local function Q(id, key)
+    local fix = ns.QUEST_FIX[id]
+    if fix and fix[key] ~= nil then return fix[key] end
+    return safe(QDB.QueryQuestSingle, id, key)
+end
 local function N(id, key) return safe(QDB.QueryNPCSingle, id, key) end
 local function O(id, key) return safe(QDB.QueryObjectSingle, id, key) end
 local function I(id, key) return safe(QDB.QueryItemSingle, id, key) end

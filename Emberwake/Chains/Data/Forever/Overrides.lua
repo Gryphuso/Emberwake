@@ -54,6 +54,10 @@ end
 -- "Important Heirlooms" (Hall of Thanes) is listed as Alliance only, but the Horde takes it too.
 ns.PatchQuest(96403, { faction = false })
 
+-- (1.5.45) "Aeonas's Secret Refuge" (paladin, Menethil Harbor) is only offered after "Aeonas the Vindicated" (seen in
+-- game, 21 Dec 2026); the data lists no requirement.
+ns.PatchQuest(96449, { requires = { 79970 } })
+
 -- "The New Plague" (Ruins of Lordaeron) is not given until the whole "A Recipe For Death" chain (Silverpine Forest) is
 -- done: its last part is the requirement.
 ns.PatchQuest(95216, { requires = { 451 } })
