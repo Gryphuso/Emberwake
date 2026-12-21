@@ -865,6 +865,24 @@ do
     noErrors("settings window")
 end
 
+section("(1.5.46/47) a paladin sees the Torn Letter's droppers: map marker and the mob's tooltip")
+do
+    ITEMS[216956] = ITEMS[216956] or { [1] = "Torn Letter", [2] = { 4668, 4705, 217392 }, [12] = 12, [15] = { 79939 } }
+    local pns = boot({ level = 38, class = "PALADIN" })
+    local st = pns.starters["d216956"]
+    check(st and #pns.ShownQuests(st, pns.ctx) == 1 and pns.ShownQuests(st, pns.ctx)[1].r.state == "drop",
+        "a drop marker for The Broken Hammer")
+    GameTooltip._lines = {}
+    NPC_GUID = "Creature-0-0-0-0-4668-0000"
+    local oldGetUnit = GameTooltip.GetUnit
+    GameTooltip.GetUnit = function() return "Burning Blade Summoner", "mouseover" end
+    if TOOLTIP_UNIT_HOOK then TOOLTIP_UNIT_HOOK(GameTooltip) end
+    GameTooltip.GetUnit = oldGetUnit
+    local t = table.concat(GameTooltip._lines, "\n")
+    check(t:find("Torn Letter", 1, true) and t:find("The Broken Hammer", 1, true), "the mob's tooltip names the letter and its quest")
+    NPC_GUID = nil
+end
+
 local names = {}
 for k in pairs(UNKNOWN_METHODS or {}) do names[#names + 1] = k end
 table.sort(names)
