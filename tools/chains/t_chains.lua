@@ -439,6 +439,74 @@ do
         end
     end
 end
+print("== (1.5.39) quests of the other faction: hidden, and marked when shown")
+do
+    local q = ns.FindQuestDef(95663) -- "Dragonmaw Rumors": Horde, left without its faction by the generator
+    if q then
+        check(q.faction == "Horde", "the data fix gives it its faction (" .. tostring(q.faction) .. ")")
+        check(ns.QuestOtherFaction(q) == "Horde", "an Alliance character sees it as the other faction's")
+        check(not ns.QuestVisible(q, nil), "hidden while \"Show other faction\" is off")
+        ns.char.filters.otherFaction = true
+        check(ns.QuestVisible(q, nil), "shown with \"Show other faction\" on")
+        ns.char.filters.otherFaction = false
+    end
+    local mine = ns.FindQuestDef(95737) -- "Seeking Caitlin": Alliance
+    check(mine and mine.faction == "Alliance" and ns.QuestOtherFaction(mine) == nil, "the character's own faction is not marked")
+end
+print("== (1.5.40) the new dungeons list their quests")
+for _, id in ipairs({ "kds", "dc", "alc", "bmh", "sht" }) do
+    local d = ns.entries[id]
+    check(d and #d.quests > 0, id .. " has quests (" .. tostring(d and #d.quests) .. ")")
+    local q = d and d.quests[1]
+    check(q and q.dungeon == id and q.entryId == id, id .. ": its quests are done inside it")
+end
+print("== (1.5.41) every dungeon and raid lists quests; the quests the data lacked are there")
+do
+    local empty = {}
+    for _, d in ipairs(ns.entryList) do
+        if (d.category == "dungeons" or d.category == "raids") and #d.quests == 0 then empty[#empty + 1] = d.id end
+    end
+    print("  dungeons/raids without quests: " .. (#empty > 0 and table.concat(empty, " ") or "none"))
+    for _, id in ipairs(empty) do check(id == "dt" or id == "naxx", id .. " has no quests") end
+    local q = ns.FindQuestDef(95454) -- "The Honor of the Kor'kron" (Alcaz Prison), missing from the generated data
+    check(q and q.dungeon == "alc" and q.faction == "Horde", "a quest added from Questie's database is in its dungeon")
+    local copy = false
+    for _, c in ipairs(ns.entries.z16591 and ns.entries.z16591.quests or {}) do if c.id == 95312 then copy = true end end
+    check(copy, "a quest Questie files under the Riverglades is listed there too")
+end
+print("== (1.5.42) dungeon quests say where they are picked up")
+do
+    local outside = ns.FindQuestDef(1486) -- "Deviate Hides": from Nalpak, outside Wailing Caverns
+    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestPickupText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
+    local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
+    check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
+end
+print("== (1.5.48) the new raids list their own quests: Hyjal Summit's druid quests, Barrow Deeps' Owl Statuette")
+do
+    local function inEntry(entryId, questId)
+        for _, q in ipairs(ns.entries[entryId] and ns.entries[entryId].quests or {}) do if q.id == questId then return q end end
+    end
+    local wild = inEntry("hs", 99602)
+    check(inEntry("hs", 99600) and wild, "Hyjal Summit lists \"The Darkness Below\" and \"The Wild King Must Die\"")
+    check(wild and wild.classes == 1024 and wild.requires and wild.requires[1] == 99600, "a druid quest, after \"The Darkness Below\"")
+    check(inEntry("c_DRUID", 99602) ~= nil, "the druid's class page lists it too")
+    local me = ns.PlayerProfile() -- the mock's UnitClass gives no class id: a mage (8), then a druid (11)
+    local oldId = me.classId
+    me.classId = 8
+    check(wild and not ns.QuestVisible(wild, nil), "not shown to a mage")
+    me.classId = 11
+    check(wild and ns.QuestVisible(wild, nil), "shown to a druid")
+    me.classId = oldId
+    local owl = inEntry("bd", 97267)
+    check(owl and owl.finish and owl.finish.npc == "Thera Duskwhisper", "Barrow Deeps lists the Unsullied Owl Statuette, handed in to Thera Duskwhisper")
+    check(owl and ns.QuestStartsInside(owl), "its statuette is found inside the raid")
+end
+print("== (1.5.44) quests of the town of Dalaran are not listed as Dalaran dungeon quests")
+do
+    local inDal = false
+    for _, q in ipairs(ns.entries.dal and ns.entries.dal.quests or {}) do if q.id == 96609 then inDal = true end end
+    check(not inDal, "\"A Taste of Home\" (given in the town, done in Azshara) is not in the dungeon")
+end
 print("== (1.5) several sections open at once")
 do
     local function headers()

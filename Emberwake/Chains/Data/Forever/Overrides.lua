@@ -183,6 +183,22 @@ do
     })
 end
 
+-- (1.5.48) New raid quests that the 1.5.41 check left out because Questie files them under no zone. Read from Questie's
+-- Forever database (installed copy of 19 Dec 2026); the raid guides list no further raid quests.
+-- Hyjal Summit: the druid quests that lead to its end boss, the Wild King (Alliance races in the data). Questie gives no
+-- giver and no requirement; "The Wild King Must Die" continues "The Darkness Below" ("continue your search").
+-- Barrow Deeps: the Unsullied Owl Statuette drops from mobs Questie has no names or places for (raid mobs); it is handed
+-- in to Thera Duskwhisper (Winterspring) for reputation with The Watchers, the Barrow Deeps faction.
+do
+    ns.AddQuests("hs", {
+        { id = 99600, name = "The Darkness Below", level = 60, minLevel = 60, faction = "Alliance", classes = 1024, dungeon = "hs", objective = "Descend into the depths below Hyjal and continue your search for the Wild King." },
+        { id = 99602, name = "The Wild King Must Die", level = 60, minLevel = 60, requires = { 99600 }, faction = "Alliance", classes = 1024, dungeon = "hs", objective = "Kill the Wild King." },
+    })
+    ns.AddQuests("bd", {
+        { id = 97267, name = "Unsullied Owl Statuette", level = 60, minLevel = 60, dungeon = "bd", giver = "Unsullied Owl Statuette", start = { npc = "Unsullied Owl Statuette" }, finish = { npc = "Thera Duskwhisper", area = 618, x = 52.9, y = 40.4 }, objective = "Bring the Unsullied Owl Statuette to someone interested (Thera Duskwhisper in Winterspring, for The Watchers)." },
+    })
+end
+
 -- Quests listed only under another zone than the one Questie files them in are listed there too (copies, as above);
 -- the two new raids get the quests that lead into them ("Secret of the Barrow Deeps": its gemstone drops inside).
 local ALSO_IN = {
@@ -195,6 +211,7 @@ local ALSO_IN = {
     z493 = { 92612 },
     z616 = { 93269, 93773 },
     bd = { 96265, 96266 },
+    c_DRUID = { 99600, 99602 },
 }
 for entryId, ids in pairs(ALSO_IN) do
     local list = {}
