@@ -94,6 +94,10 @@ ns.safe = safe
 -- hasn't finished "Aeonas the Vindicated" (Sven's friend, 21 Dec 2026): it showed on the map too early.
 ns.QUEST_FIX = {
     [96449] = { preQuestSingle = { 79970 } },
+    -- (1.5.46) "The Broken Hammer" (paladin, start of the Aeonas chain) starts at the Broken Warhammer in Desolace; the
+    -- Torn Letter the Burning Blade there drop leads to it, but Questie only links the two, so no drop icon showed
+    -- (Sven's friend's paladin, 21 Dec 2026). The letter's droppers are marked for the quest too.
+    [79939] = { startedBy = { [2] = { 423703 }, [3] = { 216956 } } },
 }
 local function Q(id, key)
     local fix = ns.QUEST_FIX[id]
