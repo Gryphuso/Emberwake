@@ -241,8 +241,37 @@ step("preferences: the Quest chains page of Emberwake's settings", function()
     local live = O.Find("chains.focusLive")
     check(live ~= nil and O.Find("chains.distanceUnit") ~= nil and O.Find("chains.perCharacter") ~= nil, "focus, distance units and per-character rows are there")
     local unit = O.Find("chains.distanceUnit")
-    unit.control:Click(); check(ns.char.distanceUnit == "m", "distance units: a click picks the next (meters)")
-    unit.control:Click(); unit.control:Click(); check(ns.char.distanceUnit == nil, "and round to automatic again")
+    -- (1.5.53) a choice opens a list to pick from, with a check at the one in use
+    local function pick(want)
+        unit.control:Click()
+        local menu, checked = ns.PopupMenu_Frame(), 0
+        check(menu and menu:IsShown(), "distance units: a click opens the list")
+        local hit
+        for _, b in ipairs(menu.buttons) do
+            if b:IsShown() then
+                if b.check:IsShown() then checked = checked + 1 end
+                if b.text:GetText():lower():find(want) then hit = b end
+            end
+        end
+        check(checked == 1, "one is checked")
+        if check(hit, "it lists " .. want) then hit:Click() end
+        check(not menu:IsShown(), "picking closes it")
+    end
+    pick("meter"); check(ns.char.distanceUnit == "m", "distance units: meters picked")
+    pick("auto"); check(ns.char.distanceUnit == nil, "and automatic again")
+    -- the pop-up menu: a title, a line between groups, greyed entries
+    do
+        local anchor, got = CreateFrame("Button", nil, UIParent), nil
+        ns.PopupMenu(anchor, { { name = "One" }, { name = "Two", disabled = true }, { name = "Three", line = true } },
+            function(o) got = o.name end, 150, nil, "The quest")
+        local m = ns.PopupMenu_Frame()
+        check(m.title:IsShown() and m.title:GetText() == "The quest", "the menu says what it is about")
+        check(m.buttons[3].line:IsShown() and not m.buttons[1].line:IsShown(), "a line above the last group only")
+        check(not m.buttons[2]:IsEnabled() and not m.buttons[1].check:IsShown(), "greyed entry, no checks")
+        m.buttons[3]:Click(); check(got == "Three" and not m:IsShown(), "a pick is passed on")
+        ns.PopupMenu(anchor, { { name = "One" } }, function() end)
+        check(not m.title:IsShown(), "no title left over from the menu before"); ns.PopupMenu_Hide()
+    end
     check(not O.Find("chains.switch"):IsShown(), "no switch button while Emberwake's chains run")
     for _, p in ipairs(O.PAGES) do O.Open(p.id) end
     O.Open("tracker")
@@ -291,6 +320,14 @@ step("Quest Log tab", function() frame.tabs[2]:GetScript("OnClick")(frame.tabs[2
 check(ns.UI_IsSearchMode() and ns.Search_Mode() == "log", "the tab opens the quest log")
 check(ns.UI_LeftColumn() == "none" and not frame.listScroll:IsShown(), "the table has the whole width (no zones beside it)")
 check((frame.tabs[2]:GetText() or ""):find("^Quest Log"), "the tab is named")
+-- (1.5.53) the tables: a column header is only its name (the sort arrow is drawn), an empty table has no "0 quests"
+do
+    local head, panel = frame.searchPanel.head, frame.searchPanel
+    check(head ~= nil, "the table has its header")
+    for _, t in ipairs(TEXTS_SET) do check(not t:find("^%a+ [%^v]$"), "no text arrow behind a column's name: " .. t) end
+    step("saved, nothing in it", function() ns.UI_SetSearchMode(true, "saved") ADVANCE(1) end)
+    check(panel.empty:IsShown() and panel.count:GetText() == "", "an empty table says so once")
+end
 step("Quest Chains tab", function() frame.tabs[1]:GetScript("OnClick")(frame.tabs[1]) ADVANCE(1) end)
 check(not ns.UI_IsSearchMode() and frame.listScroll:IsShown(), "back to the zones and the tree")
 step("pick a quest", function() ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
@@ -300,6 +337,8 @@ local dp = ns.Detail_Frame()
 local point = dp:GetPoint(1)
 check(point == "TOPLEFT", "the page is on the left")
 check((ns.DETAIL_INSET or 0) == 0, "the tree keeps the whole width right of it")
+-- (1.5.53) the line under the quest's name fits on one line: no wide bars between its parts
+for _, t in ipairs(TEXTS_SET) do check(not t:find("   |   ", 1, true), "no wide separators: " .. t) end
 step("close the page", function() ns.Detail_Hide() ns.UI_Refresh() end)
 check(ns.UI_LeftColumn() == "side" and frame.listScroll:IsShown(), "closing it brings the zones back")
 step("close (1.4.10)", function() frame:Hide() end)

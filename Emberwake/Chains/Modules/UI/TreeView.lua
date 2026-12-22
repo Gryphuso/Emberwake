@@ -26,6 +26,7 @@ local T = ns.Theme
 local NODE_W, NODE_H, GAP_X, GAP_Y, PAD = 260, 96, 44, 72, 30
 local NODE_ICON, NODE_ICONS = 14, 5
 local NODE_PAD_X, NODE_PAD_TOP, NODE_PAD_BOTTOM = 25, 14, 13
+local NODE_TEXT_X, NODE_RIGHT = 40, 14 -- the name, and under it the rewards on the same line; the experience at the right
 ns.TREE_NODE_W, ns.TREE_NODE_H = NODE_W, NODE_H -- read by callers that must place things around the canvas
 
 local function itemIcon(id)
@@ -220,10 +221,10 @@ function Instance:fitNodeText(b)
             -- (1.4.12) the name and the line under it in the middle of the card (a long name grows upwards), the icon
             -- level with them on the left
             -- (1.4.12) the icon, the name and the line under it together on the left, as a line of the game's quest log
-            b.statusIcon:SetPoint("LEFT", 12, 4)
+            b.statusIcon:SetPoint("LEFT", 12, 9)
             b.statusIcon:SetSize(20, 20)
-            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", 40, 4)
-            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -14, 4)
+            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", NODE_TEXT_X, 9)
+            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -NODE_RIGHT, 9)
         end
         -- the whole name: up to three lines zoomed out, two on the full card
         b.text:SetWordWrap(true)
@@ -443,11 +444,11 @@ function Instance:getNodeButton(i)
     b.veil:SetPoint("TOPLEFT", b.text, "TOPLEFT", -6, 2)
     b.veil:SetPoint("BOTTOMRIGHT", b.sub, "BOTTOMRIGHT", 6, -2)
     b.veil:SetColorTexture(0, 0, 0, 0)
-    b.xp = T.Text(b, "data", "muted")
-    b.xp:SetPoint("BOTTOMRIGHT", -NODE_PAD_X, NODE_PAD_BOTTOM)
+    b.xp = T.Text(b, "small", "muted")
+    b.xp:SetPoint("BOTTOMRIGHT", -NODE_RIGHT, NODE_PAD_BOTTOM)
     b.xp:SetJustifyH("RIGHT")
-    b.money = T.Text(b, "data", "muted")
-    b.money:SetPoint("BOTTOMLEFT", NODE_PAD_X, NODE_PAD_BOTTOM)
+    b.money = T.Text(b, "small", "muted")
+    b.money:SetPoint("BOTTOMLEFT", NODE_TEXT_X, NODE_PAD_BOTTOM)
     b.money:SetJustifyH("LEFT")
     b.icons = {}
     for k = 1, NODE_ICONS do
@@ -611,8 +612,8 @@ function Instance:Render(quests, filterFn, selected)
         b.xp:SetText(xp > 0 and ("%s %s"):format(BreakUpLargeNumbers and BreakUpLargeNumbers(xp) or xp, ns.L["XP"]) or "")
         local reward = ns.REWARDS and ns.REWARDS[n.quest.id]
         b.money:SetText(reward and reward.money and ns.CoinString(reward.money) or "")
-        local x = NODE_PAD_X + (reward and reward.money and b.money:GetStringWidth() + 4 or 0)
-        local limit = NODE_W - NODE_PAD_X - (xp > 0 and b.xp:GetStringWidth() + 4 or 0)
+        local x = NODE_TEXT_X + (reward and reward.money and b.money:GetStringWidth() + 4 or 0)
+        local limit = NODE_W - NODE_RIGHT - (xp > 0 and b.xp:GetStringWidth() + 4 or 0)
         local ids = reward and ns.RewardItemIds(reward) or {}
         for k, icon in ipairs(b.icons) do
             local itemId = ids[k]

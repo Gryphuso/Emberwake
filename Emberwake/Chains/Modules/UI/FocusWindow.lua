@@ -164,7 +164,7 @@ local function applyStyle()
     local page = onParchment()
     frame.sheet:SetShown(page)
     frame:SetBackdropColor(T.rgba("obsidian", page and 0 or 0.82))
-    frame:SetBackdropBorderColor(0.6, 0.6, 0.6, page and 0 or 1)
+    frame:SetBackdropBorderColor(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], page and 0 or 1)
     -- ink goes without the drop shadow
     local shadow = page and 0 or 1
     frame.title:SetShadowOffset(shadow, -shadow)
@@ -195,7 +195,7 @@ local function create()
     frame:SetClampedToScreen(true)
     frame:SetBackdrop(T.TOOLTIP_BACKDROP) -- the game's tooltip edge
     frame:SetBackdropColor(T.rgba("obsidian", 0.82))
-    frame:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    frame:SetBackdropBorderColor(unpack(T.BRONZE))
     -- the optional parchment background (see onParchment): its own frame, under everything else, so it can be
     -- shown or hidden without touching the lines and buttons drawn directly on `frame`
     frame.sheet = CreateFrame("Frame", nil, frame)
@@ -762,7 +762,6 @@ end
 -- the ones whose distance can't be told last), as in the tracker: "[level]" in the difficulty color, with D
 -- (dungeon) or + (elite). The focused one is ticked. Picking one focuses it by hand, so autofocus leaves it be.
 local MENU_WIDTH = 280
-local CHECK = " |TInterface\\Buttons\\UI-CheckBox-Check:14|t"
 function ns.Focus_ChooseQuest(anchor)
     local list = trackedQuests()
     for i, e in ipairs(list) do e.order = i end
@@ -778,8 +777,8 @@ function ns.Focus_ChooseQuest(anchor)
         local r, g, b = ns.QuestLevelColorRGB(q.level or q.minLevel)
         options[#options + 1] = {
             name = ns.QuestStatusIconText(ns.IsReadyToTurnIn(e.id) and "ready" or "progress", 14)
-                .. ns.QuestPrefix(q) .. ns.QuestTitle(e.id, q.name) .. (e.id == cur and CHECK or ""),
-            color = { r, g, b }, id = e.id,
+                .. ns.QuestPrefix(q) .. ns.QuestTitle(e.id, q.name),
+            color = { r, g, b }, id = e.id, checked = e.id == cur,
         }
     end
     ns.PopupMenu(anchor, options, function(opt)

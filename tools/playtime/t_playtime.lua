@@ -207,6 +207,16 @@ check(not plain:find("|c", 1, true) and not plain:find("|r", 1, true) and plain:
 local found = rep:match("What slows you down[^\n]*\n1%. ([^\n]*)")
 check(found and found:find("Travelling", 1, true) and rep:find("Travelling:", 1, true) < rep:find("Doing nothing:", 1, true), "biggest time sink first (here travel 13 min before idle 8 min)")
 
+-- (1.5.53) the same figures, as the window shows them
+for _, p in ipairs({ "session", "today", "week", "all" }) do
+  local okp, page = pcall(ns.Page, p)
+  check(okp and #page.tiles == 6 and #page.sections >= 3, "page " .. p .. ": six figures and its sections (" .. tostring(okp or page) .. ")")
+  if okp then for _, s in ipairs(page.sections) do
+    check(s.title and (s.kind == "text" and s.text or type(s.rows) == "table"), p .. ": section " .. tostring(s.title))
+    if s.kind == "table" then for _, r in ipairs(s.rows) do check(#r <= #s.columns, s.title .. ": a row fits its columns") end end
+  end end
+end
+
 -- slash commands and window
 SlashCmdList.EMBERWAKEPLAYTIME("")
 local win = _G.EmberwakePlayTimeFrame

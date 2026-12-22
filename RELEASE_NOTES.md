@@ -1,7 +1,13 @@
-# Emberwake 1.5.52
+# Emberwake 1.5.53
 
-Includes 1.5.44 to 1.5.51.
+Includes 1.5.44 to 1.5.52.
 
+- 1.5.53: The design of every menu gone over.
+  - Settings: the same window as the quest chains, wider, a title per page, every control in one column, short explanations under the marker types, drop-down lists for choices, equal buttons, commands in a table, a scroll bar only where needed.
+  - Play time report: the main figures on top, bars, and tables with columns instead of one long text.
+  - Quest tables: every column lines up, an arrow at the column it is sorted by, level (with + elite, D dungeon, R repeatable) in its own column, steps under their quest's name, the number of quests under the table.
+  - Quest details: steps with their marks in front and long ones indented, level and ID on one line.
+  - Quest cards, zone list, filters menu, legend, toolbar icons, pinned chains, hidden quests, the map menu and the right-click menu tidied up in the same bronze look. Menus say what they are about and tick what is chosen.
 - 1.5.52: A clean-up of the whole addon.
   - Quest list: your regions, pinned and hidden quests stay yours when the game's realm name is empty or changes.
   - Quest list: buildings (Lakeshire Town Hall, an inn) count as the region they stand in and are out of the "Visited, no quests" menu.

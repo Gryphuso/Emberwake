@@ -199,7 +199,7 @@ openMap(12)
 check(QuestReadyMapButton and QuestReadyMapButton:IsShown(), "map button exists")
 QuestReadyMapButton:Click("LeftButton")
 check(QuestReadyMapMenu and QuestReadyMapMenu:IsShown(), "map menu opens")
-check(QuestReadyMapMenu._w <= 170 and QuestReadyMapButton._w == 26, "compact menu and round button")
+check(QuestReadyMapMenu._w <= 200 and QuestReadyMapButton._w == 26, "compact menu and round button")
 QuestReadyMapButton:Click("RightButton")
 -- the settings window is complete: the last option is there and sliders work
 local found = {}
@@ -830,7 +830,7 @@ do
         row:Click()
         check((ns.db.showAvailable and true or false) == not before and row.control:GetChecked() == not before, "a click on the row flips the setting and the box shows it")
         row.control:SetChecked(before); row:Click()
-        check(tostring(row.label._text):find("|[TA]") ~= nil, "the marker type's row has its icon")
+        check(tostring(row.icon and row.icon._text):find("|[TA]") ~= nil, "the marker type's row has its icon")
     end
     local low = O.Find("hideTrivial")
     ns.db.hideTrivial = true; ns.SettingChanged("hideTrivial")

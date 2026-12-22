@@ -35,8 +35,8 @@ local function describeLocation(loc, label)
 end
 
 -- The quest's steps (ns.QuestSteps, Modules/Quest) for the waypoint button, the map and the panel's list.
-local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
-local ARROW = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
+local CHECK, ARROW = "Interface\\RaidFrame\\ReadyCheck-Ready", "Interface\\RaidFrame\\ReadyCheck-Waiting"
+local STEP_X = 18 -- the steps' words start here, their marks before it
 local picked -- { id = quest, index = step } picked in the dropdown; otherwise the step that comes next
 
 local function selectedStep()
@@ -58,21 +58,45 @@ end
 
 -- List of steps (goes after the objective): done ones with a green tick, the next one in yellow with an
 -- arrow, each objective's progress while you carry the quest, and the zone where it is done.
-local function stepsText()
-    local lines = {}
-    for _, step in ipairs(detail.steps or {}) do
-        local mark = step.done and CHECK or step.current and ARROW or "    "
+-- Each step is a text of its own with its mark before it, so a long one goes on under its own first word.
+-- Returns how high they came out, from `y` down.
+local function layoutSteps(y, width)
+    local rows = detail.stepRows
+    local from = y
+    local steps = detail.steps or {}
+    for i, step in ipairs(steps) do
+        local row = rows[i]
+        if not row then
+            row = { mark = detail.content:CreateTexture(nil, "ARTWORK"), text = T.Text(detail.content, "body", "ink") }
+            row.mark:SetSize(12, 12)
+            row.text:SetShadowOffset(0, 0)
+            row.text:SetJustifyH("LEFT")
+            row.text:SetWordWrap(true)
+            if row.text.SetSpacing then row.text:SetSpacing(2) end
+            rows[i] = row
+        end
         local color = step.done and "|cff88bb88" or step.current and "|cffffd100" or "|cffffffff"
         local zone = stepZone(step)
-        local where = zone and (" |cff999999- " .. zone .. "|r") or (step.kind == "obj" and not step.loc
+        local where = zone and ("  |cff999999" .. zone .. "|r") or (step.kind == "obj" and not step.loc
             and (" |cff777777(" .. L["no location"] .. ")|r") or "")
-        lines[#lines + 1] = mark .. color .. step.label .. (step.progress and ("  " .. step.progress) or "") .. "|r" .. where
+        row.text:SetText(color .. step.label .. (step.progress and ("  " .. step.progress) or "") .. "|r" .. where)
+        row.text:SetWidth(math.max(1, width - STEP_X))
+        row.text:ClearAllPoints()
+        row.text:SetPoint("TOPLEFT", STEP_X, -y)
+        row.text:Show()
+        if step.done or step.current then row.mark:SetTexture(step.done and CHECK or ARROW) end
+        row.mark:ClearAllPoints()
+        row.mark:SetPoint("TOPLEFT", 1, -y)
+        row.mark:SetShown((step.done or step.current) and true or false)
+        y = y + (row.text:GetStringHeight() or 12) + 4
     end
-    return table.concat(lines, "\n")
+    for i = #steps + 1, #rows do rows[i].mark:Hide() rows[i].text:Hide() end
+    return y - from
 end
 
+-- What the page says, in two texts: up to the steps, and what comes after them.
 local function buildText(q)
-    local parts = {}
+    local parts, upToSteps = {}
     pinLinks = {}
     local function section(title, body)
         parts[#parts + 1] = T.code("gold") .. title .. "|r\n" .. body
@@ -118,7 +142,8 @@ local function buildText(q)
 
     local objective = ns.QuestObjective(q)
     if objective then section(L["Objective"], objective) end
-    if detail.steps and #detail.steps > 0 then section(L["Steps"], stepsText()) end
+    if detail.steps and #detail.steps > 0 then parts[#parts + 1] = T.code("gold") .. L["Steps"] .. "|r" end
+    upToSteps = #parts
     if q.dungeon then
         local inside = ns.entries[q.dungeon]
         -- (1.5.42) says whether it is picked up inside too
@@ -140,7 +165,7 @@ local function buildText(q)
     -- the long description, at the end: the story is read after the practical parts
     local desc = ns.QuestDescription(q)
     if desc then section(L["Description"], desc) end
-    return table.concat(parts, "\n\n")
+    return table.concat(parts, "\n\n", 1, upToSteps), table.concat(parts, "\n\n", upToSteps + 1)
 end
 
 -- Rewards (Data/<Flavor>/Generated/Rewards.lua, ns.REWARDS): under the text, a block of text lines and item
@@ -320,7 +345,13 @@ local function relayout()
     if w and w > 0 then
         detail.content:SetWidth(w)
         detail.text:SetWidth(w)
+        detail.after:SetWidth(w)
     end
+    local y = (detail.text:GetStringHeight() or 0) + 3
+    y = y + layoutSteps(y, detail.text:GetWidth() or 0) + 10
+    detail.after:ClearAllPoints()
+    detail.after:SetPoint("TOPLEFT", 0, -y)
+    y = y + (detail.after:GetStringHeight() or 0)
     local rewardsH = 0
     if rewardRows then
         detail.rewards:Show()
@@ -328,7 +359,7 @@ local function relayout()
     else
         detail.rewards:Hide()
     end
-    detail.content:SetHeight(math.max(1, detail.text:GetStringHeight() + rewardsH + 6))
+    detail.content:SetHeight(math.max(1, y + rewardsH + 6))
 end
 
 -- Opens the quest log on that quest. The Forever client uses the modern UI (log inside the map); several
@@ -384,10 +415,11 @@ local function render()
     if q.repeatable then meta[#meta + 1] = L["Repeatable"] end
     if q.level then meta[#meta + 1] = L["Level %d%s"]:format(q.level, q.minLevel and L[" (min %d)"]:format(q.minLevel) or "") end
     meta[#meta + 1] = "ID " .. q.id
-    detail.meta:SetText(table.concat(meta, "   |   "))
+    detail.meta:SetText(table.concat(meta, "  \194\183  "))
     detail.steps, detail.currentStep = ns.QuestSteps(q)
-    detail.rawText = buildText(q)
-    detail.text:SetText(detail.rawText)
+    local before, after = buildText(q)
+    detail.text:SetText(before)
+    detail.after:SetText(after)
     rewardRows = buildRewards(q)
     relayout()
     local onQuest = C_QuestLog.IsOnQuest(q.id) and true or false
@@ -559,6 +591,14 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     detail.text:SetJustifyV("TOP")
     detail.text:SetWordWrap(true)
     if detail.text.SetSpacing then detail.text:SetSpacing(2) end
+    -- (between the two texts: the steps, layoutSteps)
+    detail.stepRows = {}
+    detail.after = T.Text(detail.content, "body", "ink")
+    detail.after:SetShadowOffset(0, 0)
+    detail.after:SetJustifyH("LEFT")
+    detail.after:SetJustifyV("TOP")
+    detail.after:SetWordWrap(true)
+    if detail.after.SetSpacing then detail.after:SetSpacing(2) end
     -- the pins in the text (where it starts and ends): a click marks the spot on the map
     detail.content:SetHyperlinksEnabled(true)
     detail.content:SetScript("OnHyperlinkClick", function(_, link)
@@ -583,7 +623,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
     end)
 
     detail.rewards = CreateFrame("Frame", nil, detail.content)
-    detail.rewards:SetPoint("TOPLEFT", detail.text, "BOTTOMLEFT", 0, -16)
+    detail.rewards:SetPoint("TOPLEFT", detail.after, "BOTTOMLEFT", 0, -16)
     detail.rewards:SetPoint("RIGHT", detail.content, "RIGHT", 0, 0)
     detail.rewards:SetHeight(1)
     detail.rewards.texts, detail.rewards.buttons = {}, {}
@@ -630,7 +670,7 @@ function ns.Detail_Create(parent, tree, leftOffset, companionPanel)
             local zone = stepZone(step)
             local target = stepTarget(current, step)
             options[i] = {
-                name = (step.done and CHECK or "") .. step.label .. (step.progress and (" " .. step.progress) or "")
+                name = (step.done and ("|T" .. CHECK .. ":12:12|t ") or "") .. step.label .. (step.progress and (" " .. step.progress) or "")
                     .. (zone and (" |cff999999(" .. zone .. ")|r") or ""),
                 color = step.current and { T.rgba("gold") } or step.done and { T.rgba("ready") } or { T.rgba("text") },
                 disabled = target == nil,

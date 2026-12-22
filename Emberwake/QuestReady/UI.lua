@@ -58,9 +58,10 @@ end
 -- invert: the box is ticked when the setting is off
 function UI.Check(parent, label, tip, key, invert, small)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    cb:SetSize(small and 19 or 24, small and 19 or 24)
+    local T = ns.Chains and ns.Chains.Theme
+    if T and T.StyleCheck then T.StyleCheck(cb, small and 14 or 18) else cb:SetSize(small and 19 or 24, small and 19 or 24) end
     local txt = cb:CreateFontString(nil, "OVERLAY", small and "GameFontHighlightSmall" or "GameFontHighlight")
-    txt:SetPoint("LEFT", cb, "RIGHT", small and 1 or 2, 0)
+    txt:SetPoint("LEFT", cb, "RIGHT", T and (small and 6 or 8) or 2, 0)
     txt:SetText(label)
     txt:SetJustifyH("LEFT")
     cb.label = txt
@@ -82,33 +83,16 @@ function UI.Check(parent, label, tip, key, invert, small)
 end
 
 function UI.Button(parent, text, width, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(width, 22)
-    b:SetText(text)
+    local T = ns.Chains and ns.Chains.Theme
+    local b = T and T.CreateGhostButton and T.CreateGhostButton(parent, text, width, 24)
+    if not b then
+        b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+        b:SetSize(width, 22)
+        b:SetText(text)
+    end
     b:SetScript("OnClick", ns.Protect("button:" .. text, onClick))
     return b
 end
-
-local function window(name, title, w, h)
-    local f = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(w, h)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("DIALOG")
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetClampedToScreen(true)
-    f:Hide()
-    tinsert(UISpecialFrames, name)
-    local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    t:SetPoint("TOP", 0, -5)
-    t:SetText(title)
-    return f
-end
-
-UI.Window = window
 
 local function scrollArea(parent, left, top, right, bottom)
     local sf = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
@@ -117,29 +101,23 @@ local function scrollArea(parent, left, top, right, bottom)
     local content = CreateFrame("Frame", nil, sf)
     content:SetSize(10, 10)
     sf:SetScrollChild(content)
-    return sf, content
+    local C = ns.Chains
+    return sf, content, C and C.Theme and C.AutoScrollBar and C.AutoScrollBar(sf, function() end) or nil
 end
 
 ---------------------------------------------------------------------------
 -- Settings: QuestReady's rows in Emberwake's settings window (Settings\Options.lua)
 ---------------------------------------------------------------------------
-local LEGEND = {
-    { "available", "You can accept this quest now" },
-    { "handin", "Hand-in: you carry what it asks for" },
-    { "drop", "The quest starts from an item found here" },
-    { "locked", "Not yet: hover the marker to see why" },
-}
-
 -- The marker types, as they appear in the settings, the map's Show menu and QuestReady's own map menu
 local MENU_ROWS = {
-    { "available", "Available", "showAvailable", false, "Quests you can accept now." },
-    { "handin", "Hand-ins ready", "showHandin", false, "Hand-in quests (cloth, books, ...) whose items you carry." },
-    { "drop", "From items", "showDrop", false, "Quests that start from an item that drops here." },
-    { "locked", "Locked", "showLocked", false, "Quests that need a level, reputation or profession skill." },
-    { "locked", "Behind a quest", "showQuestLocked", false, "Quests that need another quest done first." },
-    { "handinMissing", "Hand-ins to collect", "showHandinMissing", false, "Hand-ins you don't carry the items for." },
-    { nil, "Low-level too", "hideTrivial", true, "Also shows grey quests that have nothing special left to offer, and item-drop quests at any level. Still shown when grey without this: class, profession, active holiday, reputation, repeatable, hand-in and special quests, quests whose reward is a bag or an upgrade for you, and quests that unlock a quest still worth doing." },
-    { nil, "Hidden, faded", "showHidden", false, "Draws quests you hid with Shift-click faded on the map. Shift-click one to bring it back." },
+    { "available", "Available", "showAvailable", false, "Quests you can accept now.", "You can accept it now" },
+    { "handin", "Hand-ins ready", "showHandin", false, "Hand-in quests (cloth, books, ...) whose items you carry.", "You carry what it asks for" },
+    { "drop", "From items", "showDrop", false, "Quests that start from an item that drops here.", "Starts from an item that drops here" },
+    { "locked", "Locked", "showLocked", false, "Quests that need a level, reputation or profession skill. Hover the marker to see which.", "Needs a level, reputation or skill first" },
+    { "locked", "Behind a quest", "showQuestLocked", false, "Quests that need another quest done first.", "Needs another quest first" },
+    { "handinMissing", "Hand-ins to collect", "showHandinMissing", false, "Hand-ins you don't carry the items for.", "You don't carry the items yet" },
+    { nil, "Low-level too", "hideTrivial", true, "Also shows grey quests that have nothing special left to offer, and item-drop quests at any level. Still shown when grey without this: class, profession, active holiday, reputation, repeatable, hand-in and special quests, quests whose reward is a bag or an upgrade for you, and quests that unlock a quest still worth doing.", "Grey quests with nothing special to offer" },
+    { nil, "Hidden, faded", "showHidden", false, "Draws quests you hid with Shift-click faded on the map. Shift-click one to bring it back.", "Quests you hid, drawn faded" },
 }
 
 local function openStatus()
@@ -199,31 +177,19 @@ local function addSettings()
     O.Add("general", "Troubleshooting", { kind = "note", id = "questStatus", text = openStatus, color = { 0.6, 0.6, 0.6 } })
 
     -- Map & markers
-    O.Add("map", "Quest markers", { kind = "custom", id = "legend", build = function(parent, width)
-        local f = CreateFrame("Frame", nil, parent)
-        f.lines = {}
-        for i, def in ipairs(LEGEND) do
-            local line = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-            line:SetPoint("TOPLEFT", 10, -4 - (i - 1) * 20)
-            f.lines[i] = line
-        end
-        function f.Refresh()
-            for i, def in ipairs(LEGEND) do f.lines[i]:SetText(ns.IconTag(def[1], 16) .. "   " .. def[2]) end
-        end
-        f.Refresh()
-        return f, #LEGEND * 20 + 8
-    end })
-    O.Add("map", "Quest markers", { kind = "note", text = "Click a marker for a waypoint. Shift-click hides it.", color = { 0.6, 0.6, 0.6 } })
     check("map", "Quest markers", "enabled", "Show Emberwake quest markers", "Quest markers on the world map (and the minimap, see below).")
+    O.Add("map", "Quest markers", { kind = "note", text = "Click a marker for a waypoint. Shift-click hides it.", color = { 0.6, 0.6, 0.6 } })
 
     local section = "Which quests are marked"
     O.Add("map", section, { kind = "note", text = "The same switches are in the round Show button at the top right of the world map.", color = { 0.6, 0.6, 0.6 } })
     for _, def in ipairs(MENU_ROWS) do
-        local icon, label = def[1], def[2]
-        check("map", section, def[3], label, def[5], { invert = def[4],
-            labelFn = function() return (icon and (ns.IconTag(icon, 14) .. " ") or "") .. label end })
+        local icon = def[1]
+        -- (the marker itself in front, what it means under the name: the page is the map's legend too)
+        check("map", section, def[3], def[2], def[5], { invert = def[4], desc = def[6],
+            icon = icon and function() return ns.IconTag(icon, 18) end or false })
     end
-    check("map", section, "showRepeatable", "Repeatable quests", "Repeatable quests get a marker too.")
+    check("map", section, "showRepeatable", "Repeatable quests", "Repeatable quests get a marker too.",
+        { icon = false, desc = "Quests you can do more than once" })
     slider("map", section, "lockedLevelRange", "Locked quests: levels above you", 0, 10, 1, function(v) return "+" .. v end,
         "Quests you can't take yet because of their level are shown up to this many levels above yours.",
         { enabled = function() return ns.db and ns.db.showLocked end })
@@ -285,7 +251,7 @@ end
 -- Hidden quests
 ---------------------------------------------------------------------------
 local panel
-local ROW_H = 34
+local ROW_H, ROW_W = 38, 456
 
 local function fillPanel()
     if not (panel and panel:IsShown()) then return end
@@ -306,32 +272,36 @@ local function fillPanel()
                 panel.headers[e.kind] = h
             end
             h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", c, "TOPLEFT", 2, y - 4)
+            if y < 0 then y = y - 8 end
+            h:SetPoint("TOPLEFT", c, "TOPLEFT", 8, y - 4)
             h:SetText(e.kind == "user" and "Hidden by you" or "Not offered by the quest giver (comes back by itself)")
             h:Show()
-            y = y - 22
+            y = y - 24
         end
         used = used + 1
         local row = panel.rows[used]
         if not row then
             row = CreateFrame("Frame", nil, c)
-            row:SetSize(380, ROW_H)
+            row:SetSize(ROW_W, ROW_H - 2)
+            row.band = row:CreateTexture(nil, "BACKGROUND")
+            row.band:SetAllPoints()
+            row.band:SetColorTexture(1, 0.80, 0.35, 0.045)
             row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            row.title:SetPoint("TOPLEFT", 4, -2)
-            row.title:SetWidth(296)
+            row.title:SetPoint("TOPLEFT", 8, -5)
+            row.title:SetWidth(ROW_W - 110)
             row.title:SetJustifyH("LEFT")
             row.title:SetWordWrap(false)
             row.sub = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             row.sub:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
-            row.sub:SetWidth(296)
+            row.sub:SetWidth(ROW_W - 110)
             row.sub:SetJustifyH("LEFT")
             row.sub:SetWordWrap(false)
-            row.btn = UI.Button(row, "Show", 64, function(self)
+            row.btn = UI.Button(row, "Show", 76, function(self)
                 ns.UnhideQuest(self:GetParent().questId)
                 ns.ScheduleRefresh(0)
                 fillPanel()
             end)
-            row.btn:SetPoint("RIGHT", -4, 0)
+            row.btn:SetPoint("RIGHT", -8, 0)
             panel.rows[used] = row
         end
         row.questId = e.id
@@ -344,6 +314,7 @@ local function fillPanel()
     end
     for i = used + 1, #panel.rows do panel.rows[i]:Hide() end
     c:SetHeight(math.max(10, -y))
+    if panel.updateBar then panel.updateBar() end
     panel.empty:SetShown(#list == 0)
     panel.showAll:SetText(("Show all (%d)"):format(#list))
     panel.showAll:SetEnabled(#list > 0)
@@ -352,28 +323,28 @@ end
 ns.RefreshHiddenPanel = fillPanel
 
 local function buildPanel()
-    panel = window("QuestReadyHiddenFrame", "Emberwake: hidden quests", 440, 440)
-    local intro = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    intro:SetPoint("TOPLEFT", 16, -32)
-    intro:SetWidth(408)
+    panel = ns.Options.Window("QuestReadyHiddenFrame", "Emberwake: Hidden Quests", 520, 500, "Interface\\Icons\\INV_Misc_Note_01")
+    local body = panel.body
+    local intro = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    intro:SetPoint("TOPLEFT", 74, -32)
+    intro:SetWidth(420)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Quests you hid with Shift-click on their marker, and quests their quest giver didn't offer. \"Show\" brings one back. Marker types you switch off in the menu are not listed here: switch them on again in that menu.")
-    local faded = UI.Check(panel, "Show hidden quests on the map, faded (Shift-click one to bring it back)", nil, "showHidden")
-    faded:SetPoint("TOPLEFT", 12, -62)
-    local sf, c = scrollArea(panel, 12, -90, -32, 40)
-    c:SetWidth(384)
-    panel.content = c
-    panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    intro:SetTextColor(0.75, 0.75, 0.75)
+    intro:SetText("Quests you hid with Shift-click on their marker, and quests their quest giver didn't offer. \"Show\" puts one back on the map.")
+    local faded = UI.Check(body, "Show them on the map, faded", "Shift-click a faded marker to bring that quest back.", "showHidden")
+    faded:SetPoint("TOPLEFT", 22, -74)
+    local sf, c, updateBar = scrollArea(body, 14, -102, -34, 50)
+    c:SetWidth(ROW_W)
+    panel.content, panel.updateBar = c, updateBar
+    panel.empty = body:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     panel.empty:SetPoint("CENTER", sf, "CENTER", 0, 0)
     panel.empty:SetText("Nothing is hidden.")
-    panel.showAll = UI.Button(panel, "Show all", 130, function()
+    panel.showAll = UI.Button(body, "Show all", 130, function()
         ns.UnhideAll()
         ns.ScheduleRefresh(0)
         fillPanel()
     end)
-    panel.showAll:SetPoint("BOTTOMLEFT", 12, 8)
-    local close = UI.Button(panel, "Close", 90, function() panel:Hide() end)
-    close:SetPoint("BOTTOMRIGHT", -12, 8)
+    panel.showAll:SetPoint("BOTTOMRIGHT", -20, 16)
     panel:SetScript("OnShow", ns.Protect("hiddenShow", function()
         UI.RefreshAll()
         fillPanel()
@@ -405,34 +376,41 @@ end
 local function buildMenu()
     menu = CreateFrame("Frame", "QuestReadyMapMenu", WorldMapFrame, "BackdropTemplate")
     menu:SetFrameStrata("TOOLTIP")
-    menu:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    menu:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
+    local T = ns.Chains and ns.Chains.Theme
+    if T and T.EmberBox then
+        T.EmberBox(menu)
+        menu:SetBackdropColor(0.05, 0.04, 0.03, 0.99)
+    else
+        menu:SetBackdrop({
+            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        menu:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
+    end
     menu:EnableMouse(true)
     menu:Hide()
-    local y = -6
+    local title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", 12, -10)
+    title:SetText("Quests to pick up")
+    local y = -30
     menu.rows = {}
     for i, def in ipairs(MENU_ROWS) do
         local icon, label, key, invert, tip = def[1], def[2], def[3], def[4], def[5]
         local cb = UI.Check(menu, (icon and (ns.IconTag(icon, 13) .. " ") or "") .. label, tip, key, invert, true)
-        cb:SetPoint("TOPLEFT", 6, y)
+        cb:SetPoint("TOPLEFT", 12, y - 2)
         cb.iconState, cb.plain = icon, label
-        y = y - 18
+        y = y - 21
         menu.rows[i] = cb
     end
     y = y - 4
-    menu.hiddenBtn = UI.Button(menu, "Hidden", 78, function() menu:Hide(); ns.ToggleHiddenPanel(true) end)
-    menu.hiddenBtn:SetHeight(19)
-    menu.hiddenBtn:SetPoint("TOPLEFT", 8, y)
-    local set = UI.Button(menu, "Settings", 70, function() menu:Hide(); openSettings() end)
-    set:SetHeight(19)
+    menu.hiddenBtn = UI.Button(menu, "Hidden", 88, function() menu:Hide(); ns.ToggleHiddenPanel(true) end)
+    menu.hiddenBtn:SetPoint("TOPLEFT", 10, y)
+    local set = UI.Button(menu, "Settings", 88, function() menu:Hide(); openSettings() end)
     set:SetPoint("LEFT", menu.hiddenBtn, "RIGHT", 4, 0)
-    y = y - 26
-    menu:SetSize(168, -y)
+    y = y - 34
+    menu:SetSize(200, -y)
     menu:SetScript("OnShow", ns.Protect("menuShow", function()
         for _, cb in ipairs(menu.rows) do
             if cb.iconState then cb.label:SetText(ns.IconTag(cb.iconState, 13) .. " " .. cb.plain) end

@@ -308,7 +308,10 @@ end
 
 -- The background of the quest tree and of the tables: the game's dark inset colour. Returns nil (no sigil) and the
 -- shade texture.
-function T.SigilBackground(f)
+-- `out`: how far the edge stands outside the frame (a scroll frame cuts its contents at its own border, so with
+-- the edge on it they would show over it).
+function T.SigilBackground(f, out)
+    out = out or 0
     local shade = f:CreateTexture(nil, "BACKGROUND", nil, -2)
     shade:SetAllPoints()
     shade:SetColorTexture(0.015, 0.015, 0.02, 0.82)
@@ -330,7 +333,8 @@ function T.SigilBackground(f)
     -- and the game's tooltip edge round it, over its contents (it takes no clicks)
     if f.GetFrameLevel then
         local edge = CreateFrame("Frame", nil, f, "BackdropTemplate")
-        edge:SetAllPoints()
+        edge:SetPoint("TOPLEFT", -out, out)
+        edge:SetPoint("BOTTOMRIGHT", out, -out)
         edge:SetFrameLevel(f:GetFrameLevel() + 8)
         if edge.SetBackdrop then
             edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
@@ -534,6 +538,92 @@ function T.EmberFill(tex, on, hover)
     T.Gradient(tex, "VERTICAL", hover and p[3] or p[1], hover and p[4] or p[2])
 end
 
+-- The ground of a window's contents (the quest chains, the settings, the play time report, the hidden quests): dark stone instead of the
+-- template's grey, darker toward the edges, with a chiselled line round the inside. `top`: the height of the title
+-- strip, which stays the game's own.
+function T.WindowGround(body, top)
+    local base = body:CreateTexture(nil, "BACKGROUND", nil, -8)
+    base:SetPoint("TOPLEFT", 0, -(top or 0))
+    base:SetPoint("BOTTOMRIGHT")
+    base:SetColorTexture(0.035, 0.03, 0.024, 0.97)
+    local stone = body:CreateTexture(nil, "BACKGROUND", nil, -7)
+    stone:SetAllPoints(base)
+    if pcall(stone.SetTexture, stone, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
+        stone:SetHorizTile(true)
+        stone:SetVertTile(true)
+        stone:SetVertexColor(0.80, 0.66, 0.50)
+        stone:SetAlpha(0.22)
+    end
+    local function shade(p1, p2, w, h, orient, inFirst)
+        local t = body:CreateTexture(nil, "BACKGROUND", nil, -6)
+        t:SetPoint(p1, base, p1)
+        t:SetPoint(p2, base, p2)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+        local dark, clear = { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 }
+        if inFirst then T.Gradient(t, orient, dark, clear) else T.Gradient(t, orient, clear, dark) end
+    end
+    shade("TOPLEFT", "BOTTOMLEFT", 46, nil, "HORIZONTAL", true)
+    shade("TOPRIGHT", "BOTTOMRIGHT", 46, nil, "HORIZONTAL", false)
+    shade("BOTTOMLEFT", "BOTTOMRIGHT", nil, 40, "VERTICAL", true)
+    -- the chiselled line: dark, with a faint bronze light just inside it
+    local function line(inset, r, g, b, a)
+        for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+            local t = body:CreateTexture(nil, "BORDER", nil, -7)
+            t:SetColorTexture(r, g, b, a)
+            if side == "TOP" or side == "BOTTOM" then
+                t:SetPoint(side .. "LEFT", base, side .. "LEFT", inset, side == "TOP" and -inset or inset)
+                t:SetPoint(side .. "RIGHT", base, side .. "RIGHT", -inset, side == "TOP" and -inset or inset)
+                t:SetHeight(1)
+            else
+                t:SetPoint("TOP" .. side, base, "TOP" .. side, side == "LEFT" and inset or -inset, -inset)
+                t:SetPoint("BOTTOM" .. side, base, "BOTTOM" .. side, side == "LEFT" and inset or -inset, inset)
+                t:SetWidth(1)
+            end
+        end
+    end
+    line(3, 0, 0, 0, 0.85)
+    line(4, 0.66, 0.53, 0.32, 0.22)
+    return base
+end
+
+-- A check box (made from UICheckButtonTemplate) on the same dark bronze plate as the buttons: a square box with a
+-- bronze edge, gold under the mouse, and the game's own gold check. `size`: the box (the check comes out a bit over it).
+function T.StyleCheck(cb, size)
+    size = size or 18
+    cb:SetSize(size, size)
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
+        local t = cb[get] and cb[get](cb)
+        if type(t) == "table" and t.SetAlpha then t:SetAlpha(0) end
+    end
+    local edge = cb:CreateTexture(nil, "BACKGROUND", nil, 1)
+    edge:SetAllPoints()
+    local fill = cb:CreateTexture(nil, "BACKGROUND", nil, 2)
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    T.Gradient(fill, "VERTICAL", { 0.05, 0.04, 0.03, 1 }, { 0.15, 0.12, 0.08, 1 })
+    for _, get in ipairs({ "GetCheckedTexture", "GetDisabledCheckedTexture" }) do
+        local t = cb[get] and cb[get](cb)
+        if type(t) == "table" and t.ClearAllPoints then
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", 0, 0)
+            t:SetSize(size + 8, size + 8)
+        end
+    end
+    local function paint()
+        if cb.IsEnabled and cb:IsEnabled() == false then edge:SetColorTexture(0.30, 0.30, 0.30, 1)
+        elseif cb.ewHover then edge:SetColorTexture(T.rgba("gold"))
+        else edge:SetColorTexture(unpack(T.BRONZE)) end
+    end
+    cb:HookScript("OnEnter", function() cb.ewHover = true paint() end)
+    cb:HookScript("OnLeave", function() cb.ewHover = false paint() end)
+    cb:HookScript("OnEnable", paint)
+    cb:HookScript("OnDisable", paint)
+    paint()
+    cb.ewBox = edge
+    return cb
+end
+
 local function paintButton(b)
     local enabled = b:IsEnabled()
     local hover = enabled and b.hovered
@@ -723,6 +813,7 @@ local GLYPHS = {
     collapseLeft = { { -1, 6, -7, 0 }, { -7, 0, -1, -6 }, { 6, 6, 0, 0 }, { 0, 0, 6, -6 } },
     expandRight = { { 1, 6, 7, 0 }, { 7, 0, 1, -6 }, { -6, 6, 0, 0 }, { 0, 0, -6, -6 } },
     chevronDown = { { -4, 2, 0, -2 }, { 0, -2, 4, 2 } },
+    chevronUp = { { -4, -2, 0, 2 }, { 0, 2, 4, -2 } },
     -- (1.4.12) full screen: four corner brackets pointing out; back: the same brackets pointing in
     expand = { { -5, 5, -2, 5 }, { -5, 5, -5, 2 }, { 5, 5, 2, 5 }, { 5, 5, 5, 2 },
         { -5, -5, -2, -5 }, { -5, -5, -5, -2 }, { 5, -5, 2, -5 }, { 5, -5, 5, -2 } },
@@ -807,6 +898,7 @@ SHAPES.close = { { 0, 0, 13, 2, math.pi / 4 }, { 0, 0, 13, 2, -math.pi / 4 } }
 do
     local q = math.pi / 4
     SHAPES.chevronDown = { { -2, -0.5, 6, 2, -q }, { 2, -0.5, 6, 2, q } }
+    SHAPES.chevronUp = { { -2, 0.5, 6, 2, q }, { 2, 0.5, 6, 2, -q } }
     SHAPES.chevronRight = { { 0.5, 2, 6, 2, -q }, { 0.5, -2, 6, 2, q } }
     SHAPES.chevronLeft = { { -0.5, 2, 6, 2, q }, { -0.5, -2, 6, 2, -q } }
 end
@@ -863,7 +955,7 @@ end
 -- the arrows: the small refined arrow of the game's own drop-down buttons, turned to point the way; where the
 -- client hasn't got it, a small crisp chevron
 local ARROW_ATLAS = "common-dropdown-c-button-hover-arrow"
-local ARROW_TURN = { chevronDown = 0, chevronRight = math.pi / 2, chevronLeft = -math.pi / 2 }
+local ARROW_TURN = { chevronDown = 0, chevronUp = math.pi, chevronRight = math.pi / 2, chevronLeft = -math.pi / 2 }
 local arrowOK
 local function arrowUsable(glyph)
     if not ARROW_TURN[glyph] then return false end

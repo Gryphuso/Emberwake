@@ -324,7 +324,7 @@ local function openEntryMenu(self)
     for i, d in ipairs(items) do
         local done, total = ns.EntryProgress(d)
         local sel = d.id == selectedId and not searchMode
-        options[i] = { name = ("%s  %d/%d"):format(ns.EntryName(d), done, total), color = sel and { 1, 0.82, 0 } or nil }
+        options[i] = { name = ("%s  |cff999999%d/%d|r"):format(ns.EntryName(d), done, total), color = sel and { 1, 0.82, 0 } or nil }
     end
     ns.PopupMenu(self, options, function(_, i)
         searchMode = false
@@ -332,7 +332,7 @@ local function openEntryMenu(self)
         ns.UI_SaveOpenSections()
         selectEntry(items[i].id)
         ns.UI_Refresh()
-    end, 230, "right")
+    end, 230, "right", self.cat.name)
 end
 
 local function onHeaderClick(self)
@@ -551,15 +551,15 @@ local function getEntryButton(i)
     b.count:SetPoint("TOPRIGHT", -9, -7)
     b.count:SetJustifyH("RIGHT")
     b.name = T.Text(b, "body", "ink")
-    b.name:SetPoint("TOPLEFT", 10, -6)
+    b.name:SetPoint("TOPLEFT", 10, -5)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -4, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
     b.sub = T.Text(b, "small", "inkSoft")
-    b.sub:SetPoint("BOTTOMLEFT", 10, 9)
+    b.sub:SetPoint("BOTTOMLEFT", 10, 10)
     -- how much of it is done: a 2 px bar along its bottom edge
     b.bar = T.CreateProgressBar(b, 3, "gold")
-    b.bar.track:SetColorTexture(0, 0, 0, 0.5)
+    b.bar.track:SetColorTexture(0, 0, 0, 0.7)
     b.bar:SetPoint("BOTTOMLEFT", 8, 5)
     b.bar:SetPoint("BOTTOMRIGHT", -8, 5)
     b:SetScript("OnClick", onEntryClick)
@@ -758,10 +758,11 @@ local function refreshList()
                     d.new and (T.code("inkGreen") .. ns.L["NEW"] .. "|r  ") or "", level,
                     d.size and (ns.L["%d-man"]:format(d.size) .. "   ") or ""))
                 local complete = total > 0 and done >= total
-                b.count:SetText(("%d/%d"):format(done, total))
+                b.count:SetText(total > 0 and ("%d/%d"):format(done, total) or "")
+                b.bar:SetShown(total > 0)
                 b.count:SetTextColor(T.rgba(complete and "ready" or "muted"))
                 b.bar:SetProgress(done, total)
-                b.bar:SetFillColor(complete and "ready" or "gold", complete and 0.8 or 0.9)
+                b.bar:SetFillColor(complete and "ready" or "gold", 1)
                 local sel = d.id == selectedId and not searchMode
                 b:SetBackdropColor(0, 0, 0, 0)
                 b.selected = sel
@@ -883,10 +884,11 @@ function ns.UI_Refresh()
         frame.pinButton:SetText(pinned and ns.L["Unpin"] or ns.L["Pin"])
         frame.pinButton:SetEnabled(cur ~= nil)
     end
-    -- in the chain view the title says which chain: its first quest
+    -- in the chain view the title is the chain (its first quest) and the zone goes on the line under it, so neither is
+    -- cut off by the buttons beside them
     local head = focusChain and chainHead(focusChain)
-    frame.header:SetText(d and (ns.EntryName(d) .. (head and ("  -  " .. ns.QuestTitle(head.id, head.name)) or "")) or "")
-    frame.headerStats:SetText(d and headerStats(d, focusChain) or "")
+    frame.header:SetText(head and ns.QuestTitle(head.id, head.name) or d and ns.EntryName(d) or "")
+    frame.headerStats:SetText(d and ((head and (ns.EntryName(d) .. "   ") or "") .. headerStats(d, focusChain)) or "")
     local catIcon
     for _, c in ipairs(ns.categories) do
         if d and c.id == d.category then catIcon = c.icon end
@@ -1230,72 +1232,7 @@ local function drawerInset() return ns.DETAIL_INSET or 0 end
 -- The ground everything stands on
 local function paintGround(W)
     local body = W.body
-    -- (1.4.12) the window's own ground: dark stone instead of the template's grey, darker toward the edges, a
-    -- chiselled line round the inside and bronze corner ornaments, as on the game's older panels
-    do
-        local base = body:CreateTexture(nil, "BACKGROUND", nil, -8)
-        base:SetPoint("TOPLEFT", 0, -(TITLE_H - 2))
-        base:SetPoint("BOTTOMRIGHT")
-        base:SetColorTexture(0.035, 0.03, 0.024, 0.97)
-        local stone = body:CreateTexture(nil, "BACKGROUND", nil, -7)
-        stone:SetAllPoints(base)
-        if pcall(stone.SetTexture, stone, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
-            stone:SetHorizTile(true)
-            stone:SetVertTile(true)
-            stone:SetVertexColor(0.80, 0.66, 0.50)
-            stone:SetAlpha(0.22)
-        end
-        local function shade(p1, p2, w, h, orient, inFirst)
-            local t = body:CreateTexture(nil, "BACKGROUND", nil, -6)
-            t:SetPoint(p1, base, p1)
-            t:SetPoint(p2, base, p2)
-            if w then t:SetWidth(w) end
-            if h then t:SetHeight(h) end
-            local dark, clear = { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 }
-            if inFirst then T.Gradient(t, orient, dark, clear) else T.Gradient(t, orient, clear, dark) end
-        end
-        shade("TOPLEFT", "BOTTOMLEFT", 46, nil, "HORIZONTAL", true)
-        shade("TOPRIGHT", "BOTTOMRIGHT", 46, nil, "HORIZONTAL", false)
-        shade("BOTTOMLEFT", "BOTTOMRIGHT", nil, 40, "VERTICAL", true)
-        -- the chiselled line: dark, with a faint bronze light just inside it
-        local function line(inset, r, g, b, a)
-            for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-                local t = body:CreateTexture(nil, "BORDER", nil, -7)
-                t:SetColorTexture(r, g, b, a)
-                if side == "TOP" or side == "BOTTOM" then
-                    t:SetPoint(side .. "LEFT", base, side .. "LEFT", inset, side == "TOP" and -inset or inset)
-                    t:SetPoint(side .. "RIGHT", base, side .. "RIGHT", -inset, side == "TOP" and -inset or inset)
-                    t:SetHeight(1)
-                else
-                    t:SetPoint("TOP" .. side, base, "TOP" .. side, side == "LEFT" and inset or -inset, -inset)
-                    t:SetPoint("BOTTOM" .. side, base, "BOTTOM" .. side, side == "LEFT" and inset or -inset, inset)
-                    t:SetWidth(1)
-                end
-            end
-        end
-        line(3, 0, 0, 0, 0.85)
-        line(4, 0.66, 0.53, 0.32, 0.22)
-        -- bronze corner ornaments: an L with a shadow and a small diamond at its point
-        for _, c in ipairs({ { "TOPLEFT", 1, -1 }, { "TOPRIGHT", -1, -1 }, { "BOTTOMLEFT", 1, 1 }, { "BOTTOMRIGHT", -1, 1 } }) do
-            local pt, sx, sy = c[1], c[2], c[3]
-            for _, sh in ipairs({ true, false }) do
-                local dx, dy = sh and 1 or 0, sh and -1 or 0
-                local hbar = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
-                hbar:SetPoint(pt, base, pt, sx * 7 + dx, sy * 7 + dy)
-                hbar:SetSize(26, 2)
-                local vbar = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
-                vbar:SetPoint(pt, base, pt, sx * 7 + dx, sy * 7 + dy)
-                vbar:SetSize(2, 26)
-                local gem = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
-                gem:SetPoint("CENTER", base, pt, sx * 8 + dx, sy * 8 + dy)
-                gem:SetSize(6, 6)
-                if gem.SetRotation then pcall(gem.SetRotation, gem, math.pi / 4) end
-                for _, t in ipairs({ hbar, vbar, gem }) do
-                    if sh then t:SetColorTexture(0, 0, 0, 0.8) else t:SetColorTexture(0.78, 0.62, 0.34, 0.9) end
-                end
-            end
-        end
-    end
+    T.WindowGround(body, TITLE_H - 2)
 end
 
 -- Minimizing, the resize grip and, without the game's template, a background and edge
@@ -1415,7 +1352,7 @@ local function buildHeader(W)
 
     -- Preferences: the game's gear (as on its own map and options), grey, gold on hover
     local gear = T.CreateToolButton(bar, nil, 24, ns.L["Preferences"],
-        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 12 })
+        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 7 })
     gear:SetPoint("RIGHT", minimize, "LEFT", -6, 0)
     gear:SetScript("OnClick", function() ns.Prefs_Toggle() end)
     W.bar, W.gear = bar, gear
@@ -1433,7 +1370,7 @@ local function buildAltsSwitch(W)
     switch:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
     switch:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.10)
     local pillIcon = switch:CreateTexture(nil, "ARTWORK")
-    pillIcon:SetSize(13, 13)
+    pillIcon:SetSize(17, 17)
     pillIcon:SetPoint("CENTER")
     -- (1.4.12) the game's own "friends" picture (two figures), not the old addon's icon
     do
@@ -1454,7 +1391,7 @@ local function buildAltsSwitch(W)
         switch.on = on
         T.EmberBox(switch, on)
         pillIcon:SetDesaturated(not on)
-        pillIcon:SetAlpha(on and 1 or 0.6)
+        pillIcon:SetAlpha(on and 1 or 0.85)
         pillCheck:SetShown(on)
     end
     switch:SetScript("OnClick", function()
@@ -1695,7 +1632,7 @@ local function buildLegend(W)
     }) do
         legendParts[#legendParts + 1] = (ns.TreeIconText and ns.TreeIconText(it[1], 14) or "") .. " " .. it[2]
     end
-    local function legendText(n) return table.concat(legendParts, "     ", 1, n or #legendParts) end
+    local function legendText(n, gap) return table.concat(legendParts, gap or "     ", 1, n or #legendParts) end
     hint:SetText(legendText())
     hint:SetTextColor(T.rgba("muted"))
     local help = CreateFrame("Button", nil, body)
@@ -1724,9 +1661,10 @@ local function buildLegend(W)
         local measure = hint.GetUnboundedStringWidth or hint.GetStringWidth
         local n = #legendParts
         hint:SetText(legendText(n))
+        if room > 0 and (measure(hint) or 0) > room then hint:SetText(legendText(n, "  ")) end -- closer together first
         while n > 1 and room > 0 and (measure(hint) or 0) > room do
             n = n - 1
-            hint:SetText(legendText(n))
+            hint:SetText(legendText(n, "  "))
         end
         help:ClearAllPoints()
         help:SetPoint("LEFT", hint, "LEFT", math.min(measure(hint) or 0, math.max(0, room)) + 8, 0)
@@ -1931,7 +1869,7 @@ local function buildTree(W)
     treeScroll:SetScrollChild(holder)
     frame.treeScroll = treeScroll
     -- behind the tree, still as it scrolls and zooms: the runic sigil over a dark veil (the same as behind the tables)
-    frame.treeSigil = T.SigilBackground(treeScroll)
+    frame.treeSigil = T.SigilBackground(treeScroll, 3)
     -- and over that, faded like an old chart, the map of the entry's zone or dungeon (when the client has one)
     frame.treeMap = T.MapBackdrop(treeScroll)
 
@@ -2361,8 +2299,8 @@ local function buildPan(W)
     treeScroll:SetScript("OnDragStop", frame.stopPan)
     treeScroll:SetScript("OnHide", function() dragger:Hide() end)
 
-    emptyText = canvas:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    emptyText:SetPoint("TOPLEFT", 20, -20)
+    emptyText = T.Text(treeScroll, "title", "muted") -- in the middle of the view, not on the canvas that zooms
+    emptyText:SetPoint("CENTER", 0, 20)
     emptyText:SetText(ns.L["No quest data yet."])
 end
 
@@ -2636,6 +2574,7 @@ function ns.QuickSearch_Attach(box)
     list:SetWidth(LIST_W)
     list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
     T.EmberBox(list)
+    list:SetBackdropColor(0.05, 0.04, 0.03, 1)
     list:EnableMouse(true)
     list:Hide()
     local rows, shown, lit = {}, {}, 1
