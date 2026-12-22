@@ -59,10 +59,11 @@ python3 -I tools/test_all.py
 A mock WoW client (`tools/sim/mock.lua`) loads the real addon files. `tools/sim/data.lua` is Questie's Forever
 quest database as Lua tables (rebuild with `tools/sim/extract.py` from QuestieDB's files); `tools/sim/questie/`
 holds the two Questie files the tests need for its blacklist. One suite: `python3 -I tools/sim/run.py t_tracker.lua`.
+The drop rates' tests are in `tools/drops/`, with `merge.py`, which adds up the drop data of several players.
 
 Every change gets a test for its new behaviour, and all suites pass before it is handed over.
 
 ## Release
 
 `python3 -I tools/build.py` writes `Emberwake-<version>.zip`. Merging a new version into `main` publishes a GitHub
-release with that zip (`.github/workflows/release.yml`).
+release with that zip, after every test suite passed there (`.github/workflows/release.yml`).

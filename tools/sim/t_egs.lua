@@ -77,11 +77,48 @@ check(CVARS.groundEffectDist == "320", "what is off is left alone")
 click("shadowTextureSize", false)
 check(CVARS.shadowTextureSize == "2048", "and off still gives the original back")
 -- all on / all off
-for _, f in ipairs(FRAMES) do if f._kind == "Button" and f._text == "All tweaks on" then f._scripts.OnClick(f) end end
+for _, f in ipairs(FRAMES) do if f._kind == "Button" and f._text == "All tweaks on" then
+    f._scripts.OnClick(f)
+    check(CVARS.groundEffectDist ~= "500" and f._text ~= "All tweaks on", "(1.5.52) the first click on \"All tweaks on\" only asks")
+    ADVANCE(8)
+    check(f._text == "All tweaks on", "no second click: the button is itself again")
+    f._scripts.OnClick(f); check(CVARS.groundEffectDist ~= "500", "and asks again")
+    f._scripts.OnClick(f)
+    check(f._text == "All tweaks on", "the second click does it")
+end end
 check(CVARS.groundEffectDist == "500" and CVARS.gamma == "1.3" and CVARS.vsync == "1", "all on")
 for _, f in ipairs(FRAMES) do if f._kind == "Button" and f._text == "All tweaks off" then f._scripts.OnClick(f) end end
 check(CVARS.groundEffectDist == "320" and CVARS.gamma == "1" and CVARS.ResampleAlwaysSharpen == "0" and CVARS.useMaxFPS == "1", "all off: tweaks back, flicker settings untouched")
 check(#ERRORS_THROWN == 0, "no errors")
+-- (1.5.52) the sliders can be let go
+do
+    print("== (1.5.52) sharpening strength and frame rate can be left to the game again")
+    local r = EW.Options.Find("egs.release")
+    EW.Options.Open("graphics")
+    check(r and r:IsShown(), "with a slider moved, the button to let go is there")
+    db.values, db.orig.maxFPS, db.orig.ResampleSharpness = {}, nil, nil
+    CVARS.maxFPS, CVARS.ResampleSharpness = "100", "0.3"
+    local s1 = ctrl("egs.maxFPS")
+    s1:SetValue(141)
+    check(CVARS.maxFPS == "141" and db.values.maxFPS == 141 and db.orig.maxFPS == "100", "slider: value kept, the old one remembered")
+    s1:SetValue(150)
+    check(db.orig.maxFPS == "100", "moved again: still the first one")
+    CVARS.maxFPS = "60"; FIRE("PLAYER_LOGIN")
+    check(CVARS.maxFPS == "150", "set again at login")
+    r.buttons[1]._scripts.OnClick(r.buttons[1])
+    check(CVARS.maxFPS == "100" and db.values.maxFPS == nil and not r:IsShown(), "let go: the old value is back and the button is gone")
+    CVARS.maxFPS = "60"; FIRE("PLAYER_LOGIN")
+    check(CVARS.maxFPS == "60", "and login leaves it alone")
+    -- changed in the game's own options while playing
+    s1:SetValue(141); CVARS.maxFPS = "200"
+    FIRE("PLAYER_LOGOUT"); FIRE("PLAYER_LOGIN")
+    check(CVARS.maxFPS == "200" and db.values.maxFPS == nil, "changed in the game's options: that one stays")
+    -- a value from before 1.5.52 (nothing remembered) stays as it is
+    db.values.maxFPS = 200; EW.Options.Open("graphics")
+    r.buttons[1]._scripts.OnClick(r.buttons[1])
+    check(CVARS.maxFPS == "200" and db.values.maxFPS == nil, "nothing remembered: the value stays, only not set any more")
+    check(#ERRORS_THROWN == 0, "no errors")
+end
 -- (Emberwake 1.5.26) world map tint: a multiply layer over the map's art, off by default
 do
     local function section(name) print("== " .. name) end

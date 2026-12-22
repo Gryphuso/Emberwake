@@ -6,7 +6,6 @@ if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains
 -- which change between client versions. options: { { name = , color = {r,g,b}, disabled = } }.
 -- Clicking the same control again closes it; picking an option closes it and calls onPick(option, index).
 -- It opens under the control, or to its right with side = "right".
-local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
 local ROW_H, PER_COL = 18, 18
 local popup
 

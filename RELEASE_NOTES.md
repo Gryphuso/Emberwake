@@ -1,7 +1,15 @@
-# Emberwake 1.5.51
+# Emberwake 1.5.52
 
-Includes 1.5.44 to 1.5.50.
+Includes 1.5.44 to 1.5.51.
 
+- 1.5.52: A clean-up of the whole addon.
+  - Quest list: your regions, pinned and hidden quests stay yours when the game's realm name is empty or changes.
+  - Quest list: buildings (Lakeshire Town Hall, an inn) count as the region they stand in and are out of the "Visited, no quests" menu.
+  - Settings: "All tweaks on" and "Restore other addons" ask for a second click. "Leave these two to the game" lets go of the sharpening and frame rate sliders; a change in the game's own options does too.
+  - Play time report: waits before handing in are no longer added up as lost time, and time after a mailbox or vendor window whose closing was missed no longer counts as mailbox or vendor.
+  - Errors in every part go into the report (/emberwake report).
+  - Drop rates: kills older than two weeks are added up per mob, so the saved file stays small. No rate changes.
+  - Unused code, files and translations removed; the quest chain window's code split up. It looks and works the same.
 - 1.5.51: Bosses on OpenMap's dungeon maps, for dungeons where OpenMap has no boss places (Scarlet Monastery, Stockade, Scholomance, Ragefire Chasm and most of WoW Forever's own). In Forever's own dungeons the places are approximate. Classic places: ForeverDungeonMap by kiszeldaniel (GPL-3.0) / CMaNGOS classic-db.
 - 1.5.50: "Aeonas's Secret Refuge" no longer requires "Aeonas the Vindicated" (1.5.45 was wrong).
 - 1.5.49: The new raids list their missing quests: Hyjal Summit has the druid quests to the Wild King ("The Darkness Below", "The Wild King Must Die"), Barrow Deeps has the Unsullied Owl Statuette (for The Watchers).

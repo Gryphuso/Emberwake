@@ -33,6 +33,12 @@ local function deepCopy(v, seen)
 end
 ns.DeepCopy = deepCopy
 
+-- Errors in the quest chains go into Emberwake's error log (/emberwake report) and never stop the rest: event
+-- handlers, timers and the ways in run through this.
+function ns.Guard(where, fn)
+    return EW.Protect and EW.Protect("chains " .. where, fn) or fn
+end
+
 local function reload()
     if InCombatLockdown and InCombatLockdown() then
         say("in combat: type /reload once the fight is over.")

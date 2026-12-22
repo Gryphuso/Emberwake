@@ -134,69 +134,6 @@ function ns.FormatDistance(yards)
     return d < 1000 and small:format(math.floor(d)) or big:format(d / 1000)
 end
 
--- Our own marker on the world map: a bouncing navigation-style pin with the addon's icon in its head. It
--- hangs from the map's canvas (moves and zooms with it) and is counter-scaled to keep its size. Shown only
--- while the visible map is the location's, and cleared when the map closes.
-local pinState, pinHolder, pinFrame
-
-local function mapCanvas()
-    if not WorldMapFrame then return nil end
-    return (WorldMapFrame.GetCanvas and WorldMapFrame:GetCanvas())
-        or (WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.Child)
-end
-
-local function ensurePin()
-    if pinHolder then return true end
-    local canvas = mapCanvas()
-    if not canvas then return false end
-
-    pinHolder = CreateFrame("Frame", nil, canvas)
-    pinHolder:SetSize(1, 1)
-    pinHolder:SetFrameStrata("DIALOG")
-    -- the game's own map pin (as its "place a pin" waypoint), small and still, its point on the spot
-    pinFrame = CreateFrame("Frame", nil, pinHolder)
-    pinFrame:SetSize(24, 24)
-    pinFrame:SetPoint("BOTTOM", pinHolder, "CENTER", 0, 0)
-
-    local icon = pinFrame:CreateTexture(nil, "OVERLAY")
-    icon:SetAllPoints()
-    ns.Theme.SetArt(icon, { "Waypoint-MapPin-Tracked", "Waypoint-MapPin-Untracked" }, "Interface\\WorldMap\\UI-WorldMap-QuestIcon")
-    pinFrame.icon = icon
-
-    pinHolder:SetScript("OnUpdate", function(self)
-        local st = pinState
-        local canvasNow = mapCanvas()
-        if not (st and canvasNow and WorldMapFrame:GetMapID() == st.map) then
-            self:SetAlpha(0)
-            return
-        end
-        self:SetAlpha(1)
-        local w, h = canvasNow:GetWidth(), canvasNow:GetHeight()
-        if w ~= self.w or h ~= self.h or st ~= self.st then
-            self.w, self.h, self.st = w, h, st
-            self:ClearAllPoints()
-            self:SetPoint("CENTER", canvasNow, "TOPLEFT", st.x / 100 * w, -st.y / 100 * h)
-        end
-        local scale = WorldMapFrame.GetCanvasScale and WorldMapFrame:GetCanvasScale() or 1
-        if scale and scale > 0 and scale ~= self.scale then
-            self.scale = scale
-            pinFrame:SetScale(1 / scale)
-        end
-    end)
-    WorldMapFrame:HookScript("OnHide", function() pinState = nil end)
-    return true
-end
-
--- (1.5.2) no pin of our own any more: the waypoint itself already shows on the map (TomTom's marker, or the game's
--- own waypoint pin), so ours only doubled it and stayed after the waypoint was gone
-function ns.SetMapPin(map, x, y)
-    pinState = nil
-end
-
-function ns.ClearMapPin()
-    pinState = nil
-end
-
 -- (1.4.12) Opens the world map on `map` and, with a spot (0-1), zooms in on it so the marker is in the middle.
 -- The zoom goes through the map's own scroll container where the client has it; else the map just opens.
 function ns.OpenMapAt(map, x, y)
@@ -243,7 +180,7 @@ function ns.ShowOnMap(loc, title)
         return false
     end
     local spot = hasCoords(loc)
-    if spot then ns.SetWaypoint(loc, title) else ns.ClearMapPin() end
+    if spot then ns.SetWaypoint(loc, title) end
     local opened = ns.OpenMapAt(map, spot and loc.x / 100 or nil, spot and loc.y / 100 or nil)
     return opened
 end
@@ -316,7 +253,6 @@ function ns.SetWaypoint(loc, title, tag, quiet)
         return false
     end
     local x, y = loc.x / 100, loc.y / 100
-    ns.SetMapPin(map, loc.x, loc.y)
     -- TomTom keeps every waypoint it is given: the one we set before goes away, so they don't pile up
     if focus and focus.uid and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, focus.uid) end
     -- set before the game's call: it fires the event that checks it
@@ -339,7 +275,6 @@ end
 -- Takes away the waypoint the addon set (its map pin, TomTom's arrow, the game's own waypoint), if it is still
 -- the one there: a waypoint the player set by hand since is left alone.
 function ns.ClearWaypoint()
-    ns.ClearMapPin()
     if not focus then return end
     if focus.uid and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, focus.uid) end
     if focus.blizzard and C_Map.ClearUserWaypoint then
@@ -351,9 +286,4 @@ function ns.ClearWaypoint()
     end
     focus = nil
     focusChanged()
-end
-
--- (Emberwake) the small pin is on the world map now (shown on the map that is open)
-function ns.MapPinShown()
-    return pinHolder ~= nil and pinState ~= nil and pinHolder:IsVisible() and (pinHolder:GetAlpha() or 0) > 0 or false
 end

@@ -19,6 +19,8 @@ local KEEP_DONE, KEEP_DEATHS, KEEP_GAPS, KEEP_SESSIONS, KEEP_RUNS, KEEP_DAYS = 4
 local function pass(ok, ...) if ok then return ... end end
 local function try(fn, ...) if type(fn) ~= "function" then return end return pass(pcall(fn, ...)) end
 local function clean(v) if type(issecretvalue) == "function" and issecretvalue(v) then return nil end return v end
+-- errors go into Emberwake's error log (/emberwake report)
+local function guard(fn) return EW and EW.Protect and EW.Protect("play time", fn) or function(...) pcall(fn, ...) end end
 local function num(v) v = clean(v) if type(v) == "number" then return v end end
 local function yes(v) v = clean(v) return v and true or false end
 local function str(v) v = clean(v) if type(v) == "string" and v ~= "" then return v end end
@@ -52,8 +54,6 @@ local CATS = {
     { "idle", "Idle (doing nothing)" },
     { "afk", "AFK" },
 }
-local CAT_NAME = {}
-for _, c in ipairs(CATS) do CAT_NAME[c[1]] = c[2] end
 ns.CATS = CATS
 
 -- time that needs no keys or mouse (never turned into idle)
@@ -75,6 +75,14 @@ local WINDOW_EVENTS = {
 }
 local WINDOW_ORDER = { "loot", "vendor", "bank", "mail", "ah", "trainer", "craft", "npc" }
 
+-- the same windows by the game's own numbers (Enum.PlayerInteractionType), for its general "window closed" event
+local INTERACTION = { [3] = "npc", [4] = "npc", [5] = "vendor", [6] = "npc", [7] = "trainer", [8] = "bank", [17] = "mail", [21] = "ah" }
+-- the game's frames for them, to see that one is gone
+local WINDOW_FRAMES = { vendor = { "MerchantFrame" }, bank = { "BankFrame" }, mail = { "MailFrame" },
+    ah = { "AuctionHouseFrame", "AuctionFrame" }, trainer = { "ClassTrainerFrame" },
+    npc = { "GossipFrame", "QuestFrame", "TaxiFrame", "FlightMapFrame" } }
+local WINDOW_REACH = 15        -- yards: further from where it opened, an NPC's or mailbox's window can't be open
+
 local GATHER = { ["fishing"] = true, ["herb gathering"] = true, ["mining"] = true, ["skinning"] = true,
                  ["herbalism"] = true, ["disenchant"] = true, ["opening"] = true, ["pick lock"] = true }
 local EAT = { ["drink"] = true, ["food"] = true, ["refreshment"] = true, ["food & drink"] = true }
@@ -85,7 +93,7 @@ local db, char, sess, day             -- saved tables
 local S = {
     last = nil, lastInput = 0, cursorX = nil, cursorY = nil, facing = nil, posX = nil, posY = nil,
     pending = {}, pendingSecs = 0, idleRun = false, gap = nil,
-    open = {}, eatUntil = 0, gatherUntil = 0, castUntil = 0, inCombat = false, fightStart = nil,
+    open = {}, openInfo = {}, eatUntil = 0, gatherUntil = 0, castUntil = 0, inCombat = false, fightStart = nil,
     zone = nil, lastXP = nil, lastMax = nil, lastMoney = nil, wasResting = nil, death = nil, run = nil,
     removed = {}, ticks = 0, lastAct = 0, wAnchor = nil, wStart = 0, wLedger = {}, wanderRun = false, wgap = nil,
 }
@@ -223,12 +231,45 @@ end
 
 local function shown(frame) return type(frame) == "table" and yes(try(frame.IsShown, frame)) end
 
+local function position()
+    local y, x, _, inst = try(UnitPosition, "player")
+    y, x = num(y), num(x)
+    if x and y then return x, y, num(inst) or 0 end
+end
+
+local function setOpen(w, on)
+    S.open[w] = on or nil
+    if not on then S.openInfo[w] = nil return end
+    if S.openInfo[w] then return end        -- (the next page of the same talk)
+    local x, y, inst = position()
+    S.openInfo[w] = { x = x, y = y, inst = inst }
+end
+
+-- (1.5.52) The game's "closed" event can be missed; the time after it then all counted as mailbox (vendor, ...).
+-- So a window also counts as closed when the game's own frame for it was seen and is gone, or when you are away
+-- from where it opened.
+local function stillOpen(w)
+    if not S.open[w] then return false end
+    local info, frames = S.openInfo[w], WINDOW_FRAMES[w]
+    if not (info and frames) then return true end
+    local onShow = false
+    for _, name in ipairs(frames) do if shown(_G[name]) then onShow = true end end
+    if onShow then info.seen = true end
+    local gone = info.seen and not onShow
+    if not gone and info.x then
+        local x, y, inst = position()
+        if x and (inst ~= info.inst or math.sqrt((x - info.x) ^ 2 + (y - info.y) ^ 2) > WINDOW_REACH) then gone = true end
+    end
+    if gone then setOpen(w, nil) end
+    return not gone
+end
+
 local function classify(t)
     if yes(try(UnitIsAFK, "player")) then return "afk" end
     if yes(try(UnitOnTaxi, "player")) then return "flight" end
     if yes(try(UnitIsDeadOrGhost, "player")) then return "dead" end
     if S.inCombat or yes(try(UnitAffectingCombat, "player")) then return "combat" end
-    for _, k in ipairs(WINDOW_ORDER) do if S.open[k] then return k end end
+    for _, k in ipairs(WINDOW_ORDER) do if stillOpen(k) then return k end end
     if S.gatherUntil > t then return "gather" end
     local mov = moving()
     local _, itype = try(IsInInstance)
@@ -438,12 +479,6 @@ ns.initDB = initDB
 local NO_WANDER = { combat = true, flight = true, dead = true, gather = true, craft = true, loading = true, afk = true,
     loot = true, vendor = true, bank = true, mail = true, ah = true, trainer = true, npc = true, map = true }
 
-local function position()
-    local y, x, _, inst = try(UnitPosition, "player")
-    y, x = num(y), num(x)
-    if x and y then return x, y, num(inst) or 0 end
-end
-
 local function endWander()
     if S.wanderRun and S.wgap and S.wgap.secs >= GAP_MIN then
         char.gaps[#char.gaps + 1] = S.wgap
@@ -535,7 +570,8 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "
     "QUEST_LOG_UPDATE", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT", "PLAYER_TARGET_CHANGED",
     "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_GUILD",
-    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_RAID", "BAG_UPDATE_DELAYED" }) do reg(e) end
+    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_RAID", "BAG_UPDATE_DELAYED",
+    "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }) do reg(e) end
 for e in pairs(WINDOW_EVENTS) do reg(e) end
 
 local function spellName(id)
@@ -572,7 +608,7 @@ local MINE_CHAT = { CHAT_MSG_SAY = true, CHAT_MSG_YELL = true, CHAT_MSG_PARTY = 
 -- events that happen without the player doing anything
 local NOT_INPUT = { QUEST_LOG_UPDATE = true, BAG_UPDATE_DELAYED = true, PLAYER_XP_UPDATE = true, PLAYER_MONEY = true,
     QUEST_REMOVED = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true,
-    PLAYER_LEVEL_UP = true, PLAYER_DEAD = true }
+    PLAYER_LEVEL_UP = true, PLAYER_DEAD = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true }
 
 local function isInput(event, a1, guid)
     if NOT_INPUT[event] then return false end
@@ -585,7 +621,7 @@ local function isInput(event, a1, guid)
     return true
 end
 
-f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
+f:SetScript("OnEvent", guard(function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
     if event == "PLAYER_LOGIN" then
         initDB()
         S.zone = zoneName()
@@ -596,7 +632,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
         S.lastInput = now()
         scanLog()
         checkDungeon()
-        if C_Timer and C_Timer.NewTicker then ns.ticker = C_Timer.NewTicker(1, function() pcall(tick) end) end
+        if C_Timer and C_Timer.NewTicker then ns.ticker = C_Timer.NewTicker(1, guard(tick)) end
         return
     end
     if not char then return end
@@ -607,10 +643,10 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
     if event == "PLAYER_LOGOUT" then
         flushPending(S.pendingSecs >= idleAfter()); endIdle(); endWander()
         sess.last = wall()
-        pcall(function() db.lastReport = ns.PlainReport() end)
+        guard(function() db.lastReport = ns.PlainReport() end)()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
         onZone()
-        if event == "PLAYER_ENTERING_WORLD" then S.open = {} end
+        if event == "PLAYER_ENTERING_WORLD" then S.open, S.openInfo = {}, {} end
     elseif event == "PLAYER_REGEN_DISABLED" then
         S.inCombat = true; S.fightStart = char.clock
         bump("fights", 1)
@@ -645,7 +681,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
             S.removed[id] = true
             -- turned in or abandoned? QUEST_TURNED_IN may come just after this
             local function later() if S.removed[id] then S.removed[id] = nil; finishQuest(id, true) end end
-            if C_Timer and C_Timer.After then C_Timer.After(2, function() pcall(later) end) else later() end
+            if C_Timer and C_Timer.After then C_Timer.After(2, guard(later)) else later() end
         end
     elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
         if a1 == "player" then
@@ -663,9 +699,12 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
         end
     elseif WINDOW_EVENTS[event] then
         local w = WINDOW_EVENTS[event]
-        S.open[w[1]] = w[2] or nil
+        setOpen(w[1], w[2])
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local w = INTERACTION[num(a1) or -1]
+        if w then setOpen(w, nil) end
     end
-end)
+end))
 
 ---------------------------------------------------------------------------------------------------
 -- report
@@ -790,18 +829,20 @@ local function insights(b, from)
     for _, q in ipairs(since(char.done, from, "dw")) do
         if q.ab then abandoned[#abandoned + 1] = q elseif not q.part then quests[#quests + 1] = q end
     end
-    local backSum, backN = 0, 0
+    -- (1.5.52) A quest's wait isn't time lost: you play on, often with more finished quests in the log. So the waits
+    -- are never added up (that gave more hours than were played), and these two notes come last.
+    local waits = {}
     for _, q in ipairs(quests) do
-        if q.c and q.d and q.d > q.c then backSum = backSum + (q.d - q.c); backN = backN + 1 end
+        if q.c and q.d and q.d > q.c then waits[#waits + 1] = q.d - q.c end
     end
-    if backN > 0 then
-        note(backSum, string.format("Going back to hand in: on average %s between finishing a quest's objectives and handing it in (%s in total over %d quest(s)). Several quests in the same spot before going back saves trips.",
-            col(WHITE, fmt(backSum / backN)), fmt(backSum), backN))
+    if #waits > 0 then
+        note(0.2, string.format("Handing in: a typical quest waited %s between finishing its objectives and handing it in (%d quest(s)). You played on in that time, so it isn't time lost.",
+            col(WHITE, fmt(median(waits))), #waits))
     end
     if #abandoned > 0 then
-        local held = 0
-        for _, q in ipairs(abandoned) do held = held + ((q.d or 0) - (q.a or 0)) end
-        note(math.min(held, 1800), string.format("Abandoned quests: %d, carried for %s in total before you dropped them.", #abandoned, fmt(held)))
+        local held = {}
+        for _, q in ipairs(abandoned) do held[#held + 1] = (q.d or 0) - (q.a or 0) end
+        note(0.1, string.format("Abandoned quests: %d, typically dropped after %s in your log.", #abandoned, fmt(median(held))))
     end
 
     local foot, mount, fly = cat(b, "walk"), cat(b, "ride"), cat(b, "flight")

@@ -263,17 +263,6 @@ step("close", function() frame:Hide() end)
 
 print("== (1.4.9) the new look: status icons, legend, zoom under the tree, slim scroll bars")
 local T = ns.Theme
--- the glow round the selected quest: its colour is set before the gradient (after it, it made solid white bands)
-_G.CreateColor = _G.CreateColor or function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-local probe = CreateFrame("Frame", nil, UIParent)
-local bands = T.Halo(probe, 7)
-local overwritten, graded = false, 0
-for _, tex in ipairs(bands) do
-    tex.SetGradient = function(self) self._graded = true graded = graded + 1 end
-    tex.SetVertexColor = function(self) if self._graded then overwritten = true end end
-end
-T.HaloColor(bands, 1, 0.82, 0, 0.9)
-check(graded == 4 and not overwritten, "the glow keeps its gradient (no white bands)")
 -- every state of a quest has its look and its icon in the tree, and the legend shows them all
 for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed" }) do
     check(ns.TREE_LOOKS[k] and ns.TREE_LOOKS[k].title and ns.TREE_LOOKS[k].strip, "look for " .. k)

@@ -1,8 +1,6 @@
 local _, EW = ...
 local ns = EW.Chains
 if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains\Switch.lua)
-local L = ns.L
-local T = ns.Theme
 
 -- The quest chains' settings: the "Quest chains" page of Emberwake's settings window (Settings\Options.lua).
 -- (Up to 1.5.36 this was a window of its own.) Kept in ns.char: per character or shared by the account, as the
@@ -77,7 +75,7 @@ add("Focus and waypoints", { kind = "choice", id = "chains.distanceUnit", label 
 if O then
     O.Add("tracker", "The game's quest tracker", { kind = "check", id = "chains.hideBlizzardTracker",
         label = "Hide the game's objective tracker completely",
-        tip = "Hides the game's quest tracker (and so Emberwake's quest list, which lives in it) until you switch this off.",
+        tip = "Hides the game's own quest tracker until you switch this off. Emberwake's quest list has its own switch and stays.",
         get = function() return char().hideBlizzardTracker end,
         set = function(v) ns.char.hideBlizzardTracker = v or nil; ns.Tracker_Apply() end })
     O.Add("tracker", "The game's quest tracker", { kind = "check", id = "chains.questieOpensHere",

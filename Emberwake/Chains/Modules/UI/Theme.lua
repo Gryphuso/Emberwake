@@ -125,99 +125,6 @@ function T.StyleTooltip(f, bg, bgAlpha)
     return f
 end
 
-function T.CreateStyledFrame(parent, kind, bg, border, name)
-    local f = CreateFrame(kind or "Frame", name, parent, "BackdropTemplate")
-    return T.Style(f, bg, border)
-end
-
--- A 9-slice texture over `f` (kept for callers that draw their own art); returns the pieces.
-function T.NineSlice(f, file, texW, texH, margin, size, out, layer, sublevel, center)
-    out = out or 0
-    local mx, my = margin / texW, margin / texH
-    local parts = {}
-    local function piece(l, r, t, b)
-        local tex = f:CreateTexture(nil, layer or "OVERLAY", nil, sublevel or 7)
-        tex:SetTexture(file)
-        tex:SetTexCoord(l, r, t, b)
-        parts[#parts + 1] = tex
-        return tex
-    end
-    local tl, tr = piece(0, mx, 0, my), piece(1 - mx, 1, 0, my)
-    local bl, br = piece(0, mx, 1 - my, 1), piece(1 - mx, 1, 1 - my, 1)
-    for _, c in ipairs({ tl, tr, bl, br }) do c:SetSize(size, size) end
-    tl:SetPoint("TOPLEFT", -out, out)
-    tr:SetPoint("TOPRIGHT", out, out)
-    bl:SetPoint("BOTTOMLEFT", -out, -out)
-    br:SetPoint("BOTTOMRIGHT", out, -out)
-    local top, bottom = piece(mx, 1 - mx, 0, my), piece(mx, 1 - mx, 1 - my, 1)
-    top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
-    top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
-    bottom:SetPoint("TOPLEFT", bl, "TOPRIGHT")
-    bottom:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT")
-    local left, right = piece(0, mx, my, 1 - my), piece(1 - mx, 1, my, 1 - my)
-    left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
-    left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
-    right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
-    right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
-    if center then
-        parts.center = piece(mx, 1 - mx, my, 1 - my)
-        parts.center:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT")
-        parts.center:SetPoint("BOTTOMRIGHT", br, "TOPLEFT")
-    end
-    return parts
-end
-
-function T.SliceColor(parts, r, g, b, a)
-    for _, tex in ipairs(parts) do tex:SetVertexColor(r, g, b, a or 1) end
-end
-
--- A soft coloured glow just outside a frame (a node's state, the selected node): four fading bands, like the game's
--- own highlight round a quest. Returns the bands; colour them with T.SliceColor.
-function T.Halo(f, out, layer, sublevel)
-    out = out or 8
-    local parts = {}
-    local function band(p1, p2, horizontal, fromInside)
-        local tex = f:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel or 0)
-        tex:SetTexture(WHITE)
-        tex:SetBlendMode("ADD")
-        tex:SetPoint(unpack(p1))
-        tex:SetPoint(unpack(p2))
-        tex.horizontal, tex.fromInside = horizontal, fromInside
-        parts[#parts + 1] = tex
-        return tex
-    end
-    band({ "BOTTOMLEFT", f, "TOPLEFT", 0, 0 }, { "TOPRIGHT", f, "TOPRIGHT", 0, out }, false, false)      -- top
-    band({ "TOPLEFT", f, "BOTTOMLEFT", 0, 0 }, { "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, -out }, false, true) -- bottom
-    band({ "TOPRIGHT", f, "TOPLEFT", 0, 0 }, { "BOTTOMLEFT", f, "BOTTOMLEFT", -out, 0 }, true, false)    -- left
-    band({ "TOPLEFT", f, "TOPRIGHT", 0, 0 }, { "BOTTOMRIGHT", f, "BOTTOMRIGHT", out, 0 }, true, true)    -- right
-    return parts
-end
-
--- Colours a halo: each band fades from `a` at the frame's edge to nothing.
-function T.HaloColor(parts, r, g, b, a)
-    a = a or 1
-    for _, tex in ipairs(parts) do
-        local ok = false
-        -- the colour goes first: a vertex colour set after the gradient would replace it (a solid band)
-        tex:SetVertexColor(1, 1, 1, 1)
-        if tex.SetGradient and CreateColor then
-            local inner, outer = CreateColor(r, g, b, a * 0.6), CreateColor(r, g, b, 0)
-            local orient = tex.horizontal and "HORIZONTAL" or "VERTICAL"
-            -- HORIZONTAL goes left -> right, VERTICAL bottom -> top
-            local first, second
-            if tex.horizontal then
-                if tex.fromInside then first, second = inner, outer else first, second = outer, inner end
-            else
-                if tex.fromInside then first, second = outer, inner else first, second = inner, outer end
-            end
-            ok = pcall(tex.SetGradient, tex, orient, first, second)
-        end
-        if not ok then
-            tex:SetVertexColor(r, g, b, a * 0.25)
-        end
-    end
-end
-
 -- A colour gradient on a texture: "VERTICAL" goes from the bottom colour (c1) to the top one (c2), "HORIZONTAL" from
 -- left to right. Where the client can't, the texture gets the colour halfway between.
 function T.Gradient(tex, orient, c1, c2)
@@ -457,7 +364,6 @@ function T.MapBackdrop(f)
     local veil = clip:CreateTexture(nil, "OVERLAY", nil, 1)
     veil:SetAllPoints()
     veil:SetColorTexture(0.02, 0.015, 0.01, 0.30)
-    local edges = {}
     for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local e = clip:CreateTexture(nil, "OVERLAY", nil, 2)
         e:SetPoint(side)
@@ -468,7 +374,6 @@ function T.MapBackdrop(f)
             e:SetPoint("TOP") e:SetPoint("BOTTOM") e:SetWidth(80)
             T.Gradient(e, "HORIZONTAL", { 0, 0, 0, i == 3 and 0.65 or 0 }, { 0, 0, 0, i == 3 and 0 or 0.65 })
         end
-        edges[i] = e
     end
     clip:Hide()
     local layer -- the art layer shown: its size, to fit it to the area
@@ -564,10 +469,6 @@ function T.ApplyGoldBorder(f, size, out, layer)
     return f.goldBorder
 end
 
-function T.SetGoldBorderShown(f, on)
-    for _, e in ipairs(f.goldBorder or {}) do e:SetShown(on) end
-end
-
 -- Status icons: the game's own quest icons. "quest" (yellow !), "turnin" (yellow ?), "lock", "star".
 local STATUS = {
     quest = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon" },
@@ -599,18 +500,6 @@ function T.SetStatusIcon(tex, kind)
     if not s then tex:Hide() return end
     T.SetArt(tex, s.atlas, s.file, s.coords)
     tex:Show()
-end
-
-function T.StatusIconText(kind, size)
-    local s = STATUS[kind]
-    if not s then return "" end
-    for _, name in ipairs(s.atlas or {}) do
-        if hasAtlas(name) then return ("|A:%s:%d:%d|a"):format(name, size, size) end
-    end
-    if s.coords then
-        return ("|T%s:%d:%d:0:0:64:64:0:32:0:32|t"):format(s.file, size, size)
-    end
-    return ("|T%s:%d:%d|t"):format(s.file, size, size)
 end
 
 ---------------------------------------------------------------------------------------------------------- buttons
@@ -741,7 +630,6 @@ end
 
 function T.CreateGoldButton(parent, text, w, h, icon) return nativeButton(parent, text, w, h, icon) end
 function T.CreateGhostButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "ghost", icon) end
-function T.CreateDangerButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "danger", icon) end
 -- turns a button into another of the three looks
 function T.SetButtonStyle(b, style)
     b.themeStyle = style

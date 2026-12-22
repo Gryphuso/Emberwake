@@ -97,7 +97,7 @@ local function currentZone()
         local region = ns.RegionNameOfMap(m)
         if type(region) == "string" and region ~= "" then return region end
     end
-    return z
+    return ns.RegionAround and ns.RegionAround(z, m) or z       -- (1.5.52) a building counts as its region
 end
 
 -- The regions in the tracker: the one you are in first, then the ones ticked in the menu in the
@@ -317,18 +317,6 @@ local function watched()
         local id = QL.GetQuestIDForQuestWatchIndex(i)
         if id then out[#out + 1] = id end
     end
-    return out
-end
-
-local function same(a, b)
-    if #a ~= #b then return false end
-    for i = 1, #a do if a[i] ~= b[i] then return false end end
-    return true
-end
-
-local function reversed(a)
-    local out = {}
-    for i = #a, 1, -1 do out[#out + 1] = a[i] end
     return out
 end
 
@@ -556,16 +544,6 @@ function T.OnlyHere()
     if on() then sync() end
 end
 
--- Shows exactly this one region
-function T.SetRegion(name)
-    local s = st()
-    if not s or not name then return end
-    for k in pairs(s.regions) do s.regions[k] = nil end
-    s.autoRegion = name
-    if T.UpdateButton then T.UpdateButton() end
-    if on() then sync() end
-end
-
 -- The list for the menu: regions with quests (with count), then visited ones without
 function T.Regions()
     local s = st()
@@ -585,7 +563,7 @@ local function enteredZone()
     local s = st()
     local zone = currentZone()
     if not (s and zone) then return end
-    s.visited[zone] = true
+    if not (ns.IsRealRegion and ns.IsRealRegion(zone) == false) then s.visited[zone] = true end
     if T.zone ~= zone then
         T.zone = zone
         s.autoRegion = zone          -- entering a region switches to it; ticked regions stay
@@ -628,6 +606,13 @@ function ns.TrackerApplyMode()
             end
         end
         s.foldedParts = true
+    end
+    if not s.realRegions and ns.IsRealRegion and ns.IsRealRegion("?") == false then     -- (nil: map tree not known yet)
+        -- (1.5.52) buildings and caves were noted as visited regions: out of the menu again
+        for name in pairs(s.visited) do
+            if name ~= "Stormwind Stockade" and not ns.IsRealRegion(name) then s.visited[name] = nil end
+        end
+        s.realRegions = true
     end
     s.regions = type(s.regions) == "table" and s.regions or {}
     if s.region then s.autoRegion, s.region = s.region, nil end   -- from version 2.2
@@ -1686,7 +1671,6 @@ function T.MergeLines(out)
                 list = table.concat(todo, ", ")
             end
             local text = ("%d/%d %s"):format(done, #g.items, g.name) .. (#todo > 0 and (" - " .. list) or "")
-            local first = g.items[1].l
             local c
             if active() then
                 if #todo == 0 then c = DONE elseif done > 0 or progress then c = PROGRESS else c = TODO end
@@ -2004,10 +1988,6 @@ local function anchorPanel()
     end
     panel:SetWidth(width)
     return width
-end
-
-local function hideHeaders(from)
-    for i = from, #headerPool do headerPool[i]:Hide() end
 end
 
 -- (2.77) Moving smoothly: a quest line or region name that changes place glides there (fast at

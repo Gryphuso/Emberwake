@@ -936,6 +936,41 @@ do
     noErrors("dungeon bosses at login")
 end
 
+section("(1.5.52) your regions, pins and hidden quests are found again, whatever the realm name says")
+do
+    local oldRealm, oldGUID, oldRace = GetRealmName, UnitGUID, UnitRace
+    local realm, guid = "", "Player-6-0001"
+    GetRealmName = function() return realm end
+    UnitGUID = function(u) if u == "player" then return guid end return oldGUID(u) end
+    -- as saved by 1.5.51: an old set with the test realm's name and the one in use without a realm
+    local function start(level, class) return boot({ level = level or 45, class = class or "MAGE" }, true) end
+    QuestReadyDB = { chars = { ["Tester-"] = { tracker = { pins = { [82] = 1 } }, hidden = { [5] = true } }, ["Tester-Realm 6"] = { offered = { [1] = true } } } }
+    local live, old = QuestReadyDB.chars["Tester-"], QuestReadyDB.chars["Tester-Realm 6"]
+    check(start().char == live, "no realm name: the set without one, as before")
+    realm = "Thanedd"
+    check(start().char == live, "the realm name shows up: still the same set")
+    check(live.hidden[5] and live.who.guid == guid, "with everything in it")
+    check(QuestReadyDB.chars["Tester-Thanedd"] == nil and QuestReadyDB.chars["Tester-Realm 6"] == old, "no new set made, the old one left alone")
+    realm = ""
+    check(start(46).char == live, "and gone again: still the same set")
+    guid = nil
+    check(start(46).char == live, "also when the game doesn't give the character's id")
+    -- a set that was filed under a realm name, now without one
+    QuestReadyDB = { chars = { ["Tester-Thanedd"] = { hidden = { [7] = true } }, ["Testerina-"] = {} } }
+    guid = "Player-6-0001"
+    check(start().char.hidden[7], "saved with a realm name, now without: found")
+    -- really somebody else
+    realm, guid = "Other", "Player-7-0002"
+    local ns2 = start()
+    check(not ns2.char.hidden[7] and ns2.charKey == "Tester-Other", "the same name on another realm: a set of its own")
+    realm, guid = "", "Player-7-0003"
+    QuestReadyDB = { chars = { ["Tester-"] = { hidden = { [7] = true }, who = { guid = "Player-6-0001", class = "MAGE", race = "Human", level = 45 } } } }
+    local ns3 = start(12, "WARRIOR")
+    check(not ns3.char.hidden[7] and QuestReadyDB.chars["Tester-"].hidden[7], "a new character with the same name but another class: its own set, the first one untouched")
+    GetRealmName, UnitGUID, UnitRace = oldRealm, oldGUID, oldRace
+    noErrors("character sets")
+end
+
 local names = {}
 for k in pairs(UNKNOWN_METHODS or {}) do names[#names + 1] = k end
 table.sort(names)

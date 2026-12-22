@@ -639,6 +639,26 @@ local s = ns.char.tracker
 s.visited["Lakeshire Inn"] = true; s.regions["Northshire"] = true; s.foldedParts = nil
 ns.TrackerApplyMode()
 check(not s.visited["Lakeshire Inn"] and s.visited["Redridge Mountains"] and not s.regions["Northshire"], "old saved parts are folded into their region")
+section("(1.5.52) buildings are no regions")
+do
+    PLAYER.map = 49; ZONE = "Lakeshire Town Hall"; FIRE("ZONE_CHANGED_NEW_AREA"); ADVANCE(2)
+    check(s.autoRegion == "Redridge Mountains" and not s.visited["Lakeshire Town Hall"], "in a town hall the map doesn't know: you are in Redridge Mountains, got " .. tostring(s.autoRegion))
+    local real = IsInInstance
+    IsInInstance = function() return true, "party" end
+    PLAYER.map = nil; ZONE = "Krol'dok Stronghold"; FIRE("ZONE_CHANGED_NEW_AREA"); ADVANCE(2)
+    check(s.autoRegion == "Krol'dok Stronghold" and s.visited["Krol'dok Stronghold"], "a dungeon is a place of its own")
+    IsInInstance = real
+    -- saved from before
+    for _, n in ipairs({ "Lion's Pride Inn", "Jorell's Lab", "tanarisruins", "Crypt" }) do s.visited[n] = true end
+    s.visited["Stormwind City"], s.visited["Wetlands"], s.visited["Stormwind Stockade"], s.visited["City of Dalaran"] = true, true, true, true
+    ns.Chains = { entryList = { { name = "City of Dalaran", category = "dungeons" }, { name = "Crypt", category = "zones" } } }
+    s.realRegions = nil
+    ns.TrackerApplyMode()
+    check(not s.visited["Lion's Pride Inn"] and not s.visited["Jorell's Lab"] and not s.visited["tanarisruins"] and not s.visited["Crypt"], "buildings noted earlier are out of the list")
+    check(s.visited["Stormwind City"] and s.visited["Wetlands"] and s.visited["Stormwind Stockade"] and s.visited["City of Dalaran"] and s.visited["Krol'dok Stronghold"],
+        "zones, cities and dungeons stay")
+    ns.Chains = nil
+end
 ZONE = "Elwynn Forest"; PLAYER.map = realMap; MAPS = nil
 FIRE("ZONE_CHANGED_NEW_AREA"); ADVANCE(2)
 ns.Tracker.OnlyHere(); ADVANCE(2)

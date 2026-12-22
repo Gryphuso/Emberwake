@@ -933,10 +933,10 @@ local function requestRefresh(keep)
     if not keep then stale = true end
     if pending then return end
     pending = true
-    C_Timer.After(0.15, function()
+    C_Timer.After(0.15, ns.Guard("search", function()
         pending = false
         refresh()
-    end)
+    end))
 end
 
 function ns.Search_Create(parent)
@@ -1185,7 +1185,7 @@ function ns.Search_Create(parent)
 
     -- Live distances: while the table is visible, it is redrawn (and re-sorted) when the player has moved.
     local sinceCheck, lastPos = 0, nil
-    panel:SetScript("OnUpdate", function(_, elapsed)
+    panel:SetScript("OnUpdate", ns.Guard("search update", function(_, elapsed)
         sinceCheck = sinceCheck + elapsed
         if sinceCheck < 1 then return end
         sinceCheck = 0
@@ -1195,7 +1195,7 @@ function ns.Search_Create(parent)
             lastPos = pos
             refresh(true)
         end
-    end)
+    end))
     return panel
 end
 

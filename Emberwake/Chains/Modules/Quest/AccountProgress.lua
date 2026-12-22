@@ -243,7 +243,7 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(events.RegisterEvent, events, "QUEST_TURNED_IN")
 pcall(events.RegisterEvent, events, "SKILL_LINES_CHANGED")
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", ns.Guard("alts event", function(_, event, arg1)
     if event == "QUEST_TURNED_IN" then
         ns.Account_MarkDone(arg1)
     elseif event == "SKILL_LINES_CHANGED" then
@@ -257,6 +257,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
         end
         ns.Account_Record()
         -- the game may still be loading the list right after logging in
-        C_Timer.After(5, ns.Account_Record)
+        C_Timer.After(5, ns.Guard("alts", ns.Account_Record))
     end
-end)
+end))

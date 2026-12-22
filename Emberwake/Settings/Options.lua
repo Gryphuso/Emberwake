@@ -11,7 +11,8 @@
 --   check   get() -> bool, set(bool)
 --   slider  get() -> number, set(number), min, max, step, fmt(v) -> text
 --   choice  get() -> value, set(value), options = { { value, text }, ... }   (a click picks the next one)
---   buttons buttons = { { text, onClick, tip }, ... }
+--   buttons buttons = { { text, onClick, tip, width, confirm }, ... }   (confirm: what a click would do; the button
+--           then asks for a second click before it does it)
 --   note    text (string or function -> string)
 --   custom  build(parent, width) -> frame (with optional :Refresh()), height
 -- Any row: id (for tests and O.Find), label, tip, indent, enabled() -> bool, shown() -> bool.
@@ -53,8 +54,11 @@ local CONTROL_W = 230                     -- sliders and pick buttons on the rig
 local frame, current
 local rows = {}                           -- every row made, for O.Refresh and O.Find
 
-local function call(fn, ...) if type(fn) == "function" then return pcall(fn, ...) end end
-local function value(fn, ...) if type(fn) ~= "function" then return nil end local ok, v = pcall(fn, ...) if ok then return v end end
+-- a setting that goes wrong never breaks the window: it goes into the error log (/emberwake report)
+local function failed(err) if EW.LogError then EW.LogError("settings", err) end end
+local function noted(ok, ...) if not ok then failed((...)) end return ok, ... end
+local function call(fn, ...) if type(fn) == "function" then return noted(pcall(fn, ...)) end end
+local function value(fn, ...) if type(fn) ~= "function" then return nil end local ok, v = noted(pcall(fn, ...)) if ok then return v end end
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
 local function theme() return EW.Chains and EW.Chains.Theme end
 
@@ -162,6 +166,7 @@ local function setEnabled(row, on)
 end
 
 local MAKERS = {}
+local SURE_TIME = 6            -- seconds in which the second click of a button that asks first counts
 
 function MAKERS.check(parent, def)
     local row = newRow(parent, def, 28)
@@ -263,7 +268,22 @@ function MAKERS.buttons(parent, def)
         local b = button(row, spec[1], width, 22)
         b:SetPoint("LEFT", x, 0)
         x = x + width + 8
-        b:SetScript("OnClick", function(self) call(spec[2], self) O.Refresh() end)
+        local armed                        -- a button that asks first: the time of the first click
+        local function disarm() if armed then armed = nil; b:SetText(spec[1]) end end
+        b:SetScript("OnClick", function(self)
+            if spec[5] and not (armed and GetTime() - armed <= SURE_TIME) then
+                local at = GetTime()
+                armed = at
+                b:SetText("Sure? Click again")
+                print("|cffff9933Emberwake|r: " .. spec[5] .. " Click the button again to do it.")
+                if C_Timer and C_Timer.After then C_Timer.After(SURE_TIME, function() if armed == at then disarm() end end) end
+                return
+            end
+            disarm()
+            call(spec[2], self)
+            O.Refresh()
+        end)
+        if spec[5] then b:HookScript("OnHide", disarm) end
         lightWith(row, b)
         if spec[3] then tip(b, spec[1], spec[3]) end
         row.buttons[i] = b
@@ -372,7 +392,7 @@ local function buildPage(page)
         for _, def in ipairs(section.defs) do
             local make = MAKERS[def.kind]
             if make then
-                local ok, row = pcall(make, content, def)
+                local ok, row = noted(pcall(make, content, def))
                 if ok and row then
                     page.items[#page.items + 1] = { frame = row, def = def }
                     heading.members[#heading.members + 1] = row

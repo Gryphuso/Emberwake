@@ -41,32 +41,6 @@ function ns.Pin_IsPinned(questId)
     return pins[questId] ~= nil
 end
 
-function ns.Pin_Count()
-    return #order
-end
-
--- The pin's own TreeView instance (its canvas, node pool...); used by tests, and by anything that needs to tell
--- a pinned chain's nodes from the main tree's (both can show the same quest at once).
-function ns.Pin_TreeView(questId)
-    return pins[questId] and pins[questId].treeView
-end
-
--- The pin's own zoom, and its window size (width, tree area height); used by tests and Pin_Refresh's callers.
-function ns.Pin_Geometry(questId)
-    local p = pins[questId]
-    return p and p.zoom, p and p.w, p and p.treeH
-end
-
--- The pin's own floating frame (its bar, scroll area, resize grip...); used by tests.
-function ns.Pin_Frame(questId)
-    return pins[questId] and pins[questId].frame
-end
-
--- The grip's shared drag-driver (see createPinFrame); used by tests to tick a resize in progress.
-function ns.Pin_Resizer()
-    return resizer
-end
-
 -- Where the stack's top window sits; saved like the focus window's (ns.char.pinnedWindow).
 -- A corner anchor (never "RIGHT"/"CENTER"/...): with only one point pinned, growing the frame (the resize grip)
 -- would otherwise grow it from the middle outward on that axis, not from one edge like an ordinary window.
@@ -405,4 +379,4 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", restore)
+events:SetScript("OnEvent", ns.Guard("pinned", restore))

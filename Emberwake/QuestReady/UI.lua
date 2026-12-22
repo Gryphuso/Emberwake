@@ -187,7 +187,8 @@ local function addSettings()
         { "Set up Questie for Emberwake", function() ns.SetupQuestie(false) end,
             "Changes Questie's settings, now, to what works best next to Emberwake:\n- Questie's available-quest icons off (Emberwake shows those)\n- with Emberwake's quest list on: Questie's own tracker off (asks first, reloads the interface)\n\nNothing is enforced afterwards. Change Questie's settings as you like, and press this again if they get in Emberwake's way." },
         { "Restore other addons", function() ns.RestoreOtherAddons(); UI.RefreshAll() end,
-            "Gives Questie, Forever Quest Pins, Completao and TomTom their own markers back, and switches Emberwake's quest list off. Use this before removing Emberwake." },
+            "Gives Questie, Forever Quest Pins, Completao and TomTom their own markers back, and switches Emberwake's quest list off. Use this before removing Emberwake. Asks for a second click.", nil,
+            "this gives the other addons their markers back and switches Emberwake's quest list off." },
     } })
     check("general", "Other addons", "hideFQP", "Hide Forever Quest Pins markers", "Those pins show many quests you can't take yet.",
         { shown = function() return ns.IsLoaded("ForeverQuestPins") end })

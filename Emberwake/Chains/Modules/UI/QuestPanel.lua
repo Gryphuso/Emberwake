@@ -16,43 +16,6 @@ local function anchorScroll()
 end
 local maximized = false
 
--- Text on parchment: the colors meant for a dark background (gold, yellow, light green, greys...) become inks of
--- the same family, dark enough to read: whites in plain ink, greys in a soft brown ink, the section titles (gold) in
--- burnt sienna, and each hue in its deep ink.
-local INKS = {
-    heading = "7a3510", plain = "2b1a0b", soft = "5a3e22",
-    red = "9b1c1c", orange = "8a4300", yellow = "6e5800", green = "1e6b1e", blue = "1f4e7a", purple = "6a2a80",
-}
-local HEADINGS = { d4af37 = true, ffd100 = true }
-local function inkFor(hex)
-    -- Emberwake: the drawer is one of the game's dark panels, so the game's own text colours stay as they are (the
-    -- original darkened them into inks for its parchment). The mapping below is kept, unused.
-    if true then return hex end
-    hex = hex:lower()
-    if HEADINGS[hex] then return INKS.heading end
-    local r, g, b = tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
-    local hi, lo = math.max(r, g, b), math.min(r, g, b)
-    if hi - lo < 0.16 then return hi > 0.75 and INKS.plain or INKS.soft end -- white or grey
-    local h -- hue, in degrees
-    if hi == r then h = ((g - b) / (hi - lo)) % 6
-    elseif hi == g then h = (b - r) / (hi - lo) + 2
-    else h = (r - g) / (hi - lo) + 4 end
-    h = h * 60
-    if h < 18 or h >= 335 then return INKS.red end
-    if h < 42 then return INKS.orange end
-    if h < 72 then return INKS.yellow end
-    if h < 165 then return INKS.green end
-    if h < 260 then return INKS.blue end
-    return INKS.purple
-end
-local function inkify(s)
-    return (s:gsub("|c(%x%x)(%x%x%x%x%x%x)", function(a, hex) return "|c" .. a .. inkFor(hex) end))
-end
-local function inkRGB(r, g, b)
-    local hex = inkFor(("%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)))
-    return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
-end
-
 -- Where a quest starts or ends: who and in which zone, and, when the spot is known, a pin after it (a link in the
 -- text: a click marks it on the map) instead of the coordinates. pinLinks holds the spots of the text on show.
 local PIN = T.ActionIconText("waypoint", 16) -- the game's map pin
@@ -315,7 +278,7 @@ local function setRewardItem(b, entry)
     local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     b.name:SetText(name)
     -- on parchment: the quality's color as ink (common and poor items in plain ink)
-    if color and quality > 1 then b.name:SetTextColor(inkRGB(color.r, color.g, color.b)) else b.name:SetTextColor(T.rgba("ink")) end
+    if color and quality > 1 then b.name:SetTextColor(color.r, color.g, color.b) else b.name:SetTextColor(T.rgba("ink")) end
 end
 
 -- Lays the rows out for a given width (items in ITEM_W columns) and returns the block's height.
@@ -328,7 +291,7 @@ local function layoutRewards(width)
             nText = nText + 1
             local fs = rewardText(nText)
             fs:SetWidth(width)
-            fs:SetText(inkify(row.text))
+            fs:SetText(row.text)
             fs:ClearAllPoints()
             fs:SetPoint("TOPLEFT", 0, -y)
             fs:Show()
@@ -414,7 +377,7 @@ local function render()
     -- a quest of a chain: a chain icon after its title, a link to that chain's tree
     local chained = q.entryId ~= nil and ns.IsInChainGlobal(q)
     detail.title:SetText(ns.QuestTitle(q.id, q.name) .. (chained and ("  |Hemberwakechains:chain|h" .. T.ActionIconText("chain", 18) .. "|h") or ""))
-    detail.meta:SetTextColor(inkRGB(c[1], c[2], c[3])) -- the status says its color
+    detail.meta:SetTextColor(c[1], c[2], c[3]) -- the status says its color
     local meta = { ns.STATUS_LABELS[status] }
     local alt = status == "done" and not C_QuestLog.IsQuestFlaggedCompleted(q.id) and ns.DoneByAltsText(q.id)
     if alt then meta[1] = L["Completed by %s"]:format(alt) end
@@ -424,7 +387,7 @@ local function render()
     detail.meta:SetText(table.concat(meta, "   |   "))
     detail.steps, detail.currentStep = ns.QuestSteps(q)
     detail.rawText = buildText(q)
-    detail.text:SetText(inkify(detail.rawText))
+    detail.text:SetText(detail.rawText)
     rewardRows = buildRewards(q)
     relayout()
     local onQuest = C_QuestLog.IsOnQuest(q.id) and true or false

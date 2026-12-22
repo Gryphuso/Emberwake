@@ -27,7 +27,7 @@ end
 
 -- (Emberwake) whether the small pin of a chosen step is on the world map now; QuestReady's part asks it
 function API.PinShown()
-    return ns.PinShown and ns.PinShown() or false
+    return false -- (no map pin of its own since 1.5.2; kept for whoever asks)
 end
 
 EmberwakeChainsAPI = API

@@ -1,8 +1,7 @@
 -- PlayTime tests.  python3 -I run.py
-local function load()
+local function load(EW)
   M.frame = nil; M.tickers = {}
-  local ns = {}
-  assert(loadstring(ADDON_SRC, "PlayTime.lua"))("Emberwake", ns)
+  assert(loadstring(ADDON_SRC, "PlayTime.lua"))("Emberwake", EW or {})
   return EmberwakePlayTime
 end
 local P = M.p
@@ -195,7 +194,7 @@ table.remove(M.quests); M.fire("QUEST_TURNED_IN", 700, 900, 0); M.run(2, M.wiggl
 local rep = table.concat(ns.Report("all"), "\n")
 if os.getenv and os.getenv("SHOW") then io.write(ns.PlainReport(), "\n") end
 check(rep:find("Where your time goes", 1, true) and rep:find("What slows you down", 1, true) and rep:find("Quests", 1, true), "report has its sections")
-check(rep:find("walking around a small area", 1, true) and rep:find("Doing nothing:", 1, true) and rep:find("Deaths: 2", 1, true) and rep:find("Going back to hand in", 1, true), "report explains idle time, deaths and hand-in trips")
+check(rep:find("walking around a small area", 1, true) and rep:find("Doing nothing:", 1, true) and rep:find("Deaths: 2", 1, true) and rep:find("Handing in: a typical quest waited", 1, true), "report explains idle time, deaths and handing in")
 check(rep:find("The Long One (level 25)", 1, true) and rep:find("1 death", 1, true) and rep:find("idle", 1, true) and rep:find("4 levels above you", 1, true), "slow quest listed with why: idle, death, level")
 check(not rep:find("Old Quest", 1, true), "quests from before tracking aren't timed")
 for _, p in ipairs({ "session", "today", "week", "all" }) do
@@ -279,5 +278,58 @@ do
   local moved = EmberwakePlayTimeDB.chars["Gryph-Thanedd"]
   check(moved and moved.marker and EmberwakePlayTimeDB.chars["Gryph-?"] == nil, "realm name known later: the same data moves to Gryph-Thanedd")
   GetRealmName = realGet
+end
+-- 1.5.52: a missed "closed" event no longer counts the time after it as mailbox
+do
+  EmberwakePlayTimeDB = nil
+  M.quests = {}; P.speed = 0; P.zone = "Elwynn Forest"
+  ns = load(); M.fire("PLAYER_LOGIN")
+  local total = function(k) return EmberwakePlayTimeDB.chars["Gryph-Realm"].total.cats[k] or 0 end
+  M.noPos = false; P.x, P.y = 100, 100
+  M.fire("MAIL_SHOW"); M.run(20, M.wiggle)
+  check(total("mail") == 20, "at the mailbox: counted as mailbox (" .. total("mail") .. ")")
+  P.x = 110; M.run(5, M.wiggle)
+  check(total("mail") == 25, "a few steps beside it: still the mailbox")
+  P.x, P.speed = 160, 7; M.run(30, M.wiggle)
+  check(total("mail") == 25 and total("walk") >= 29, "walked away without a closed event: walking (" .. total("mail") .. ", " .. total("walk") .. ")")
+  P.x, P.speed = 100, 0; M.run(5, M.wiggle)
+  check(total("mail") == 25, "back at the mailbox without opening it: not mailbox")
+  -- the game's own frame was there and is gone (no position known)
+  M.noPos = true
+  local up = true
+  MailFrame = { IsShown = function() return up end }
+  M.fire("MAIL_SHOW"); M.run(10, M.wiggle); up = false; M.run(10, M.wiggle)
+  check(total("mail") == 35, "the mail frame is gone: not mailbox any more (" .. total("mail") .. ")")
+  -- another addon's mail window (the game's frame never shows): the open window still counts
+  M.fire("MAIL_SHOW"); M.run(10, M.wiggle)
+  check(total("mail") == 45, "another addon's mail window counts (" .. total("mail") .. ")")
+  M.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17); M.run(10, M.wiggle)
+  check(total("mail") == 45, "the game's general closed event ends it too")
+  MailFrame = nil
+end
+
+-- 1.5.52: waits of quests in the log at the same time are not added up to more than was played
+do
+  for i = 1, 6 do M.quests[i] = { id = 900 + i, title = "Side " .. i, level = 20 }; M.fire("QUEST_ACCEPTED", 900 + i) end
+  M.run(10, M.wiggle)
+  for i = 1, 6 do M.quests[i].done = true end
+  M.run(600, M.wiggle)
+  for i = 1, 6 do M.fire("QUEST_TURNED_IN", 900 + i, 100, 0) end
+  M.quests = {}
+  local r = table.concat(ns.Report("all"), "\n")
+  check(r:find("a typical quest waited |cffffffff10m", 1, true) or r:find("a typical quest waited .-10m"), "handing in: how long a typical quest waited")
+  check(not r:find("1h 00m", 1, true) and r:find("isn't time lost", 1, true), "six waits of 10 minutes are not an hour lost")
+  local lastNote = r:match("What slows you down.-\n(.-)\n\n") or ""
+  check(lastNote:match("([^\n]*)$"):find("Handing in", 1, true), "and it is the last note, not the first")
+end
+
+-- 1.5.52: errors in the play time part are logged
+do
+  local logged = {}
+  local EWmock = { Protect = function(where, fn) return function(...) local a, b = pcall(fn, ...) if not a then logged[#logged + 1] = where .. ": " .. tostring(b) end end end }
+  local n = load(EWmock); M.fire("PLAYER_LOGIN")
+  n.S.open = nil
+  M.run(1)
+  check(#logged > 0 and logged[1]:find("play time: ", 1, true), "an error in the clock is logged: " .. tostring(logged[1]))
 end
 io.write(string.format("\n%d ok, %d failed\n", OKS, FAILS))
