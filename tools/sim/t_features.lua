@@ -883,6 +883,59 @@ do
     NPC_GUID = nil
 end
 
+section("(1.5.51) OpenMap's dungeon maps get the boss places OpenMap has none for")
+do
+    -- OpenMap's settings: Hamhock placed by the player, and an own place in a dungeon Emberwake doesn't know
+    local own, other = { 1, 0.1, 0.2 }, { 1, 0.3, 0.4 }
+    OpenMapDB = { worldmap = { dungeonBosses = true, bossPlaced = { [34] = { Hamhock = own }, [999] = { Someone = other } } } }
+    local bns = boot({ level = 45 })
+    check(OpenMapDB.worldmap.bossPlaced[3039] == nil, "nothing is added without OpenMap")
+    LOADED.OpenMap = true
+    local n = bns.AddDungeonBosses()
+    local placed = OpenMapDB.worldmap.bossPlaced
+    check(n > 80, "boss places added: " .. n)
+    check(placed[3039] and placed[3039]["Overseer Mugg"] and placed[189]["Herod"][1] == 3, "Krol'dok Stronghold and Scarlet Monastery have bosses")
+    check(placed[34].Hamhock == own and placed[34]["Bazil Thredd"], "a place set by the player stays, the others are added")
+    check(bns.AddDungeonBosses() == 0, "a second time adds nothing")
+    for inst, list in pairs(bns.DUNGEON_BOSSES) do
+        for name, p in pairs(list) do
+            check(p[1] >= 1 and p[1] % 1 == 0 and p[2] > 0 and p[2] < 1 and p[3] > 0 and p[3] < 1, "on the picture: " .. inst .. " " .. name)
+        end
+    end
+    local moved = { 1, 0.5, 0.5 }
+    placed[3039]["Nar'gurk"] = moved       -- moved with /openmap bosses while playing
+    FIRE("PLAYER_LOGOUT")
+    check(placed[34].Hamhock == own and placed[34]["Bazil Thredd"] == nil, "logging out takes only Emberwake's places out")
+    check(placed[3039]["Nar'gurk"] == moved and placed[3039]["Overseer Mugg"] == nil, "a boss moved by the player stays")
+    check(placed[189] == nil and placed[999].Someone == other, "no empty dungeons are left, and other places are untouched")
+    OpenMapDB = { worldmap = false }
+    check(bns.AddDungeonBosses() == 0, "settings in another shape are left alone")
+    OpenMapDB = nil
+    check(bns.AddDungeonBosses() == 0, "no settings at all is fine too")
+    LOADED.OpenMap = nil
+    noErrors("dungeon bosses")
+
+    -- the login itself, and whose place the tooltip says it is
+    OpenMapDB = { worldmap = { bossPlaced = {} } }
+    LOADED.OpenMap = true
+    FIRE("PLAYER_LOGIN"); ADVANCE(3)
+    placed = OpenMapDB.worldmap.bossPlaced
+    check(placed[3039] ~= nil, "added at login")
+    local line = { SetText = function(self, t) self.text = t end }
+    local oldLine, oldOwner = GameTooltipTextLeft2, GameTooltip.GetOwner
+    GameTooltipTextLeft2 = line
+    GameTooltip.GetOwner = function() return { name = "Overseer Mugg", mine = true } end
+    GameTooltip:Show()
+    check(line.text == "Place added by Emberwake", "the tooltip says the place is Emberwake's")
+    line.text = nil
+    GameTooltip.GetOwner = function() return { name = "Someone", mine = true } end
+    GameTooltip:Show()
+    check(line.text == nil, "and leaves the player's own places alone")
+    GameTooltipTextLeft2, GameTooltip.GetOwner = oldLine, oldOwner
+    OpenMapDB, LOADED.OpenMap = nil, nil
+    noErrors("dungeon bosses at login")
+end
+
 local names = {}
 for k in pairs(UNKNOWN_METHODS or {}) do names[#names + 1] = k end
 table.sort(names)
