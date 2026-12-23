@@ -322,7 +322,8 @@ function pins:RemoveAllWorldMapIcons(ref) removeAll(self.worldmapPins, self.worl
 function pins:RemoveAllMinimapIcons(ref) removeAll(self.minimapPins, self.minimapPinRegistry, ref) end
 PINS = pins
 HBD_PINS_WORLDMAP_SHOW_CURRENT = -1
-LibStub = setmetatable({}, { __call = function(_, name)
+-- (the addon's own copies in Libs\ see a newer version here and stand aside; t_library.lua runs them for real)
+LibStub = setmetatable({ minor = 99, NewLibrary = function() end }, { __call = function(_, name)
     if name == "HereBeDragons-Pins-2.0" then return pins, 17 end
     if name == "HereBeDragons-2.0" then return hbd, 35 end
 end })

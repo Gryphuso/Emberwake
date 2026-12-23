@@ -1,7 +1,8 @@
-# Emberwake 1.5.54
+# Emberwake 1.5.55
 
-Includes 1.5.44 to 1.5.53.
+Includes 1.5.44 to 1.5.54.
 
+- 1.5.55: The map library that places the quest markers (HereBeDragons) is now part of Emberwake. Markers no longer need TomTom; without it you only miss its waypoint arrow. Restart the game after this update.
 - 1.5.54: Quest chain window: the minimize line, the gear and the alts picture sit exactly in the middle of their buttons, and the line is bigger.
 - 1.5.53: The design of every menu gone over.
   - Settings: the same window as the quest chains, wider, a title per page, every control in one column, short explanations under the marker types, drop-down lists for choices, equal buttons, commands in a table, a scroll bar only where needed.
@@ -27,4 +28,4 @@ Includes 1.5.44 to 1.5.53.
 - 1.5.44: Quests of the town of Dalaran are no longer listed as Dalaran dungeon quests.
 - Built on 1.5.43 (shorter quest list objectives).
 
-Install: unzip into `Interface/AddOns` (two folders: `Emberwake` and `!EmberwakeSettings`), then /reload.
+Install: unzip into `Interface/AddOns` (two folders: `Emberwake` and `!EmberwakeSettings`), then restart the game.

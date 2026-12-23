@@ -387,7 +387,7 @@ end
 
 function ns.HookMaps()
     if not Pins then
-        ns.Print("the map library HereBeDragons was not found (it comes with Questie): no markers can be drawn.")
+        ns.Print("the map library HereBeDragons did not load: no markers can be drawn. Restart the game; if this stays, install Emberwake again.")
         return
     end
     local hooked = false

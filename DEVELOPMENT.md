@@ -9,7 +9,8 @@ folders into `Interface\AddOns`.
 ```
 Emberwake/
   Emberwake.toc          load order, saved variables, version
-  Main.lua               loaded first: the version (Emberwake_VERSION), old stand-alone addons switched off
+  Libs/                  shared libraries, unchanged (HereBeDragons places the markers); see its README.md
+  Main.lua               loaded first after Libs: the version (Emberwake_VERSION), old stand-alone addons switched off
   Settings/Options.lua   the settings window: pages (tabs), sections, rows; every feature adds its rows here
   QuestReady/            quest markers, quest list (tracker mode), hidden quests, map Show menu, /emberwake
   Chains/                quest chains (based on Completao!!), with their own data in Chains/Data
