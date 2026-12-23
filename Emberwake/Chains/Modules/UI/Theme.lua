@@ -906,7 +906,8 @@ T.SHAPES = SHAPES
 
 function T.SetShape(b, kind)
     b.shapeBars = b.shapeBars or {}
-    local bars = SHAPES[kind] or {}
+    local fitted = b.fitBars and b.fitBars[kind] -- (T.FitTool: measured in whole screen pixels)
+    local bars = fitted or SHAPES[kind] or {}
     local n = 0
     for _, layer in ipairs({ "shadow", "main" }) do
         for _, r in ipairs(bars) do
@@ -919,10 +920,11 @@ function T.SetShape(b, kind)
             t:SetDrawLayer("OVERLAY", layer == "main" and 2 or 1)
             t:ClearAllPoints()
             local dx, dy = 0, 0
-            if layer == "shadow" then dx, dy = 1, -1 end
-            local k = b.shapeScale or 1
+            if layer == "shadow" then dx, dy = fitted and fitted.px or 1, -(fitted and fitted.px or 1) end
+            local k = fitted and 1 or b.shapeScale or 1
             t:SetPoint("CENTER", b, b.glyphAnchor or "CENTER", r[1] * k + dx + (b.glyphX or 0), r[2] * k + dy + (b.glyphY or 0))
-            t:SetSize(math.max(1.5, r[3] * k), math.max(1.5, r[4] * k))
+            local least = fitted and 0 or 1.5
+            t:SetSize(math.max(least, r[3] * k), math.max(least, r[4] * k))
             if t.SetRotation then pcall(t.SetRotation, t, r[5] or 0) end
             if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, true) end
             t.isShadow = layer == "shadow"
@@ -995,6 +997,41 @@ function T.SetGlyph(b, glyph, anchor, ox, oy, color)
 end
 T.SetIcon = T.SetGlyph
 
+-- (1.5.54) A small square button and the picture in it, both measured in whole screen pixels, with as many pixels
+-- free on the left as on the right and above as below. (In interface units a button can come out 25 pixels wide with a
+-- picture of 18 in it, which then sits a pixel to one side.)
+-- `icon`: its texture, `iconSize` wide as seen; `shadow`: the part of that its art adds as a shadow at the right and
+-- bottom. Without an icon: the drawn "minimize" line and "restore" box. Done again when the window's scale changes.
+function T.FitTool(b, size, icon, iconSize, shadow)
+    local ok, k = pcall(function() -- screen pixels in one unit of this button
+        local _, high = GetPhysicalScreenSize()
+        return high / 768 * b:GetEffectiveScale()
+    end)
+    if not ok or type(k) ~= "number" or k <= 0 then return end
+    local n = math.floor(size * k + 0.5)
+    local function pixels(units) -- the nearest whole number that leaves the same on both sides
+        local v = math.floor(units * k + 0.5)
+        if (n - v) % 2 ~= 0 then v = v + (v <= units * k and 1 or -1) end
+        return math.max(1, v)
+    end
+    b:SetSize(n / k, n / k)
+    if icon then
+        local v = pixels(iconSize)
+        local f = v + math.floor(v * (shadow or 0) + 0.5)
+        icon:ClearAllPoints()
+        icon:SetPoint("TOPLEFT", (n - v) / 2 / k, -(n - v) / 2 / k)
+        icon:SetSize(f / k, f / k)
+    else
+        local w, t = pixels(13) / k, pixels(2) / k
+        local e = (w - t) / 2
+        b.fitBars = {
+            minimize = { { 0, 0, w, t }, px = 1 / k },
+            restore = { { 0, e, w, t }, { 0, -e, w, t }, { -e, 0, t, w }, { e, 0, t, w }, px = 1 / k },
+        }
+        if b.glyph then T.SetGlyph(b, b.glyph) end
+    end
+end
+
 -- (1.4.12) The arrow of a drop-down button (Filters, units): the same crisp gold chevron as the window's plus and
 -- minus icons, centred in a small compartment at the button's right end, set off from the label by a thin bronze
 -- line. The label should end at -labelRight (returned).
@@ -1049,6 +1086,7 @@ function T.CreateToolButton(parent, glyph, size, tip, path)
         local okID, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(path) end)
         fileOK = okID and id ~= nil
     end
+    b.atlas = atlas
     if atlas or fileOK then
         local inner = (size or 24) - ((type(path) == "table" and path.inset) or 8)
         b.icon = b:CreateTexture(nil, "ARTWORK")

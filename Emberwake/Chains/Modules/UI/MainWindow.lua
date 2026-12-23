@@ -1386,6 +1386,18 @@ local function buildAltsSwitch(W)
     pillCheck:SetSize(12, 12)
     pillCheck:SetPoint("BOTTOMRIGHT", 3, -3)
     pillCheck:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    -- (1.5.54) this row's buttons and their pictures to the pixel, so each picture is exactly in the middle
+    local minimize = frame.minimizeButton
+    local function fit()
+        T.FitTool(minimize, 24)
+        if gear.icon then T.FitTool(gear, 24, gear.icon, 16.5, gear.atlas and 1 / 17 or 0) end -- (its art has a shadow)
+        T.FitTool(switch, 24, pillIcon, 16.5)
+    end
+    fit()
+    bar:HookScript("OnShow", fit)
+    bar:RegisterEvent("UI_SCALE_CHANGED")
+    bar:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    bar:SetScript("OnEvent", fit)
     function switch.Update()
         local on = ns.Consolidated()
         switch.on = on

@@ -1,7 +1,8 @@
-# Emberwake 1.5.53
+# Emberwake 1.5.54
 
-Includes 1.5.44 to 1.5.52.
+Includes 1.5.44 to 1.5.53.
 
+- 1.5.54: Quest chain window: the minimize line, the gear and the alts picture sit exactly in the middle of their buttons, and the line is bigger.
 - 1.5.53: The design of every menu gone over.
   - Settings: the same window as the quest chains, wider, a title per page, every control in one column, short explanations under the marker types, drop-down lists for choices, equal buttons, commands in a table, a scroll bar only where needed.
   - Play time report: the main figures on top, bars, and tables with columns instead of one long text.

@@ -328,6 +328,34 @@ do
     step("saved, nothing in it", function() ns.UI_SetSearchMode(true, "saved") ADVANCE(1) end)
     check(panel.empty:IsShown() and panel.count:GetText() == "", "an empty table says so once")
 end
+-- (1.5.54) the header's small buttons: whole pixels, and as many free on one side of the picture as on the other
+do
+    local T, b, was = ns.Theme, frame.minimizeButton, Obj.GetEffectiveScale
+    local function whole(v) return math.abs(v - math.floor(v + 0.5)) < 1e-6 end
+    for _, scale in ipairs({ 0.4, 0.5333, 0.555, 0.64, 0.71, 0.9, 1 }) do
+        function Obj:GetEffectiveScale() return scale end
+        local k = 1440 / 768 * scale
+        T.FitTool(b, 24)
+        local n = b:GetWidth() * k
+        check(whole(n) and math.abs(n - 24 * k) <= 0.5, "the button is whole pixels wide at " .. scale)
+        for _, kind in ipairs({ "minimize", "restore" }) do
+            for _, r in ipairs(b.fitBars[kind]) do
+                for i = 1, 2 do
+                    local from = n / 2 + r[i] * k - r[i + 2] * k / 2
+                    check(whole(from) and whole(r[i + 2] * k), kind .. " on whole pixels at " .. scale)
+                end
+            end
+        end
+        local line = b.fitBars.minimize[1]
+        check(line[1] == 0 and line[2] == 0, "the minimize line is in the middle")
+        local icon = b:CreateTexture()
+        T.FitTool(b, 24, icon, 16.5)
+        local w = icon:GetWidth() * k
+        check(whole(w) and whole((n - w) / 2), "a picture has the same room on both sides at " .. scale)
+    end
+    Obj.GetEffectiveScale = was
+    T.FitTool(b, 24)
+end
 step("Quest Chains tab", function() frame.tabs[1]:GetScript("OnClick")(frame.tabs[1]) ADVANCE(1) end)
 check(not ns.UI_IsSearchMode() and frame.listScroll:IsShown(), "back to the zones and the tree")
 step("pick a quest", function() ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
