@@ -224,3 +224,27 @@ for entryId, ids in pairs(ALSO_IN) do
     end
     ns.AddQuests(entryId, list)
 end
+
+-- (1.5.56) Objectives done inside a dungeon that the generated data left out, because their source is a chest, a vendor
+-- or a mob Questie has no coordinates for. The areas are the dungeons' own (Questie's Forever database).
+-- "Materials of Significance": the game's log says "Grave dust of one betrayed..." (Zaetar's grave, Maraudon), "An elixir
+-- of fire..." (sold by Plugger Spazzring, Blackrock Depths) and "A symbol of faith..." (Brave Stonetorch, Hillsbrad);
+-- the steps stay in the game's order, since their names differ from its texts.
+do
+    local core = ns.FindQuestDef(81790)
+    core = core and core.steps and core.steps[1]
+    if core then
+        ns.PatchQuest(81790, { steps = { core,
+            { name = "Shimmering Grave Dust", area = 2100 },
+            { name = "Triple-Brewed Molten Lager", area = 1584 },
+            { name = "Symbol of Faith", area = 267, x = 67.5, y = 14.8 },
+        } })
+    end
+    ns.PatchQuest(78132, { steps = { { name = "Dragonslayer's Helm", area = 209 } } })
+    ns.PatchQuest(78676, { steps = { { name = "Eye of Bhossca", area = 796 } } })
+    ns.PatchQuest(80411, { steps = { { name = "Talisman of Kazdor", area = 1176 } } })
+    ns.PatchQuest(95697, { steps = { { name = "Thicket Raptor Meat", area = 16732, mobs = { "Shadetooth", "Thicket Lurker", "Thicket Hunter", "Thicket Stalker" } } } })
+    ns.PatchQuest(98815, { steps = { { name = "Thicket Raptor Hide", area = 16732, mobs = { "Shadetooth", "Thicket Lurker", "Thicket Hunter", "Thicket Matriarch" } } } })
+    ns.PatchQuest(96393, { steps = { { name = "Durgen Dirgehammer's Head", area = 16919, mobs = { "Durgen Dirgehammer" } } } })
+    ns.PatchQuest(96403, { steps = { { name = "Dwarven Heirloom", area = 16919 } } })
+end

@@ -49,8 +49,12 @@ end
 local stepTarget = ns.StepTarget
 
 local function stepZone(step)
+    if step.guess then return nil end
     local area = (step.loc and step.loc.area) or step.area
-    if area then return C_Map.GetAreaInfo(area) end
+    if area then
+        local inside = ns.InstanceOfArea(area)
+        return C_Map.GetAreaInfo(area) or (inside and ns.EntryName(inside)) or nil
+    end
     local map = step.loc and step.loc.map -- a spot the game gave
     local info = map and C_Map.GetMapInfo(map)
     return info and info.name or nil
@@ -77,7 +81,7 @@ local function layoutSteps(y, width)
         end
         local color = step.done and "|cff88bb88" or step.current and "|cffffd100" or "|cffffffff"
         local zone = stepZone(step)
-        local where = zone and ("  |cff999999" .. zone .. "|r") or (step.kind == "obj" and not step.loc
+        local where = zone and ("  |cff999999" .. zone .. "|r") or (step.kind == "obj" and (step.guess or not step.loc)
             and (" |cff777777(" .. L["no location"] .. ")|r") or "")
         row.text:SetText(color .. step.label .. (step.progress and ("  " .. step.progress) or "") .. "|r" .. where)
         row.text:SetWidth(math.max(1, width - STEP_X))
@@ -149,6 +153,15 @@ local function buildText(q)
         -- (1.5.42) says whether it is picked up inside too
         section(L["Instance"], (inside and ns.EntryName(inside) or "?") .. " -- "
             .. (ns.QuestStartsInside(q) and ("|cffffd133" .. L["starts and is done inside the instance"] .. "|r") or L["done inside the instance"]))
+    else
+        -- (1.5.56) a quest of the open world or a class with objectives in one or more dungeons
+        local names = {}
+        for _, e in ipairs(ns.QuestInstances(q)) do names[#names + 1] = ns.EntryName(e) end
+        if #names > 0 then
+            section(L["Instance"], table.concat(names, ", ") .. " -- " .. L["part of the quest is done inside"])
+        elseif ns.QuestInstanceTag(q.id) then
+            section(L["Instance"], L["The game marks this as a dungeon or raid quest, but which one is not known here."])
+        end
     end
     if q.start then
         section(L["Starts"], describeLocation(q.start, L["Starts"]))

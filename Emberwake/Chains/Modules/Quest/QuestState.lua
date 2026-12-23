@@ -332,6 +332,40 @@ function ns.QuestStartsInside(q)
     if q.start.area == nil then return true end
     return area ~= nil and q.start.area == area
 end
+
+-- (1.5.56) The dungeon or raid an AreaTable id belongs to, or nil.
+local entryByArea
+function ns.InstanceOfArea(area)
+    if not area then return nil end
+    if not entryByArea then
+        entryByArea = { [1585] = "brd" } -- Blackrock Depths has two ids
+        for id, a in pairs(NEW_INSTANCE_AREA) do entryByArea[a] = id end
+        for id, e in pairs(ns.entries or {}) do if e.nameArea then entryByArea[e.nameArea] = id end end
+    end
+    return ns.entries and ns.entries[entryByArea[area]] or nil
+end
+
+-- The dungeons and raids a quest's objectives are in, each once, in the order of its steps.
+function ns.QuestInstances(q)
+    local out, seen = {}, {}
+    for _, s in ipairs(q and q.steps or {}) do
+        local e = ns.InstanceOfArea(s.area)
+        if e and not seen[e] then seen[e] = true out[#out + 1] = e end
+    end
+    return out
+end
+
+-- The game's own label in the quest log: "dungeon", "raid" or nil. Newer clients answer with a table.
+local INSTANCE_TAG = { [81] = "dungeon", [62] = "raid", [88] = "raid", [89] = "raid" }
+function ns.QuestInstanceTag(id)
+    if not C_QuestLog.GetQuestTagInfo then return nil end
+    local ok, tag = pcall(C_QuestLog.GetQuestTagInfo, id)
+    if not ok then return nil end
+    if type(tag) == "table" then tag = tag.tagID end
+    if type(tag) ~= "number" or (issecretvalue and issecretvalue(tag)) then return nil end
+    return INSTANCE_TAG[tag]
+end
+
 -- Where to pick a quest up, as one line: "giver, zone" (either part may be missing); nil when the data has no start.
 function ns.QuestPickupText(q)
     local st = q and q.start

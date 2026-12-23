@@ -537,6 +537,45 @@ do
     local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
     check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
 end
+print("== (1.5.56) objectives inside a dungeon say so, also in a class quest that goes to several")
+do
+    local q = ns.FindQuestDef(81790) -- "Materials of Significance" (paladin)
+    local names = {}
+    for _, e in ipairs(ns.QuestInstances(q)) do names[#names + 1] = e.id end
+    check(table.concat(names, " ") == "mara brd", "Maraudon and Blackrock Depths (" .. table.concat(names, " ") .. ")")
+    local was = { C_QuestLog.IsOnQuest, C_QuestLog.GetQuestObjectives, C_QuestLog.GetQuestTagInfo, C_QuestLog.GetQuestsOnMap }
+    C_QuestLog.IsOnQuest = function() return true end
+    C_QuestLog.GetQuestTagInfo = function() return { tagID = 81, tagName = "Dungeon" } end
+    C_QuestLog.GetQuestsOnMap = function() return { { questID = 81790, x = 0.5, y = 0.5 }, { questID = 95454, x = 0.5, y = 0.5 } } end
+    C_QuestLog.GetQuestObjectives = function() return {
+        { text = "0/3 Infernal Core", type = "item", numFulfilled = 0, numRequired = 3 },
+        { text = "0/1 Grave dust of one betrayed...", type = "item", numFulfilled = 0, numRequired = 1 },
+        { text = "0/1 An elixir of fire...", type = "item", numFulfilled = 0, numRequired = 1 },
+        { text = "0/1 A symbol of faith...", type = "item", numFulfilled = 0, numRequired = 1 } } end
+    local steps = ns.QuestSteps(q)
+    check(#steps == 6, "no objective twice (" .. #steps .. ")")
+    check(steps[3].label:find("Grave dust", 1, true) and steps[3].area == 2100 and not steps[3].loc, "the grave dust: Maraudon, not the game's one point")
+    check(steps[4].label:find("elixir", 1, true) and steps[4].area == 1584 and not steps[4].loc, "the elixir: Blackrock Depths")
+    check(steps[5].label:lower():find("symbol", 1, true) and steps[5].loc and steps[5].loc.area == 267, "the symbol: Hillsbrad")
+    local loc, entrance = ns.StepTarget(q, steps[4])
+    check(entrance and loc == ns.entries.brd.entrance, "the elixir's waypoint is Blackrock Depths' entrance")
+    loc, entrance = ns.StepTarget(q, steps[3])
+    check(entrance and loc == ns.entries.mara.entrance, "the grave dust's is Maraudon's")
+    step("open its details", function() TEXTS_SET = {} ns.UI_OpenQuest("c_PALADIN", 81790) ADVANCE(1) end)
+    local shown = table.concat(TEXTS_SET, "\n")
+    check(shown:find("Area 2100", 1, true) and shown:find("Area 1584", 1, true), "the details name both dungeons at the objectives")
+    check(shown:find("part of the quest is done inside", 1, true), "and in the Instance section")
+    -- a dungeon quest with several unknown places: the game's one point is not shown as everyone's zone
+    local unknown = { id = 95454, name = "x", start = q.start, finish = q.finish }
+    local list = ns.QuestSteps(unknown)
+    check(list[2].guess and list[3].guess and list[2].loc, "unknown places in a dungeon quest are a guess")
+    C_QuestLog.GetQuestTagInfo = function() return nil end
+    check(not ns.QuestSteps(unknown)[2].guess, "a quest without the dungeon label is as before")
+    C_QuestLog.IsOnQuest, C_QuestLog.GetQuestObjectives, C_QuestLog.GetQuestTagInfo, C_QuestLog.GetQuestsOnMap = unpack(was, 1, 4)
+    for _, id in ipairs({ 78132, 78676, 80411, 95697, 98815, 96393, 96403 }) do
+        check(#ns.QuestInstances(ns.FindQuestDef(id)) == 1, id .. " names its dungeon")
+    end
+end
 print("== (1.5.48) the new raids list their own quests: Hyjal Summit's druid quests, Barrow Deeps' Owl Statuette")
 do
     local function inEntry(entryId, questId)

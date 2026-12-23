@@ -3,7 +3,7 @@
 -- (PlayTime\), with one settings window for all of it (Settings\Options.lua). Loaded first.
 -- Each part keeps its own saved data (see Emberwake.toc's SavedVariables).
 local ADDON, EW = ...
-Emberwake_VERSION = "1.5.55"   -- the one version number (also in Emberwake.toc and !EmberwakeSettings.toc)
+Emberwake_VERSION = "1.5.56"   -- the one version number (also in Emberwake.toc and !EmberwakeSettings.toc)
 
 -- Parts that used to be addons of their own. When one of those old addons is still installed and on, the part
 -- stands aside for this session (both at once would draw everything twice), and the old addon is switched off

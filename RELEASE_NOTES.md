@@ -1,7 +1,8 @@
-# Emberwake 1.5.55
+# Emberwake 1.5.56
 
-Includes 1.5.44 to 1.5.54.
+Includes 1.5.44 to 1.5.55.
 
+- 1.5.56: Quest details name the dungeon an objective is done in, also for quests that go to several dungeons (such as the paladin's Materials of Significance), and the waypoint goes to that dungeon's entrance.
 - 1.5.55: The map library that places the quest markers (HereBeDragons) is now part of Emberwake. Markers no longer need TomTom; without it you only miss its waypoint arrow. Restart the game after this update.
 - 1.5.54: Quest chain window: the minimize line, the gear and the alts picture sit exactly in the middle of their buttons, and the line is bigger.
 - 1.5.53: The design of every menu gone over.
