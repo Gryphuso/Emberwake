@@ -90,10 +90,9 @@ end
 ns.safe = safe
 
 -- (1.5.45) Fixes over Questie's quest data, field by field, for what it has wrong on WoW Forever; only ones seen in
--- game. "Aeonas's Secret Refuge" (paladin) lists no requirement, but Harold Riggs doesn't offer it to a paladin who
--- hasn't finished "Aeonas the Vindicated" (Sven's friend, 21 Dec 2026): it showed on the map too early.
+-- game. (1.5.50: the requirement 1.5.45 gave "Aeonas's Secret Refuge" was wrong: Sven's friend took it without
+-- "Aeonas the Vindicated"; the marker had gone because he accepted the quest. Removed.)
 ns.QUEST_FIX = {
-    [96449] = { preQuestSingle = { 79970 } },
     -- (1.5.46) "The Broken Hammer" (paladin, start of the Aeonas chain) starts at the Broken Warhammer in Desolace; the
     -- Torn Letter the Burning Blade there drop leads to it, but Questie only links the two, so no drop icon showed
     -- (Sven's friend's paladin, 21 Dec 2026). The letter's droppers are marked for the quest too.
@@ -145,6 +144,7 @@ local ZONE, MICRO, ORPHAN = 3, 5, 6
 local partOf = {}            -- name of a part -> name of the region it lies in
 local isRegion = {}          -- names known to be regions (or cities) themselves
 local isMap = {}             -- every name the game's map tree uses
+local isPlace = {}           -- dungeons, raids and battlegrounds: places of their own that are no region
 local learnedAll = false
 
 local function info(m)
@@ -254,6 +254,33 @@ end
 function ns.RegionNameOfMap(m)
     local i = info(ns.RegionMap(m))
     return i and i.name
+end
+
+-- Is this name a region, a city or a dungeon? false = something smaller (a town hall, an inn, a cave), nil = can't
+-- be told (the game's map tree couldn't be read).
+function ns.IsRealRegion(name)
+    if type(name) ~= "string" or name == "" then return false end
+    learnAll()
+    if CITIES[name] or isRegion[name] or isPlace[name] then return true end
+    for _, d in ipairs(ns.Chains and ns.Chains.entryList or {}) do
+        if d.name == name and (d.category == "dungeons" or d.category == "raids" or d.category == "battlegrounds") then return true end
+    end
+    if not learnOK then return nil end
+    return false
+end
+
+-- The zone text where you stand is a building or cave the map tree doesn't know by that name (Lakeshire Town Hall):
+-- the region it stands in, going by the map you are on. In a dungeon the text is the dungeon's own name.
+function ns.RegionAround(name, m)
+    if ns.IsRealRegion(name) ~= false then return name end
+    local inside, kind = safe(IsInInstance)
+    if inside and kind ~= "none" then
+        isPlace[name] = true
+        return name
+    end
+    local region = m and ns.RegionNameOfMap(m)
+    if region and region ~= name and (isRegion[region] or CITIES[region]) then return region end
+    return name
 end
 
 -- The level range in which the game still colours a quest green (below it: grey / trivial).
@@ -1313,9 +1340,63 @@ ns.BagsMatter = bagsMatter
 ---------------------------------------------------------------------------
 -- Startup and events
 ---------------------------------------------------------------------------
-local function charKey()
-    return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
+-- Which saved set (regions, pinned and hidden quests, ...) belongs to this character. The sets are filed under
+-- "Name-Realm", but this client's realm name can't be relied on: it is often empty, and it has changed. So a set
+-- also remembers whose it is (the character's id, class, race and level), and is found again under another key.
+local function whoAmI()
+    local function plain(fn, ...)
+        local v = { safe(fn, ...) }
+        for i = 1, 3 do if issecretvalue and v[i] ~= nil and issecretvalue(v[i]) then v[i] = nil end end
+        return v[1], v[2], v[3]
+    end
+    local me = { name = plain(UnitName, "player") or "?", guid = plain(UnitGUID, "player"), level = plain(UnitLevel, "player") }
+    me.realm = plain(GetRealmName)
+    if type(me.realm) ~= "string" then me.realm = "" end
+    if type(me.guid) ~= "string" then me.guid = nil end
+    if type(me.level) ~= "number" or me.level < 1 then me.level = nil end
+    me.class = select(2, plain(UnitClass, "player"))
+    me.race = select(2, plain(UnitRace, "player"))
+    return me
 end
+
+-- can this set be yours? (sets from before 1.5.52 don't say whose they are: their key decides)
+local function mayBeMine(ch, me)
+    if type(ch) ~= "table" then return false end
+    local who = type(ch.who) == "table" and ch.who or {}
+    if who.guid and who.guid == me.guid then return true end
+    if who.class and me.class and who.class ~= me.class then return false end
+    if who.race and me.race and who.race ~= me.race then return false end
+    if who.level and me.level and who.level > me.level then return false end
+    return true
+end
+
+local function findSet(chars, me)
+    local prefix = me.name .. "-"
+    local exact = prefix .. me.realm
+    for key, ch in pairs(chars) do      -- 1. the character's own id
+        if type(ch) == "table" and type(ch.who) == "table" and ch.who.guid and ch.who.guid == me.guid then return ch, key end
+    end
+    if mayBeMine(chars[exact], me) then return chars[exact], exact end      -- 2. the same name and realm
+    -- 3. the same name while one of the two realm names is empty: the set without a realm first, then the last used
+    local best, bestKey, bestAt
+    for key, ch in pairs(chars) do
+        if type(key) == "string" and key:sub(1, #prefix) == prefix and mayBeMine(ch, me) then
+            local noRealm = key == prefix or key == prefix .. "?"
+            local other = not noRealm and me.realm ~= ""        -- (two realm names, both known: another character)
+            local at = noRealm and math.huge or (type(ch.who) == "table" and tonumber(ch.who.at) or 0)
+            if not other and (not best or at > bestAt or (at == bestAt and key < bestKey)) then best, bestKey, bestAt = ch, key, at end
+        end
+    end
+    if best then return best, bestKey end
+    -- 4. a new character (never over another one's set)
+    if chars[exact] ~= nil then
+        local n = 2
+        while chars[exact .. "#" .. n] ~= nil do n = n + 1 end
+        exact = exact .. "#" .. n
+    end
+    return nil, exact
+end
+ns.FindCharacterSet = findSet
 
 local function setupDB()
     QuestReadyDB = type(QuestReadyDB) == "table" and QuestReadyDB or {}
@@ -1359,9 +1440,13 @@ end
 
 local function setupChar()
     local db = ns.db
-    local key = charKey()
-    local ch = db.chars[key]
-    if type(ch) ~= "table" then ch = {}; db.chars[key] = ch end
+    local me = whoAmI()
+    local ch, key = findSet(db.chars, me)
+    if not ch then ch = {}; db.chars[key] = ch end
+    local was = type(ch.who) == "table" and ch.who or {}
+    ch.who = { guid = me.guid or was.guid, class = me.class or was.class, race = me.race or was.race,
+        level = me.level or was.level, at = safe(time) or was.at }
+    ns.charKey = key
     ch.hidden = type(ch.hidden) == "table" and ch.hidden or {}
     ch.notOffered = type(ch.notOffered) == "table" and ch.notOffered or {}
     ch.offered = type(ch.offered) == "table" and ch.offered or {}

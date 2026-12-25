@@ -13,7 +13,7 @@ local T = ns.Theme
 local ROW_H, ICON = 26, 18 -- (1.4.12) a little taller: a quest list, not a spreadsheet
 local IGNORED_ALPHA = 0.45 -- an ignored quest's row (QuestState.lua), as its node in the tree
 local GROUP_H, GROUP_GAP = 28, 8 -- a group's header row, and the space above it (but the first one)
-local LEVEL_W, XP_W, MONEY_W, DIST_W, MAX_ICONS, MIN_NAME_W = 44, 56, 84, 60, 6, 190
+local LEVEL_W, XP_W, MONEY_W, DIST_W, MAX_ICONS, MIN_NAME_W = 56, 56, 88, 78, 6, 190
 local MAX_ROWS = 300
 
 -- Table columns by width: the title keeps at least MIN_NAME_W, so it always reads. When it doesn't fit (a narrow
@@ -29,7 +29,7 @@ local function computeColumns(width, status)
     local dist, xp, money = DIST_W, XP_W, MONEY_W
     local function used(w) return w > 0 and (w + gap) or 0 end
     local function nameW()
-        return width - 6 - status - gap - (LEVEL_W + gap) - used(where) - used(dist) - used(xp) - used(money)
+        return width - 6 - status - gap - (LEVEL_W + gap) - used(where) - used(dist) - used(xp) - used(money) - 8
             - icons * (ICON + 2)
     end
     local giveWay = {
@@ -55,7 +55,7 @@ local function computeColumns(width, status)
     cols.distX = cols.whereX + used(where)
     cols.xpX = cols.distX + used(dist)
     cols.moneyX = cols.xpX + used(xp)
-    cols.iconsX = cols.moneyX + used(money)
+    cols.iconsX = cols.moneyX + used(money) + 8 -- (the money is right-aligned, the rewards start at the left)
     return true
 end
 local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
@@ -353,20 +353,20 @@ local function getRow(i)
     row.name = T.Text(row, "quest")
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-    -- the numbers: a narrow tabular font, muted, right-aligned so they read down the column
-    row.level = T.Text(row, "data", "muted")
+    -- the numbers: in the letters of the name (another font sat a little higher), muted, right-aligned
+    row.level = T.Text(row, "quest", "muted")
     row.level:SetWidth(LEVEL_W)
     row.level:SetJustifyH("CENTER")
-    row.where = T.Text(row, "small", "muted")
+    row.where = T.Text(row, "quest", "muted")
     row.where:SetJustifyH("LEFT")
     row.where:SetWordWrap(false)
-    row.dist = T.Text(row, "data", "muted")
+    row.dist = T.Text(row, "quest", "muted")
     row.dist:SetWidth(DIST_W)
     row.dist:SetJustifyH("RIGHT")
-    row.xp = T.Text(row, "data", "muted")
+    row.xp = T.Text(row, "quest", "muted")
     row.xp:SetJustifyH("RIGHT")
     row.xp:SetWordWrap(false)
-    row.money = T.Text(row, "data", "muted")
+    row.money = T.Text(row, "quest", "muted")
     -- a quest of a chain: a chain icon right after its title, which opens that chain's tree
     row.chain = CreateFrame("Button", nil, row)
     row.chain:SetSize(14, 14)
@@ -450,29 +450,30 @@ local function getRow(i)
 end
 
 -- Places the columns of a row (or of the header) according to `cols`.
-local function placeRow(row)
+local function placeRow(row, x0)
+    x0 = x0 or 0 -- (the header starts a little left of the rows)
     row.name:ClearAllPoints()
-    row.name:SetPoint("LEFT", row, "LEFT", cols.nameX, 0)
+    row.name:SetPoint("LEFT", row, "LEFT", x0 + cols.nameX, 0)
     row.name:SetWidth(cols.name)
     if row.status then
         row.status:ClearAllPoints()
         row.status:SetPoint("LEFT", row, "LEFT", 4, 0)
     end
     row.level:ClearAllPoints()
-    row.level:SetPoint("LEFT", row, "LEFT", cols.levelX, 0)
+    row.level:SetPoint("LEFT", row, "LEFT", x0 + cols.levelX, 0)
     row.where:ClearAllPoints()
-    row.where:SetPoint("LEFT", row, "LEFT", cols.whereX, 0)
+    row.where:SetPoint("LEFT", row, "LEFT", x0 + cols.whereX, 0)
     row.where:SetWidth(math.max(1, cols.where))
     row.where:SetShown(cols.where > 0)
     row.dist:ClearAllPoints()
-    row.dist:SetPoint("LEFT", row, "LEFT", cols.distX, 0)
+    row.dist:SetPoint("LEFT", row, "LEFT", x0 + cols.distX, 0)
     row.dist:SetShown(cols.dist > 0)
     row.xp:ClearAllPoints()
-    row.xp:SetPoint("LEFT", row, "LEFT", cols.xpX, 0)
+    row.xp:SetPoint("LEFT", row, "LEFT", x0 + cols.xpX, 0)
     row.xp:SetWidth(XP_W)
     row.xp:SetShown(cols.xp > 0)
     row.money:ClearAllPoints()
-    row.money:SetPoint("LEFT", row, "LEFT", cols.moneyX, 0)
+    row.money:SetPoint("LEFT", row, "LEFT", x0 + cols.moneyX, 0)
     row.money:SetWidth(MONEY_W)
     row.money:SetShown(cols.money > 0)
     if row.icons then
@@ -482,7 +483,7 @@ local function placeRow(row)
         end
     elseif row.rewards then
         row.rewards:ClearAllPoints()
-        row.rewards:SetPoint("LEFT", row, "LEFT", cols.iconsX, 0)
+        row.rewards:SetPoint("LEFT", row, "LEFT", x0 + cols.iconsX, 0)
         row.rewards:SetShown(cols.icons > 0)
     end
 end
@@ -526,8 +527,16 @@ local function getStepRow()
     row.markBar:SetWidth(3)
     row.markBar:SetColorTexture(T.rgba("gold"))
     row.text = T.Text(row, "small")
-    row.text:SetPoint("LEFT", 16, 0)
+    row.text:SetPoint("LEFT", 6 + STATUS_W, 0) -- under the quest's name
     row.text:SetPoint("RIGHT", -6, 0)
+    row.back = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.back:SetAllPoints()
+    -- the line under a quest goes under its last step
+    row.line = row:CreateTexture(nil, "BORDER")
+    row.line:SetPoint("BOTTOMLEFT", 6, 0)
+    row.line:SetPoint("BOTTOMRIGHT", -6, 0)
+    row.line:SetHeight(1)
+    T.Gradient(row.line, "HORIZONTAL", { 0.55, 0.42, 0.22, 0.35 }, { 0.55, 0.42, 0.22, 0.05 })
     row.text:SetJustifyH("LEFT")
     row.text:SetWordWrap(false)
     stepRows[stepsUsed] = row
@@ -607,7 +616,8 @@ end
 
 -- Lays the quest's steps out from y down; returns the height used. A quest ready to turn in shows only the
 -- turn-in; one still in progress shows its objectives and not the turn-in.
-local function layoutSteps(quest, y)
+local function layoutSteps(quest, y, i)
+    local last
     local steps = ns.QuestSteps(quest)
     local ready = readyToTurnIn(quest)
     local used = 0
@@ -619,17 +629,28 @@ local function layoutSteps(quest, y)
             row:SetPoint("TOPLEFT", 0, -(y + used))
             row:SetPoint("RIGHT", panel.content, "RIGHT", 0, 0)
             local color = STEP_COLORS[s.done and "done" or s.current and "current" or "todo"]
-            row.text:SetText(("%s|c%s%s%s|r"):format(s.done and CHECK or "", color, s.label,
-                s.progress and ("  " .. s.progress) or ""))
+            row.text:SetPoint("LEFT", 6 + STATUS_W, 0)
+            row.text:SetText(("|c%s%s%s|r%s"):format(color, s.label, s.progress and ("  " .. s.progress) or "",
+                s.done and " " .. CHECK or "")) -- the check after it, so every step starts on one line
             local loc = s.loc or (s.area and { area = s.area }) or nil
             row.loc, row.title = loc and ns.CanShowMap(loc) and loc or nil, s.label
             row.tag = quest.id .. ":" .. index
             local focused = ns.FocusTag() == row.tag
             row.mark:SetShown(focused)
             row.markBar:SetShown(focused)
+            if i % 2 == 0 then row.back:SetColorTexture(0.12, 0.08, 0.04, 0.55) else row.back:SetColorTexture(0.04, 0.03, 0.02, 0.45) end
+            row.line:Hide()
+            row:SetHeight(STEP_H)
             row:Show()
+            last = row
             used = used + STEP_H
         end
+    end
+    if last then
+        last:SetHeight(STEP_H + 5) -- a little air under the last one
+        last.text:SetPoint("LEFT", 6 + STATUS_W, 2.5)
+        last.line:Show()
+        used = used + 5
     end
     return used
 end
@@ -795,7 +816,7 @@ local function fillRow(row, i, y, focusTag)
     else
         row:SetBackdropBorderColor(0, 0, 0, 0)
     end
-    row.name:SetText(ns.QuestPrefix(q) .. ns.QuestTitle(q.id, q.name, titleOf))
+    row.name:SetText(ns.QuestTitle(q.id, q.name, titleOf)) -- (its level has a column of its own)
     -- the chain icon goes right after the title (which gives it room when it is cut)
     local chained = q.entryId ~= nil and ns.IsInChainGlobal(q)
     row.chain:SetShown(chained)
@@ -811,7 +832,8 @@ local function fillRow(row, i, y, focusTag)
     row.strike:SetShown(aside)
     if aside then row.strike:SetWidth(math.max(1, math.min(row.name:GetStringWidth(), row.name:GetWidth()))) end
     row:SetAlpha(aside and IGNORED_ALPHA or 1)
-    row.level:SetText(q.level or q.minLevel or "?")
+    -- 38, 38+ (elite), 38D (dungeon), 38R (repeatable): the same marks as in front of a name elsewhere
+    row.level:SetText(ns.QuestPrefix(q):match("%[(.-)%]") or "?")
     row.whereText = f.whereText
     row.where:SetText(row.whereText)
     row.dist:SetText(ns.FormatDistance(distanceOf(f)))
@@ -848,12 +870,12 @@ function draw()
     stepsUsed, groupsUsed = 0, 0
     local shown = math.min(#found, MAX_ROWS)
     panel.count:SetText(#found > MAX_ROWS and L["%d quests (showing the first %d)"]:format(#found, MAX_ROWS)
-        or L["%d quests"]:format(#found))
+        or #found > 0 and L["%d quests"]:format(#found) or "")
     local width = panel.scroll:GetWidth()
     if width and width > 0 then
         panel.content:SetWidth(width)
         if computeColumns(width, STATUS_W) then
-            placeRow(panel.head)
+            placeRow(panel.head, 3)
             for _, row in ipairs(rows) do row.placedFor = nil end
         end
     end
@@ -864,6 +886,7 @@ function draw()
         for i = first, last do
             used = used + 1
             fillRow(getRow(used), i, (i - 1) * ROW_H, focusTag)
+            rows[used].line:Show()
         end
         height = shown * ROW_H
     else
@@ -879,7 +902,9 @@ function draw()
                     used = used + 1
                     fillRow(getRow(used), i, height, focusTag)
                     height = height + ROW_H
-                    if mode ~= "log" then height = height + layoutSteps(found[i].quest, height) end
+                    local steps = mode ~= "log" and layoutSteps(found[i].quest, height, i) or 0
+                    rows[used].line:SetShown(steps == 0)
+                    height = height + steps
                 end
             end
         end
@@ -888,6 +913,7 @@ function draw()
     for i = stepsUsed + 1, #stepRows do stepRows[i]:Hide() end
     for i = groupsUsed + 1, #groupRows do groupRows[i]:Hide() end
     panel.content:SetHeight(math.max(1, height))
+    if panel.updateBar then panel.updateBar() end
     panel.empty:SetShown(#found == 0)
     -- a view with a title typed in that matches nothing: say so, not that the view is empty
     local typed = mode ~= "search" and mode ~= "entry" and (viewText[mode] or "") ~= ""
@@ -933,18 +959,18 @@ local function requestRefresh(keep)
     if not keep then stale = true end
     if pending then return end
     pending = true
-    C_Timer.After(0.15, function()
+    C_Timer.After(0.15, ns.Guard("search", function()
         pending = false
         refresh()
-    end)
+    end))
 end
 
 function ns.Search_Create(parent)
     panel = CreateFrame("Frame", nil, parent)
     panel:Hide()
 
-    local title = T.Text(panel, "title", "gold")
-    title:SetPoint("TOPLEFT", 4, 0)
+    local title = T.Text(panel, "logo", "gold") -- as large as a zone's name over its tree
+    title:SetPoint("TOPLEFT", 4, -2)
     title:SetText(L["Search quests"])
     panel.title = title
 
@@ -994,7 +1020,7 @@ function ns.Search_Create(parent)
         local lined = formed and panel.summary.Refresh()
         if lined then
             panel.summary:ClearAllPoints()
-            panel.summary:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -(28 + h + 5))
+            panel.summary:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -(28 + h + 9))
             panel.summary:SetPoint("RIGHT", panel, "RIGHT", -(8 + barInset), 0)
             h = h + 18
         elseif not formed then
@@ -1006,24 +1032,24 @@ function ns.Search_Create(parent)
         panel.groupLabel:SetShown(grouped)
         if panel.updateFoldButtons then panel.updateFoldButtons() end
         panel.groupButton:ClearAllPoints()
-        panel.groupButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -(2 + barInset), 0)
-        panel.count:ClearAllPoints()
+        panel.groupButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
         panel.head:ClearAllPoints()
-        -- the entry's list sits under the tree's toolbar (its own title, search and filters): no title of its own, the
-        -- count right above the table
+        -- the entry's list sits under the tree's toolbar (its own title, search and filters): no title of its own
         panel.title:SetShown(mode ~= "entry")
-        local top = mode == "entry" and 18 or 28 + h + 22
+        local top = mode == "entry" and 0 or 42 + h
         if panel.back then
             -- the dark table starts right above its header: the title and the count stay clear of its edge
             panel.back:ClearAllPoints()
-            panel.back:SetPoint("TOPLEFT", 0, mode == "entry" and 0 or -(top - 4))
+            panel.back:SetPoint("TOPLEFT", 0, -top)
             panel.back:SetPoint("BOTTOMRIGHT")
         end
-        panel.count:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -(2 + barInset), -(top - 16))
+        -- the header over the whole width, its ends on the table's own edge (the scroll bar starts under it)
         panel.head:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -top)
-        panel.head:SetPoint("RIGHT", panel, "RIGHT", -barInset, 0)
+        panel.head:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
     end
+    -- how many quests: under the table, where the tree has its legend
     panel.count = T.Text(panel, "small", "muted")
+    panel.count:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 4, -7)
 
     panel.groupButton = makeDropdown(panel, 130)
     panel.groupLabel = T.Text(panel, "small", "muted")
@@ -1057,7 +1083,7 @@ function ns.Search_Create(parent)
     end
     panel.groupButton:SetScript("OnClick", function(self)
         local options = {}
-        for _, g in ipairs(GROUPS) do options[#options + 1] = { name = L[g.label], key = g.key } end
+        for _, g in ipairs(GROUPS) do options[#options + 1] = { name = L[g.label], key = g.key, checked = g.key == groupBy() } end
         openMenu(self, options, function(opt)
             ns.char.tableGroup = ns.char.tableGroup or {}
             ns.char.tableGroup[mode] = opt.key ~= "none" and opt.key or nil
@@ -1080,8 +1106,15 @@ function ns.Search_Create(parent)
     local function updateSortLabels()
         local s = sortState()
         for sortKey, c in pairs(sortable) do
-            local arrow = s.sort == sortKey and (s.desc and " v" or " ^") or ""
-            c.fs:SetText(c.label .. arrow)
+            -- the arrow beside the name of the column the table is sorted by (on the free side of a right-aligned one)
+            if s.sort == sortKey then
+                local w = (c.fs:GetStringWidth() or 0)
+                local side = c.side
+                local x = side == "LEFT" and w + 9 or side == "RIGHT" and -(w + 9) or w / 2 + 9
+                T.SetGlyph(c.button, s.desc and "chevronDown" or "chevronUp", side, x, 0, "gold")
+            else
+                T.SetGlyph(c.button, nil)
+            end
         end
     end
     local function column(text, justify, sortKey)
@@ -1104,7 +1137,8 @@ function ns.Search_Create(parent)
                 updateSortLabels()
                 requestRefresh()
             end)
-            sortable[sortKey] = { fs = fs, label = text }
+            sortable[sortKey] = { fs = fs, button = b, side = justify or "LEFT" }
+            b.shapeScale = 0.8
             fs:SetJustifyH(justify or "LEFT")
             fs:SetWordWrap(false)
             fs:SetText(text)
@@ -1155,8 +1189,8 @@ function ns.Search_Create(parent)
     layoutForm()
 
     panel.scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-    panel.scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
-    panel.scroll:SetPoint("BOTTOMRIGHT", -barInset, 0)
+    panel.scroll:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 3, -1)
+    panel.scroll:SetPoint("BOTTOMRIGHT", -barInset - 3, 4)
     panel.content = CreateFrame("Frame", nil, panel.scroll)
     panel.content:SetSize(1, 1)
     panel.scroll:SetScrollChild(panel.content)
@@ -1165,14 +1199,15 @@ function ns.Search_Create(parent)
     panel.scroll:HookScript("OnVerticalScroll", function()
         if panel:IsShown() and (mode == "search" or mode == "entry") then draw() end
     end)
-    ns.AutoScrollBar(panel.scroll, function(has)
+    panel.updateBar = ns.AutoScrollBar(panel.scroll, function(has)
         barInset = has and 24 or 0
-        panel.scroll:SetPoint("BOTTOMRIGHT", -barInset, 0)
+        panel.scroll:SetPoint("BOTTOMRIGHT", -barInset - 3, 4)
         panel.layoutForm()
-    end)
+        if found then requestRefresh(true) end -- the columns for the new width
+    end, function() return (panel.content:GetHeight() or 0) > (panel.scroll:GetHeight() or 0) + 0.5 end)
 
-    panel.empty = T.Text(panel.content, "body", "locked")
-    panel.empty:SetPoint("TOPLEFT", 8, -8)
+    panel.empty = T.Text(panel.scroll, "title", "muted") -- in the middle of the empty table
+    panel.empty:SetPoint("CENTER", 0, 20)
     panel.empty:SetText(L["No quests match the search."])
 
     panel:SetScript("OnShow", function()
@@ -1185,7 +1220,7 @@ function ns.Search_Create(parent)
 
     -- Live distances: while the table is visible, it is redrawn (and re-sorted) when the player has moved.
     local sinceCheck, lastPos = 0, nil
-    panel:SetScript("OnUpdate", function(_, elapsed)
+    panel:SetScript("OnUpdate", ns.Guard("search update", function(_, elapsed)
         sinceCheck = sinceCheck + elapsed
         if sinceCheck < 1 then return end
         sinceCheck = 0
@@ -1195,7 +1230,7 @@ function ns.Search_Create(parent)
             lastPos = pos
             refresh(true)
         end
-    end)
+    end))
     return panel
 end
 

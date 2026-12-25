@@ -125,99 +125,6 @@ function T.StyleTooltip(f, bg, bgAlpha)
     return f
 end
 
-function T.CreateStyledFrame(parent, kind, bg, border, name)
-    local f = CreateFrame(kind or "Frame", name, parent, "BackdropTemplate")
-    return T.Style(f, bg, border)
-end
-
--- A 9-slice texture over `f` (kept for callers that draw their own art); returns the pieces.
-function T.NineSlice(f, file, texW, texH, margin, size, out, layer, sublevel, center)
-    out = out or 0
-    local mx, my = margin / texW, margin / texH
-    local parts = {}
-    local function piece(l, r, t, b)
-        local tex = f:CreateTexture(nil, layer or "OVERLAY", nil, sublevel or 7)
-        tex:SetTexture(file)
-        tex:SetTexCoord(l, r, t, b)
-        parts[#parts + 1] = tex
-        return tex
-    end
-    local tl, tr = piece(0, mx, 0, my), piece(1 - mx, 1, 0, my)
-    local bl, br = piece(0, mx, 1 - my, 1), piece(1 - mx, 1, 1 - my, 1)
-    for _, c in ipairs({ tl, tr, bl, br }) do c:SetSize(size, size) end
-    tl:SetPoint("TOPLEFT", -out, out)
-    tr:SetPoint("TOPRIGHT", out, out)
-    bl:SetPoint("BOTTOMLEFT", -out, -out)
-    br:SetPoint("BOTTOMRIGHT", out, -out)
-    local top, bottom = piece(mx, 1 - mx, 0, my), piece(mx, 1 - mx, 1 - my, 1)
-    top:SetPoint("TOPLEFT", tl, "TOPRIGHT")
-    top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT")
-    bottom:SetPoint("TOPLEFT", bl, "TOPRIGHT")
-    bottom:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT")
-    local left, right = piece(0, mx, my, 1 - my), piece(1 - mx, 1, my, 1 - my)
-    left:SetPoint("TOPLEFT", tl, "BOTTOMLEFT")
-    left:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT")
-    right:SetPoint("TOPLEFT", tr, "BOTTOMLEFT")
-    right:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT")
-    if center then
-        parts.center = piece(mx, 1 - mx, my, 1 - my)
-        parts.center:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT")
-        parts.center:SetPoint("BOTTOMRIGHT", br, "TOPLEFT")
-    end
-    return parts
-end
-
-function T.SliceColor(parts, r, g, b, a)
-    for _, tex in ipairs(parts) do tex:SetVertexColor(r, g, b, a or 1) end
-end
-
--- A soft coloured glow just outside a frame (a node's state, the selected node): four fading bands, like the game's
--- own highlight round a quest. Returns the bands; colour them with T.SliceColor.
-function T.Halo(f, out, layer, sublevel)
-    out = out or 8
-    local parts = {}
-    local function band(p1, p2, horizontal, fromInside)
-        local tex = f:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel or 0)
-        tex:SetTexture(WHITE)
-        tex:SetBlendMode("ADD")
-        tex:SetPoint(unpack(p1))
-        tex:SetPoint(unpack(p2))
-        tex.horizontal, tex.fromInside = horizontal, fromInside
-        parts[#parts + 1] = tex
-        return tex
-    end
-    band({ "BOTTOMLEFT", f, "TOPLEFT", 0, 0 }, { "TOPRIGHT", f, "TOPRIGHT", 0, out }, false, false)      -- top
-    band({ "TOPLEFT", f, "BOTTOMLEFT", 0, 0 }, { "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, -out }, false, true) -- bottom
-    band({ "TOPRIGHT", f, "TOPLEFT", 0, 0 }, { "BOTTOMLEFT", f, "BOTTOMLEFT", -out, 0 }, true, false)    -- left
-    band({ "TOPLEFT", f, "TOPRIGHT", 0, 0 }, { "BOTTOMRIGHT", f, "BOTTOMRIGHT", out, 0 }, true, true)    -- right
-    return parts
-end
-
--- Colours a halo: each band fades from `a` at the frame's edge to nothing.
-function T.HaloColor(parts, r, g, b, a)
-    a = a or 1
-    for _, tex in ipairs(parts) do
-        local ok = false
-        -- the colour goes first: a vertex colour set after the gradient would replace it (a solid band)
-        tex:SetVertexColor(1, 1, 1, 1)
-        if tex.SetGradient and CreateColor then
-            local inner, outer = CreateColor(r, g, b, a * 0.6), CreateColor(r, g, b, 0)
-            local orient = tex.horizontal and "HORIZONTAL" or "VERTICAL"
-            -- HORIZONTAL goes left -> right, VERTICAL bottom -> top
-            local first, second
-            if tex.horizontal then
-                if tex.fromInside then first, second = inner, outer else first, second = outer, inner end
-            else
-                if tex.fromInside then first, second = outer, inner else first, second = inner, outer end
-            end
-            ok = pcall(tex.SetGradient, tex, orient, first, second)
-        end
-        if not ok then
-            tex:SetVertexColor(r, g, b, a * 0.25)
-        end
-    end
-end
-
 -- A colour gradient on a texture: "VERTICAL" goes from the bottom colour (c1) to the top one (c2), "HORIZONTAL" from
 -- left to right. Where the client can't, the texture gets the colour halfway between.
 function T.Gradient(tex, orient, c1, c2)
@@ -401,7 +308,10 @@ end
 
 -- The background of the quest tree and of the tables: the game's dark inset colour. Returns nil (no sigil) and the
 -- shade texture.
-function T.SigilBackground(f)
+-- `out`: how far the edge stands outside the frame (a scroll frame cuts its contents at its own border, so with
+-- the edge on it they would show over it).
+function T.SigilBackground(f, out)
+    out = out or 0
     local shade = f:CreateTexture(nil, "BACKGROUND", nil, -2)
     shade:SetAllPoints()
     shade:SetColorTexture(0.015, 0.015, 0.02, 0.82)
@@ -423,7 +333,8 @@ function T.SigilBackground(f)
     -- and the game's tooltip edge round it, over its contents (it takes no clicks)
     if f.GetFrameLevel then
         local edge = CreateFrame("Frame", nil, f, "BackdropTemplate")
-        edge:SetAllPoints()
+        edge:SetPoint("TOPLEFT", -out, out)
+        edge:SetPoint("BOTTOMRIGHT", out, -out)
         edge:SetFrameLevel(f:GetFrameLevel() + 8)
         if edge.SetBackdrop then
             edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
@@ -457,7 +368,6 @@ function T.MapBackdrop(f)
     local veil = clip:CreateTexture(nil, "OVERLAY", nil, 1)
     veil:SetAllPoints()
     veil:SetColorTexture(0.02, 0.015, 0.01, 0.30)
-    local edges = {}
     for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local e = clip:CreateTexture(nil, "OVERLAY", nil, 2)
         e:SetPoint(side)
@@ -468,7 +378,6 @@ function T.MapBackdrop(f)
             e:SetPoint("TOP") e:SetPoint("BOTTOM") e:SetWidth(80)
             T.Gradient(e, "HORIZONTAL", { 0, 0, 0, i == 3 and 0.65 or 0 }, { 0, 0, 0, i == 3 and 0 or 0.65 })
         end
-        edges[i] = e
     end
     clip:Hide()
     local layer -- the art layer shown: its size, to fit it to the area
@@ -564,10 +473,6 @@ function T.ApplyGoldBorder(f, size, out, layer)
     return f.goldBorder
 end
 
-function T.SetGoldBorderShown(f, on)
-    for _, e in ipairs(f.goldBorder or {}) do e:SetShown(on) end
-end
-
 -- Status icons: the game's own quest icons. "quest" (yellow !), "turnin" (yellow ?), "lock", "star".
 local STATUS = {
     quest = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon" },
@@ -601,18 +506,6 @@ function T.SetStatusIcon(tex, kind)
     tex:Show()
 end
 
-function T.StatusIconText(kind, size)
-    local s = STATUS[kind]
-    if not s then return "" end
-    for _, name in ipairs(s.atlas or {}) do
-        if hasAtlas(name) then return ("|A:%s:%d:%d|a"):format(name, size, size) end
-    end
-    if s.coords then
-        return ("|T%s:%d:%d:0:0:64:64:0:32:0:32|t"):format(s.file, size, size)
-    end
-    return ("|T%s:%d:%d|t"):format(s.file, size, size)
-end
-
 ---------------------------------------------------------------------------------------------------------- buttons
 
 -- One button for the whole addon (Emberwake 1.4.12): a dark bronze plate with the game's rounded tooltip edge in
@@ -643,6 +536,92 @@ end
 function T.EmberFill(tex, on, hover)
     local p = PLATES[on and "primary" or "ghost"]
     T.Gradient(tex, "VERTICAL", hover and p[3] or p[1], hover and p[4] or p[2])
+end
+
+-- The ground of a window's contents (the quest chains, the settings, the play time report, the hidden quests): dark stone instead of the
+-- template's grey, darker toward the edges, with a chiselled line round the inside. `top`: the height of the title
+-- strip, which stays the game's own.
+function T.WindowGround(body, top)
+    local base = body:CreateTexture(nil, "BACKGROUND", nil, -8)
+    base:SetPoint("TOPLEFT", 0, -(top or 0))
+    base:SetPoint("BOTTOMRIGHT")
+    base:SetColorTexture(0.035, 0.03, 0.024, 0.97)
+    local stone = body:CreateTexture(nil, "BACKGROUND", nil, -7)
+    stone:SetAllPoints(base)
+    if pcall(stone.SetTexture, stone, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
+        stone:SetHorizTile(true)
+        stone:SetVertTile(true)
+        stone:SetVertexColor(0.80, 0.66, 0.50)
+        stone:SetAlpha(0.22)
+    end
+    local function shade(p1, p2, w, h, orient, inFirst)
+        local t = body:CreateTexture(nil, "BACKGROUND", nil, -6)
+        t:SetPoint(p1, base, p1)
+        t:SetPoint(p2, base, p2)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+        local dark, clear = { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 }
+        if inFirst then T.Gradient(t, orient, dark, clear) else T.Gradient(t, orient, clear, dark) end
+    end
+    shade("TOPLEFT", "BOTTOMLEFT", 46, nil, "HORIZONTAL", true)
+    shade("TOPRIGHT", "BOTTOMRIGHT", 46, nil, "HORIZONTAL", false)
+    shade("BOTTOMLEFT", "BOTTOMRIGHT", nil, 40, "VERTICAL", true)
+    -- the chiselled line: dark, with a faint bronze light just inside it
+    local function line(inset, r, g, b, a)
+        for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+            local t = body:CreateTexture(nil, "BORDER", nil, -7)
+            t:SetColorTexture(r, g, b, a)
+            if side == "TOP" or side == "BOTTOM" then
+                t:SetPoint(side .. "LEFT", base, side .. "LEFT", inset, side == "TOP" and -inset or inset)
+                t:SetPoint(side .. "RIGHT", base, side .. "RIGHT", -inset, side == "TOP" and -inset or inset)
+                t:SetHeight(1)
+            else
+                t:SetPoint("TOP" .. side, base, "TOP" .. side, side == "LEFT" and inset or -inset, -inset)
+                t:SetPoint("BOTTOM" .. side, base, "BOTTOM" .. side, side == "LEFT" and inset or -inset, inset)
+                t:SetWidth(1)
+            end
+        end
+    end
+    line(3, 0, 0, 0, 0.85)
+    line(4, 0.66, 0.53, 0.32, 0.22)
+    return base
+end
+
+-- A check box (made from UICheckButtonTemplate) on the same dark bronze plate as the buttons: a square box with a
+-- bronze edge, gold under the mouse, and the game's own gold check. `size`: the box (the check comes out a bit over it).
+function T.StyleCheck(cb, size)
+    size = size or 18
+    cb:SetSize(size, size)
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
+        local t = cb[get] and cb[get](cb)
+        if type(t) == "table" and t.SetAlpha then t:SetAlpha(0) end
+    end
+    local edge = cb:CreateTexture(nil, "BACKGROUND", nil, 1)
+    edge:SetAllPoints()
+    local fill = cb:CreateTexture(nil, "BACKGROUND", nil, 2)
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    T.Gradient(fill, "VERTICAL", { 0.05, 0.04, 0.03, 1 }, { 0.15, 0.12, 0.08, 1 })
+    for _, get in ipairs({ "GetCheckedTexture", "GetDisabledCheckedTexture" }) do
+        local t = cb[get] and cb[get](cb)
+        if type(t) == "table" and t.ClearAllPoints then
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", 0, 0)
+            t:SetSize(size + 8, size + 8)
+        end
+    end
+    local function paint()
+        if cb.IsEnabled and cb:IsEnabled() == false then edge:SetColorTexture(0.30, 0.30, 0.30, 1)
+        elseif cb.ewHover then edge:SetColorTexture(T.rgba("gold"))
+        else edge:SetColorTexture(unpack(T.BRONZE)) end
+    end
+    cb:HookScript("OnEnter", function() cb.ewHover = true paint() end)
+    cb:HookScript("OnLeave", function() cb.ewHover = false paint() end)
+    cb:HookScript("OnEnable", paint)
+    cb:HookScript("OnDisable", paint)
+    paint()
+    cb.ewBox = edge
+    return cb
 end
 
 local function paintButton(b)
@@ -741,7 +720,6 @@ end
 
 function T.CreateGoldButton(parent, text, w, h, icon) return nativeButton(parent, text, w, h, icon) end
 function T.CreateGhostButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "ghost", icon) end
-function T.CreateDangerButton(parent, text, w, h, icon) return flatButton(parent, text, w, h, "danger", icon) end
 -- turns a button into another of the three looks
 function T.SetButtonStyle(b, style)
     b.themeStyle = style
@@ -835,6 +813,7 @@ local GLYPHS = {
     collapseLeft = { { -1, 6, -7, 0 }, { -7, 0, -1, -6 }, { 6, 6, 0, 0 }, { 0, 0, 6, -6 } },
     expandRight = { { 1, 6, 7, 0 }, { 7, 0, 1, -6 }, { -6, 6, 0, 0 }, { 0, 0, -6, -6 } },
     chevronDown = { { -4, 2, 0, -2 }, { 0, -2, 4, 2 } },
+    chevronUp = { { -4, -2, 0, 2 }, { 0, 2, 4, -2 } },
     -- (1.4.12) full screen: four corner brackets pointing out; back: the same brackets pointing in
     expand = { { -5, 5, -2, 5 }, { -5, 5, -5, 2 }, { 5, 5, 2, 5 }, { 5, 5, 5, 2 },
         { -5, -5, -2, -5 }, { -5, -5, -5, -2 }, { 5, -5, 2, -5 }, { 5, -5, 5, -2 } },
@@ -919,6 +898,7 @@ SHAPES.close = { { 0, 0, 13, 2, math.pi / 4 }, { 0, 0, 13, 2, -math.pi / 4 } }
 do
     local q = math.pi / 4
     SHAPES.chevronDown = { { -2, -0.5, 6, 2, -q }, { 2, -0.5, 6, 2, q } }
+    SHAPES.chevronUp = { { -2, 0.5, 6, 2, q }, { 2, 0.5, 6, 2, -q } }
     SHAPES.chevronRight = { { 0.5, 2, 6, 2, -q }, { 0.5, -2, 6, 2, q } }
     SHAPES.chevronLeft = { { -0.5, 2, 6, 2, q }, { -0.5, -2, 6, 2, -q } }
 end
@@ -926,7 +906,8 @@ T.SHAPES = SHAPES
 
 function T.SetShape(b, kind)
     b.shapeBars = b.shapeBars or {}
-    local bars = SHAPES[kind] or {}
+    local fitted = b.fitBars and b.fitBars[kind] -- (T.FitTool: measured in whole screen pixels)
+    local bars = fitted or SHAPES[kind] or {}
     local n = 0
     for _, layer in ipairs({ "shadow", "main" }) do
         for _, r in ipairs(bars) do
@@ -939,10 +920,11 @@ function T.SetShape(b, kind)
             t:SetDrawLayer("OVERLAY", layer == "main" and 2 or 1)
             t:ClearAllPoints()
             local dx, dy = 0, 0
-            if layer == "shadow" then dx, dy = 1, -1 end
-            local k = b.shapeScale or 1
+            if layer == "shadow" then dx, dy = fitted and fitted.px or 1, -(fitted and fitted.px or 1) end
+            local k = fitted and 1 or b.shapeScale or 1
             t:SetPoint("CENTER", b, b.glyphAnchor or "CENTER", r[1] * k + dx + (b.glyphX or 0), r[2] * k + dy + (b.glyphY or 0))
-            t:SetSize(math.max(1.5, r[3] * k), math.max(1.5, r[4] * k))
+            local least = fitted and 0 or 1.5
+            t:SetSize(math.max(least, r[3] * k), math.max(least, r[4] * k))
             if t.SetRotation then pcall(t.SetRotation, t, r[5] or 0) end
             if t.SetSnapToPixelGrid then pcall(t.SetSnapToPixelGrid, t, true) end
             t.isShadow = layer == "shadow"
@@ -975,7 +957,7 @@ end
 -- the arrows: the small refined arrow of the game's own drop-down buttons, turned to point the way; where the
 -- client hasn't got it, a small crisp chevron
 local ARROW_ATLAS = "common-dropdown-c-button-hover-arrow"
-local ARROW_TURN = { chevronDown = 0, chevronRight = math.pi / 2, chevronLeft = -math.pi / 2 }
+local ARROW_TURN = { chevronDown = 0, chevronUp = math.pi, chevronRight = math.pi / 2, chevronLeft = -math.pi / 2 }
 local arrowOK
 local function arrowUsable(glyph)
     if not ARROW_TURN[glyph] then return false end
@@ -1014,6 +996,41 @@ function T.SetGlyph(b, glyph, anchor, ox, oy, color)
     end
 end
 T.SetIcon = T.SetGlyph
+
+-- (1.5.54) A small square button and the picture in it, both measured in whole screen pixels, with as many pixels
+-- free on the left as on the right and above as below. (In interface units a button can come out 25 pixels wide with a
+-- picture of 18 in it, which then sits a pixel to one side.)
+-- `icon`: its texture, `iconSize` wide as seen; `shadow`: the part of that its art adds as a shadow at the right and
+-- bottom. Without an icon: the drawn "minimize" line and "restore" box. Done again when the window's scale changes.
+function T.FitTool(b, size, icon, iconSize, shadow)
+    local ok, k = pcall(function() -- screen pixels in one unit of this button
+        local _, high = GetPhysicalScreenSize()
+        return high / 768 * b:GetEffectiveScale()
+    end)
+    if not ok or type(k) ~= "number" or k <= 0 then return end
+    local n = math.floor(size * k + 0.5)
+    local function pixels(units) -- the nearest whole number that leaves the same on both sides
+        local v = math.floor(units * k + 0.5)
+        if (n - v) % 2 ~= 0 then v = v + (v <= units * k and 1 or -1) end
+        return math.max(1, v)
+    end
+    b:SetSize(n / k, n / k)
+    if icon then
+        local v = pixels(iconSize)
+        local f = v + math.floor(v * (shadow or 0) + 0.5)
+        icon:ClearAllPoints()
+        icon:SetPoint("TOPLEFT", (n - v) / 2 / k, -(n - v) / 2 / k)
+        icon:SetSize(f / k, f / k)
+    else
+        local w, t = pixels(13) / k, pixels(2) / k
+        local e = (w - t) / 2
+        b.fitBars = {
+            minimize = { { 0, 0, w, t }, px = 1 / k },
+            restore = { { 0, e, w, t }, { 0, -e, w, t }, { -e, 0, t, w }, { e, 0, t, w }, px = 1 / k },
+        }
+        if b.glyph then T.SetGlyph(b, b.glyph) end
+    end
+end
 
 -- (1.4.12) The arrow of a drop-down button (Filters, units): the same crisp gold chevron as the window's plus and
 -- minus icons, centred in a small compartment at the button's right end, set off from the label by a thin bronze
@@ -1069,6 +1086,7 @@ function T.CreateToolButton(parent, glyph, size, tip, path)
         local okID, id = pcall(function() return GetFileIDFromPath and GetFileIDFromPath(path) end)
         fileOK = okID and id ~= nil
     end
+    b.atlas = atlas
     if atlas or fileOK then
         local inner = (size or 24) - ((type(path) == "table" and path.inset) or 8)
         b.icon = b:CreateTexture(nil, "ARTWORK")

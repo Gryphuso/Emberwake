@@ -19,6 +19,8 @@ local KEEP_DONE, KEEP_DEATHS, KEEP_GAPS, KEEP_SESSIONS, KEEP_RUNS, KEEP_DAYS = 4
 local function pass(ok, ...) if ok then return ... end end
 local function try(fn, ...) if type(fn) ~= "function" then return end return pass(pcall(fn, ...)) end
 local function clean(v) if type(issecretvalue) == "function" and issecretvalue(v) then return nil end return v end
+-- errors go into Emberwake's error log (/emberwake report)
+local function guard(fn) return EW and EW.Protect and EW.Protect("play time", fn) or function(...) pcall(fn, ...) end end
 local function num(v) v = clean(v) if type(v) == "number" then return v end end
 local function yes(v) v = clean(v) return v and true or false end
 local function str(v) v = clean(v) if type(v) == "string" and v ~= "" then return v end end
@@ -52,8 +54,6 @@ local CATS = {
     { "idle", "Idle (doing nothing)" },
     { "afk", "AFK" },
 }
-local CAT_NAME = {}
-for _, c in ipairs(CATS) do CAT_NAME[c[1]] = c[2] end
 ns.CATS = CATS
 
 -- time that needs no keys or mouse (never turned into idle)
@@ -75,6 +75,14 @@ local WINDOW_EVENTS = {
 }
 local WINDOW_ORDER = { "loot", "vendor", "bank", "mail", "ah", "trainer", "craft", "npc" }
 
+-- the same windows by the game's own numbers (Enum.PlayerInteractionType), for its general "window closed" event
+local INTERACTION = { [3] = "npc", [4] = "npc", [5] = "vendor", [6] = "npc", [7] = "trainer", [8] = "bank", [17] = "mail", [21] = "ah" }
+-- the game's frames for them, to see that one is gone
+local WINDOW_FRAMES = { vendor = { "MerchantFrame" }, bank = { "BankFrame" }, mail = { "MailFrame" },
+    ah = { "AuctionHouseFrame", "AuctionFrame" }, trainer = { "ClassTrainerFrame" },
+    npc = { "GossipFrame", "QuestFrame", "TaxiFrame", "FlightMapFrame" } }
+local WINDOW_REACH = 15        -- yards: further from where it opened, an NPC's or mailbox's window can't be open
+
 local GATHER = { ["fishing"] = true, ["herb gathering"] = true, ["mining"] = true, ["skinning"] = true,
                  ["herbalism"] = true, ["disenchant"] = true, ["opening"] = true, ["pick lock"] = true }
 local EAT = { ["drink"] = true, ["food"] = true, ["refreshment"] = true, ["food & drink"] = true }
@@ -85,7 +93,7 @@ local db, char, sess, day             -- saved tables
 local S = {
     last = nil, lastInput = 0, cursorX = nil, cursorY = nil, facing = nil, posX = nil, posY = nil,
     pending = {}, pendingSecs = 0, idleRun = false, gap = nil,
-    open = {}, eatUntil = 0, gatherUntil = 0, castUntil = 0, inCombat = false, fightStart = nil,
+    open = {}, openInfo = {}, eatUntil = 0, gatherUntil = 0, castUntil = 0, inCombat = false, fightStart = nil,
     zone = nil, lastXP = nil, lastMax = nil, lastMoney = nil, wasResting = nil, death = nil, run = nil,
     removed = {}, ticks = 0, lastAct = 0, wAnchor = nil, wStart = 0, wLedger = {}, wanderRun = false, wgap = nil,
 }
@@ -223,12 +231,45 @@ end
 
 local function shown(frame) return type(frame) == "table" and yes(try(frame.IsShown, frame)) end
 
+local function position()
+    local y, x, _, inst = try(UnitPosition, "player")
+    y, x = num(y), num(x)
+    if x and y then return x, y, num(inst) or 0 end
+end
+
+local function setOpen(w, on)
+    S.open[w] = on or nil
+    if not on then S.openInfo[w] = nil return end
+    if S.openInfo[w] then return end        -- (the next page of the same talk)
+    local x, y, inst = position()
+    S.openInfo[w] = { x = x, y = y, inst = inst }
+end
+
+-- (1.5.52) The game's "closed" event can be missed; the time after it then all counted as mailbox (vendor, ...).
+-- So a window also counts as closed when the game's own frame for it was seen and is gone, or when you are away
+-- from where it opened.
+local function stillOpen(w)
+    if not S.open[w] then return false end
+    local info, frames = S.openInfo[w], WINDOW_FRAMES[w]
+    if not (info and frames) then return true end
+    local onShow = false
+    for _, name in ipairs(frames) do if shown(_G[name]) then onShow = true end end
+    if onShow then info.seen = true end
+    local gone = info.seen and not onShow
+    if not gone and info.x then
+        local x, y, inst = position()
+        if x and (inst ~= info.inst or math.sqrt((x - info.x) ^ 2 + (y - info.y) ^ 2) > WINDOW_REACH) then gone = true end
+    end
+    if gone then setOpen(w, nil) end
+    return not gone
+end
+
 local function classify(t)
     if yes(try(UnitIsAFK, "player")) then return "afk" end
     if yes(try(UnitOnTaxi, "player")) then return "flight" end
     if yes(try(UnitIsDeadOrGhost, "player")) then return "dead" end
     if S.inCombat or yes(try(UnitAffectingCombat, "player")) then return "combat" end
-    for _, k in ipairs(WINDOW_ORDER) do if S.open[k] then return k end end
+    for _, k in ipairs(WINDOW_ORDER) do if stillOpen(k) then return k end end
     if S.gatherUntil > t then return "gather" end
     local mov = moving()
     local _, itype = try(IsInInstance)
@@ -438,12 +479,6 @@ ns.initDB = initDB
 local NO_WANDER = { combat = true, flight = true, dead = true, gather = true, craft = true, loading = true, afk = true,
     loot = true, vendor = true, bank = true, mail = true, ah = true, trainer = true, npc = true, map = true }
 
-local function position()
-    local y, x, _, inst = try(UnitPosition, "player")
-    y, x = num(y), num(x)
-    if x and y then return x, y, num(inst) or 0 end
-end
-
 local function endWander()
     if S.wanderRun and S.wgap and S.wgap.secs >= GAP_MIN then
         char.gaps[#char.gaps + 1] = S.wgap
@@ -535,7 +570,8 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "
     "QUEST_LOG_UPDATE", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT", "PLAYER_TARGET_CHANGED",
     "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_GUILD",
-    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_RAID", "BAG_UPDATE_DELAYED" }) do reg(e) end
+    "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL", "CHAT_MSG_RAID", "BAG_UPDATE_DELAYED",
+    "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }) do reg(e) end
 for e in pairs(WINDOW_EVENTS) do reg(e) end
 
 local function spellName(id)
@@ -572,7 +608,7 @@ local MINE_CHAT = { CHAT_MSG_SAY = true, CHAT_MSG_YELL = true, CHAT_MSG_PARTY = 
 -- events that happen without the player doing anything
 local NOT_INPUT = { QUEST_LOG_UPDATE = true, BAG_UPDATE_DELAYED = true, PLAYER_XP_UPDATE = true, PLAYER_MONEY = true,
     QUEST_REMOVED = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true,
-    PLAYER_LEVEL_UP = true, PLAYER_DEAD = true }
+    PLAYER_LEVEL_UP = true, PLAYER_DEAD = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true }
 
 local function isInput(event, a1, guid)
     if NOT_INPUT[event] then return false end
@@ -585,7 +621,7 @@ local function isInput(event, a1, guid)
     return true
 end
 
-f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
+f:SetScript("OnEvent", guard(function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
     if event == "PLAYER_LOGIN" then
         initDB()
         S.zone = zoneName()
@@ -596,7 +632,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
         S.lastInput = now()
         scanLog()
         checkDungeon()
-        if C_Timer and C_Timer.NewTicker then ns.ticker = C_Timer.NewTicker(1, function() pcall(tick) end) end
+        if C_Timer and C_Timer.NewTicker then ns.ticker = C_Timer.NewTicker(1, guard(tick)) end
         return
     end
     if not char then return end
@@ -607,10 +643,10 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
     if event == "PLAYER_LOGOUT" then
         flushPending(S.pendingSecs >= idleAfter()); endIdle(); endWander()
         sess.last = wall()
-        pcall(function() db.lastReport = ns.PlainReport() end)
+        guard(function() db.lastReport = ns.PlainReport() end)()
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
         onZone()
-        if event == "PLAYER_ENTERING_WORLD" then S.open = {} end
+        if event == "PLAYER_ENTERING_WORLD" then S.open, S.openInfo = {}, {} end
     elseif event == "PLAYER_REGEN_DISABLED" then
         S.inCombat = true; S.fightStart = char.clock
         bump("fights", 1)
@@ -645,7 +681,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
             S.removed[id] = true
             -- turned in or abandoned? QUEST_TURNED_IN may come just after this
             local function later() if S.removed[id] then S.removed[id] = nil; finishQuest(id, true) end end
-            if C_Timer and C_Timer.After then C_Timer.After(2, function() pcall(later) end) else later() end
+            if C_Timer and C_Timer.After then C_Timer.After(2, guard(later)) else later() end
         end
     elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
         if a1 == "player" then
@@ -663,9 +699,12 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, a6, a7, a8, a9, a1
         end
     elseif WINDOW_EVENTS[event] then
         local w = WINDOW_EVENTS[event]
-        S.open[w[1]] = w[2] or nil
+        setOpen(w[1], w[2])
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local w = INTERACTION[num(a1) or -1]
+        if w then setOpen(w, nil) end
     end
-end)
+end))
 
 ---------------------------------------------------------------------------------------------------
 -- report
@@ -790,18 +829,20 @@ local function insights(b, from)
     for _, q in ipairs(since(char.done, from, "dw")) do
         if q.ab then abandoned[#abandoned + 1] = q elseif not q.part then quests[#quests + 1] = q end
     end
-    local backSum, backN = 0, 0
+    -- (1.5.52) A quest's wait isn't time lost: you play on, often with more finished quests in the log. So the waits
+    -- are never added up (that gave more hours than were played), and these two notes come last.
+    local waits = {}
     for _, q in ipairs(quests) do
-        if q.c and q.d and q.d > q.c then backSum = backSum + (q.d - q.c); backN = backN + 1 end
+        if q.c and q.d and q.d > q.c then waits[#waits + 1] = q.d - q.c end
     end
-    if backN > 0 then
-        note(backSum, string.format("Going back to hand in: on average %s between finishing a quest's objectives and handing it in (%s in total over %d quest(s)). Several quests in the same spot before going back saves trips.",
-            col(WHITE, fmt(backSum / backN)), fmt(backSum), backN))
+    if #waits > 0 then
+        note(0.2, string.format("Handing in: a typical quest waited %s between finishing its objectives and handing it in (%d quest(s)). You played on in that time, so it isn't time lost.",
+            col(WHITE, fmt(median(waits))), #waits))
     end
     if #abandoned > 0 then
-        local held = 0
-        for _, q in ipairs(abandoned) do held = held + ((q.d or 0) - (q.a or 0)) end
-        note(math.min(held, 1800), string.format("Abandoned quests: %d, carried for %s in total before you dropped them.", #abandoned, fmt(held)))
+        local held = {}
+        for _, q in ipairs(abandoned) do held[#held + 1] = (q.d or 0) - (q.a or 0) end
+        note(0.1, string.format("Abandoned quests: %d, typically dropped after %s in your log.", #abandoned, fmt(median(held))))
     end
 
     local foot, mount, fly = cat(b, "walk"), cat(b, "ride"), cat(b, "flight")
@@ -1031,72 +1072,343 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- window
-local win
-local function showReport(p)
-    if not win then
-        win = CreateFrame("Frame", "EmberwakePlayTimeFrame", UIParent)
-        win:SetSize(660, 540)
-        win:SetPoint("CENTER")
-        win:SetFrameStrata("DIALOG")
-        win:SetMovable(true); win:EnableMouse(true)
-        win:RegisterForDrag("LeftButton")
-        win:SetScript("OnDragStart", win.StartMoving)
-        win:SetScript("OnDragStop", win.StopMovingOrSizing)
-        win:SetClampedToScreen(true)
-        local bg = win:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints(); bg:SetColorTexture(0.05, 0.05, 0.07, 0.94)
-        local edge = win:CreateTexture(nil, "BORDER")
-        edge:SetPoint("TOPLEFT", 0, 0); edge:SetPoint("TOPRIGHT", 0, 0); edge:SetHeight(2)
-        edge:SetColorTexture(1, 0.6, 0.2, 0.9)
-        local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        title:SetPoint("TOPLEFT", 14, -12)
-        title:SetText("Emberwake: where your play time goes")
-        local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-        close:SetPoint("TOPRIGHT", -2, -2)
-        win.tabs = {}
-        local x = 14
+local function thousands(n) return (tostring(math.floor(n)):reverse():gsub("(%d%d%d)(%d)", "%1,%2"):gsub("(%d%d%d)(%d)", "%1,%2"):reverse()) end
+
+-- What the window shows, as data: the same figures as ns.Report, cut into tiles, bars and tables.
+--   { tiles = { { figure, words }, ... }, note = text or nil, sections = { { title =, kind =, ... }, ... } }
+--   kind "bars":  rows = { { name, time, length (0-1, the biggest is 1), share as text, bad }, ... }
+--   kind "facts": rows = { { what, text }, ... }
+--   kind "table": columns = { { heading, x, width, align }, ... }, rows = { { text, ... }, ... }
+--   kind "text":  text
+function ns.Page(p)
+    if not char then return { tiles = {}, sections = {}, note = "Play time tracking starts when you log in." } end
+    local b, from = period(p)
+    local total = b.secs or 0
+    local away = cat(b, "idle") + cat(b, "afk")
+    local busy = total - away
+    local xph = busy > 0 and math.floor((b.xp or 0) * 3600 / busy + 0.5) or 0
+    local page = { sections = {} }
+    local function add(section) page.sections[#page.sections + 1] = section end
+    local gold = (b.gin or 0) - (b.gout or 0)
+    page.tiles = {
+        { fmt(total), "Played" },
+        { pct(busy, total), "Active" },
+        { thousands(xph), "XP an hour" },
+        { tostring(b.q or 0), "Quests done" },
+        { tostring(b.deaths or 0), (b.deaths or 0) == 1 and "Death" or "Deaths" },
+        { (gold < 0 and "-" or "+") .. money(math.abs(gold)), "Gold" },
+    }
+    local note = {}
+    local allBusy = char.total.secs - cat(char.total, "idle") - cat(char.total, "afk")
+    if p ~= "all" and allBusy > 600 and busy > 300 and busy < allBusy * 0.9 then
+        local avg = (char.total.xp or 0) * 3600 / allBusy
+        if avg > 0 then
+            note[#note + 1] = string.format("%s of your usual pace (%d XP an hour).", col(xph >= avg and GREEN or RED, pct(xph, avg)), math.floor(avg + 0.5))
+        end
+    end
+    note[#note + 1] = string.format("%d fights, %s on average.", b.fights or 0, fmt((b.fights or 0) > 0 and (b.fsecs or 0) / b.fights or 0))
+    if S.pendingSecs > 0 then note[#note + 1] = "The last " .. fmt(S.pendingSecs) .. " without input are not counted yet." end
+    page.note = table.concat(note, "  ")
+
+    local rows = {}
+    for _, c in ipairs(CATS) do
+        local v = cat(b, c[1])
+        if v > 0 then rows[#rows + 1] = { c[2], fmt(v), v, v * 200 < total and "<1%" or pct(v, total), c[1] == "idle" or c[1] == "afk" or c[1] == "dead", v = v } end
+    end
+    table.sort(rows, function(x, y) return x.v > y.v end)
+    for i = #rows, 1, -1 do rows[i][3] = rows[i].v / rows[1].v end
+    add({ title = "Where your time goes", kind = "bars", rows = rows, empty = "Nothing recorded yet." })
+
+    local found, quests, abandoned = insights(b, from)
+    rows = {}
+    for i, x in ipairs(found) do
+        local what, text = x[2]:match("^([^:]-):%s*(.+)$")
+        rows[i] = { what or "", (text or x[2]):gsub("^%l", string.upper) }
+    end
+    add({ title = "What slows you down, biggest first", kind = "facts", rows = rows, empty = "Not enough play recorded yet." })
+
+    local slow, med = slowQuests(quests)
+    if #quests == 0 then
+        add({ title = "Quests", kind = "text",
+            text = "No quests accepted and handed in during this time yet. (Quests already in your log when tracking started are left out.)" })
+    else
+        local work, back, n = 0, 0, 0
+        for _, q in ipairs(quests) do if q.c then work = work + (q.c - q.a); back = back + (q.d - q.c); n = n + 1 end end
+        add({ title = "Quests", kind = "facts", rows = {
+            { "Typical quest", string.format("%s from accepting to handing in (%d quests).", fmt(med), #quests) },
+            { "On average", string.format("%s for the objectives, then %s until you handed in.", fmt(n > 0 and work / n or 0), fmt(n > 0 and back / n or 0)) },
+        } })
+        if #slow > 0 then
+            local pool = {}
+            for _, q in ipairs(char.done) do if not q.ab then pool[#pool + 1] = q end end
+            for _, q in pairs(char.active) do if q.c then pool[#pool + 1] = q end end
+            rows = {}
+            for i = 1, math.min(#slow, 10) do
+                local q = slow[i]
+                local why = whySlow(q, pool):gsub("^%s*Of the [^:]*: ", ""):gsub("^%s+", ""):gsub("^%l", string.upper)
+                rows[i] = { (q.ql and ("[" .. q.ql .. "] ") or "") .. (q.t or "?"), fmt(q.d - q.a), why }
+            end
+            add({ title = "Slowest quests (more than twice the typical one)", kind = "table", rows = rows,
+                columns = { { "Quest", 0, 220 }, { "Time", 226, 66, "RIGHT" }, { "Where the time went", 308, 332 } } })
+        end
+        rows = {}
+        for i = #quests, math.max(1, #quests - 7), -1 do
+            local q = quests[i]
+            rows[#rows + 1] = { (q.ql and ("[" .. q.ql .. "] ") or "") .. (q.t or "?"), fmt(q.d - q.a), q.xp and q.xp > 0 and thousands(q.xp) or "-" }
+        end
+        add({ title = "Last quests handed in", kind = "table", rows = rows,
+            columns = { { "Quest", 0, 340 }, { "Time", 346, 90, "RIGHT" }, { "XP", 446, 80, "RIGHT" } } })
+    end
+    if #abandoned > 0 then
+        local names = {}
+        for i = math.max(1, #abandoned - 4), #abandoned do names[#names + 1] = abandoned[i].t end
+        add({ title = "Abandoned", kind = "text", text = table.concat(names, ", ") })
+    end
+
+    local list = since(char.deaths, from)
+    if #list > 0 then
+        rows = {}
+        for i = #list, math.max(1, #list - 7), -1 do
+            local d = list[i]
+            rows[#rows + 1] = { clock(d.w), d.inst or d.z or "?", tostring(d.l or "?"), d.by or "-", d.dur and fmt(d.dur) or "still dead" }
+        end
+        add({ title = "Deaths", kind = "table", rows = rows,
+            columns = { { "When", 0, 100 }, { "Where", 106, 180 }, { "Level", 290, 46, "RIGHT" }, { "Fighting", 352, 180 }, { "Back up after", 540, 100, "RIGHT" } } })
+    end
+    list = since(char.runs, from)
+    if #list > 0 then
+        rows = {}
+        for i = #list, math.max(1, #list - 5), -1 do
+            local r = list[i]
+            rows[#rows + 1] = { r.n or "?", clock(r.w), fmt(r.secs), fmt(r.f), fmt(r.i), tostring(r.deaths or 0) }
+        end
+        add({ title = "Dungeons", kind = "table", rows = rows,
+            columns = { { "Dungeon", 0, 200 }, { "When", 206, 100 }, { "Time", 310, 76, "RIGHT" }, { "Fighting", 392, 80, "RIGHT" }, { "Idle", 478, 76, "RIGHT" }, { "Deaths", 560, 80, "RIGHT" } } })
+    end
+
+    local lv, longest = {}, 1
+    for l, r in pairs(char.levels) do
+        if type(r) == "table" and char.levels[l + 1] and not r.seen then lv[#lv + 1] = l end
+    end
+    table.sort(lv)
+    rows = {}
+    for i = math.max(1, #lv - 9), #lv do longest = math.max(longest, char.levels[lv[i] + 1].c - char.levels[lv[i]].c) end
+    for i = math.max(1, #lv - 9), #lv do
+        local secs = char.levels[lv[i] + 1].c - char.levels[lv[i]].c
+        rows[#rows + 1] = { ("Level %d to %d"):format(lv[i], lv[i] + 1), fmt(secs), secs / longest, "" }
+    end
+    if #rows > 0 then add({ title = "Time per level", kind = "bars", rows = rows }) end
+
+    if p ~= "session" then
+        local zs = {}
+        for z, r in pairs(char.zones) do if r.secs > 0 then zs[#zs + 1] = z end end
+        table.sort(zs, function(x, y) return char.zones[x].secs > char.zones[y].secs end)
+        rows = {}
+        for i = 1, math.min(#zs, 10) do
+            local r = char.zones[zs[i]]
+            rows[i] = { zs[i], fmt(r.secs), pct(r.idle, r.secs), tostring(r.deaths or 0), tostring(r.entries or 0) }
+        end
+        if #rows > 0 then
+            add({ title = "Zones, over all time", kind = "table", rows = rows,
+                columns = { { "Zone", 0, 240 }, { "Time", 246, 90, "RIGHT" }, { "Idle", 346, 80, "RIGHT" }, { "Deaths", 436, 90, "RIGHT" }, { "Visits", 536, 104, "RIGHT" } } })
+        end
+        local keys = {}
+        for k in pairs(char.days) do keys[#keys + 1] = k end
+        table.sort(keys)
+        rows = {}
+        for i = #keys, math.max(1, #keys - 6), -1 do
+            local d = char.days[keys[i]]
+            local act = d.secs - cat(d, "idle") - cat(d, "afk")
+            rows[#rows + 1] = { keys[i], fmt(d.secs), pct(d.secs - act, d.secs), thousands(act > 0 and d.xp * 3600 / act + 0.5 or 0),
+                tostring(d.q or 0), tostring(d.deaths or 0) }
+        end
+        add({ title = "Days", kind = "table", rows = rows,
+            columns = { { "Day", 0, 120 }, { "Played", 126, 100, "RIGHT" }, { "Idle", 236, 80, "RIGHT" }, { "XP an hour", 326, 100, "RIGHT" }, { "Quests", 436, 90, "RIGHT" }, { "Deaths", 536, 104, "RIGHT" } } })
+    end
+    add({ title = "What counts as idle", kind = "text", text = string.format("No movement, mouse or keys for %s, or walking around within %d yards for %s "
+        .. "without doing anything. Taxi, fights, casting and loading never count. You can change this in Emberwake's settings, on the Play time page. Tracking since %s.",
+        fmt(idleAfter()), WANDER_RADIUS, fmt(wanderAfter()), clock(char.since or 0)) })
+    return page
+end
+
+local showReport
+do
+    local W, H, INNER = 730, 620, 646
+    local win
+    local pool = {}                    -- texts and bars, made once and used again at every update
+    local used = {}
+    local function piece(kind)
+        used[kind] = (used[kind] or 0) + 1
+        local list = pool[kind] or {}
+        pool[kind] = list
+        local o = list[used[kind]]
+        if not o then
+            if kind == "text" then
+                o = win.child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+                o:SetJustifyV("TOP")
+            else
+                o = win.child:CreateTexture(nil, kind == "fill" and "ARTWORK" or "BACKGROUND")
+            end
+            list[used[kind]] = o
+        end
+        o:ClearAllPoints()
+        o:Show()
+        return o
+    end
+    -- a text at x, y (down from the top), `w` wide; returns how high it came out
+    local function put(s, x, y, w, color, align, wrap, size)
+        local fs = piece("text")
+        fs:SetFontObject(size == "big" and "GameFontNormalLarge" or size == "small" and "GameFontHighlightSmall" or "GameFontHighlight")
+        fs:SetJustifyH(align or "LEFT")
+        fs:SetWordWrap(wrap and true or false)
+        fs:SetPoint("TOPLEFT", x, -y)
+        fs:SetWidth(w)
+        fs:SetTextColor(color[1], color[2], color[3])
+        fs:SetText(s)
+        return num(try(fs.GetStringHeight, fs)) or 12
+    end
+    local function box(kind, x, y, w, h, r, g, b, a)
+        local t = piece(kind)
+        t:SetPoint("TOPLEFT", x, -y)
+        t:SetSize(math.max(w, 1), h)
+        t:SetColorTexture(r, g, b, a or 1)
+        return t
+    end
+    local YELLOW, LIGHT, DIM = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.62, 0.62, 0.62 }
+    local ROW = 21
+
+    local DRAW = {}
+    function DRAW.bars(s, y)
+        for _, r in ipairs(s.rows) do
+            put(r[1], 0, y + 4, 246, LIGHT)
+            box("track", 252, y + 5, 250, 10, 0, 0, 0, 0.55)
+            if r[5] then box("fill", 252, y + 5, 250 * r[3], 10, 0.72, 0.20, 0.12) else box("fill", 252, y + 5, 250 * r[3], 10, 0.80, 0.56, 0.18) end
+            put(r[2], 508, y + 4, 84, LIGHT, "RIGHT")
+            put(r[4], 596, y + 4, 44, DIM, "RIGHT")
+            y = y + ROW
+        end
+        return y
+    end
+    function DRAW.facts(s, y)
+        for _, r in ipairs(s.rows) do
+            local h = math.max(put(r[1], 0, y + 3, 176, YELLOW, nil, true), put(r[2], 190, y + 3, 450, LIGHT, nil, true))
+            y = y + h + 9
+        end
+        return y
+    end
+    function DRAW.table(s, y)
+        for _, c in ipairs(s.columns) do put(c[1], c[2], y + 3, c[3], DIM, c[4], false, "small") end
+        y = y + 18
+        for i, r in ipairs(s.rows) do
+            local h = 12
+            local band = i % 2 == 1 and piece("band")
+            for k, c in ipairs(s.columns) do
+                h = math.max(h, put(r[k] or "", c[2], y + 4, c[3], LIGHT, c[4], k == #s.columns and not c[4]))
+            end
+            if band then
+                band:SetPoint("TOPLEFT", -6, -y)
+                band:SetSize(INNER, h + 9)
+                band:SetColorTexture(1, 0.80, 0.35, 0.045)
+            end
+            y = y + h + 9
+        end
+        return y
+    end
+    function DRAW.text(s, y) return y + put(s.text, 0, y + 3, 640, s.dim and DIM or LIGHT, nil, true) + 8 end
+
+    local function build()
+        local O = EW and EW.Options
+        local T = EW and EW.Chains and EW.Chains.Theme
+        if O and O.Window then
+            win = O.Window("EmberwakePlayTimeFrame", "Emberwake: Play Time", W, H, "Interface\\Icons\\INV_Misc_PocketWatch_01")
+        else
+            win = CreateFrame("Frame", "EmberwakePlayTimeFrame", UIParent)
+            win:SetSize(W, H)
+            win:SetPoint("CENTER")
+        end
+        local body = type(win.body) == "table" and win.body or win
+        win.tabs, win.tiles = {}, {}
+        local x = 74
         for _, pp in ipairs(PERIODS) do
-            local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-            b:SetSize(120, 22); b:SetPoint("TOPLEFT", x, -40); x = x + 126
-            b:SetText(pp[2])
+            local b
+            if T then
+                b = T.CreateGhostButton(body, pp[2], 124, 24)
+            else
+                b = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
+                b:SetSize(124, 24)
+                b:SetText(pp[2])
+            end
+            b:SetPoint("TOPLEFT", x, -31)
+            x = x + 130
             b:SetScript("OnClick", function() showReport(pp[1]) end)
             win.tabs[pp[1]] = b
         end
-        local sf = CreateFrame("ScrollFrame", nil, win)
-        sf:SetPoint("TOPLEFT", 14, -72); sf:SetPoint("BOTTOMRIGHT", -14, 30)
+        -- the main figures, each on its own plate
+        for i = 1, 6 do
+            local tile = CreateFrame("Frame", nil, body, "BackdropTemplate")
+            tile:SetSize(108, 48)
+            tile:SetPoint("TOPLEFT", 20 + (i - 1) * 114, -68)
+            if T then T.EmberBox(tile) end
+            tile.figure = tile:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+            tile.figure:SetPoint("TOP", 0, -8)
+            tile.words = tile:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            tile.words:SetPoint("BOTTOM", 0, 8)
+            win.tiles[i] = tile
+        end
+        win.note = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        win.note:SetPoint("TOPLEFT", 22, -124)
+        win.note:SetWidth(W - 60)
+        win.note:SetJustifyH("LEFT")
+        win.note:SetTextColor(0.68, 0.68, 0.68)
+        local sf = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
+        sf:SetPoint("TOPLEFT", 22, -146)
+        sf:SetPoint("BOTTOMRIGHT", -34, 14)
         local child = CreateFrame("Frame", nil, sf)
-        child:SetSize(620, 10)
+        child:SetSize(INNER, 10)
         sf:SetScrollChild(child)
-        local text = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        text:SetPoint("TOPLEFT"); text:SetWidth(620)
-        text:SetJustifyH("LEFT"); text:SetJustifyV("TOP")
-        pcall(text.SetSpacing, text, 2)
-        sf:EnableMouseWheel(true)
-        sf:SetScript("OnMouseWheel", function(self, delta)
-            local range = num(try(self.GetVerticalScrollRange, self)) or 0
-            local v = (num(try(self.GetVerticalScroll, self)) or 0) - delta * 50
-            if v < 0 then v = 0 elseif v > range then v = range end
-            self:SetVerticalScroll(v)
-        end)
-        local hint = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        hint:SetPoint("BOTTOMLEFT", 14, 10)
-        hint:SetText("Scroll with the mouse wheel. Updates every few seconds while open.")
-        win.sf, win.child, win.text = sf, child, text
+        win.sf, win.child = sf, child
+        if T and EW.Chains.AutoScrollBar then win.updateBar = EW.Chains.AutoScrollBar(sf, function() end) end
         local acc = 0
         win:SetScript("OnUpdate", function(self, el)
             acc = acc + (num(el) or 0)
             if acc >= 5 then acc = 0; pcall(showReport, self.period) end
         end)
-        if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "EmberwakePlayTimeFrame") end
     end
-    win.period = p or win.period or "session"
-    for k, b in pairs(win.tabs) do
-        if k == win.period then pcall(b.LockHighlight, b) else pcall(b.UnlockHighlight, b) end
+
+    local function draw(page)
+        for k in pairs(used) do used[k] = 0 end
+        for i, tile in ipairs(win.tiles) do
+            local t = page.tiles[i]
+            tile.figure:SetText(t and t[1] or "-")
+            tile.words:SetText(t and t[2] or "")
+        end
+        win.note:SetText(page.note or "")
+        local y = 0
+        for i, s in ipairs(page.sections) do
+            if i > 1 then y = y + 14 end
+            put(s.title, 0, y, 640, YELLOW, nil, false, "big")
+            box("rule", 0, y + 21, 640, 1, 0.66, 0.53, 0.32, 0.6)
+            y = y + 27
+            if s.rows and #s.rows == 0 then y = DRAW.text({ text = s.empty or "", dim = true }, y) else y = DRAW[s.kind](s, y) end
+        end
+        for kind, list in pairs(pool) do for i = (used[kind] or 0) + 1, #list do list[i]:Hide() end end
+        win.child:SetHeight(y + 10)
+        if win.updateBar then win.updateBar() end
     end
-    win.text:SetText(table.concat(ns.Report(win.period), "\n"))
-    local h = num(try(win.text.GetStringHeight, win.text)) or 400
-    win.child:SetHeight(h + 20)
-    win:Show()
+
+    function showReport(p)
+        if not win then build() end
+        local before = win.period
+        win.period = p or win.period or "session"
+        local T = EW and EW.Chains and EW.Chains.Theme
+        for k, b in pairs(win.tabs) do
+            if T then T.SetButtonStyle(b, k == win.period and "primary" or "ghost")
+            elseif k == win.period then pcall(b.LockHighlight, b) else pcall(b.UnlockHighlight, b) end
+        end
+        draw(ns.Page(win.period))
+        if before ~= win.period then pcall(win.sf.SetVerticalScroll, win.sf, 0) end
+        win:Show()
+    end
 end
 ns.ShowReport = showReport
 
@@ -1120,8 +1432,8 @@ if EW and EW.Options then
     O.Add("playtime", "Play time", { kind = "note", id = "pt.about",
         text = "Emberwake keeps track of where your play time goes (fighting, travel, idle, deaths, errands, quests) and explains in a report what makes things take longer." })
     O.Add("playtime", "Play time", { kind = "buttons", id = "pt.buttons", buttons = {
-        { "Open the report", function() showReport() end, "/playtime" },
-        { "Idle time in chat", function() idleLine() end, "/idle" },
+        { "Open the report", function() showReport() end, "Opens the play time report (/playtime)." },
+        { "Idle time in chat", function() idleLine() end, "Prints your idle time in the chat (/idle)." },
         { "Save for sharing", function() if db then db.lastReport = ns.PlainReport() say("report saved; it is written to WTF\\...\\SavedVariables\\Emberwake.lua at the next /reload or logout.") end end,
             "Writes the report as plain text into Emberwake's saved file at the next /reload or logout." },
     } })

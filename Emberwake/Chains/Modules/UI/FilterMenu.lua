@@ -29,6 +29,7 @@ function ns.FilterMenu(parent, spec)
     menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
     if menu.SetBackdrop then
         T.EmberBox(menu)
+        menu:SetBackdropColor(0.05, 0.04, 0.03, 1)
     end
     menu:Hide()
     button.menu = menu
@@ -66,21 +67,21 @@ function ns.FilterMenu(parent, spec)
         if spec.footerActive then active = active + spec.footerActive() end
         button:SetText(active > 0 and ns.L["Filters (%d)"]:format(active) or ns.L["Filters"])
         clear:SetShown(active > 0)
-        local y, width = active > 0 and -28 or -6, 140
+        local y, width = active > 0 and -32 or -10, 160
         for _, opt in ipairs(spec.options) do
             local cb = button.checks[opt.key]
             cb:ClearAllPoints()
-            cb:SetPoint("TOPLEFT", 6, y)
-            y = y - 24
-            width = math.max(width, cb.width() + 16)
+            cb:SetPoint("TOPLEFT", 12, y)
+            y = y - 23
+            width = math.max(width, cb.width() + 24)
         end
         if footer then
             footer:ClearAllPoints()
-            footer:SetPoint("TOPLEFT", 8, y - 4)
+            footer:SetPoint("TOPLEFT", 12, y - 4)
+            footer:SetPoint("RIGHT", -12, 0)
             y = y - 4 - footer:GetHeight()
-            width = math.max(width, footer:GetWidth() + 16)
         end
-        menu:SetSize(width, -y + 6)
+        menu:SetSize(width, -y + 10)
     end
 
     clear:SetScript("OnClick", function()
@@ -92,12 +93,15 @@ function ns.FilterMenu(parent, spec)
 
     for _, opt in ipairs(spec.options) do
         local cb = CreateFrame("CheckButton", nil, menu, "UICheckButtonTemplate")
-        cb:SetSize(24, 24)
+        T.StyleCheck(cb, 16)
         local text = cb.Text or cb.text
         if not text then
             text = cb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            text:SetPoint("LEFT", cb, "RIGHT", 0, 1)
         end
+        T.Font(text, "body", "text")
+        text:ClearAllPoints()
+        text:SetPoint("LEFT", cb, "RIGHT", 8, 0)
+        cb:SetHitRectInsets(0, -160, -3, -3) -- a click on the words counts too
         text:SetText(opt.label)
         cb.label = text
         cb.width = ns.CheckWidth(cb, text)

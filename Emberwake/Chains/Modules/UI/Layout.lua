@@ -36,7 +36,7 @@ end
 
 -- Width of a checkbox with its label (for FlowLayout).
 function ns.CheckWidth(_, label)
-    return function() return 24 + math.ceil(label:GetStringWidth()) + 4 end
+    return function() return 24 + math.ceil(label:GetStringWidth()) end
 end
 
 -- Scroll bars only when the content doesn't fit: without one, the space it took goes back to the scroll
@@ -47,6 +47,7 @@ end
 function ns.AutoScrollBar(scroll, place, needed)
     local name = scroll.GetName and scroll:GetName()
     local bar = scroll.ScrollBar or (name and _G[name .. "ScrollBar"])
+    if type(bar) ~= "table" then bar = nil end
     if ns.Theme and ns.Theme.SkinScrollBar then ns.Theme.SkinScrollBar(scroll) end
     local shown
     local function update()

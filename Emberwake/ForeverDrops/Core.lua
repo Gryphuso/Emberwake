@@ -4,10 +4,11 @@
 local ADDON, EW = ...
 if EW and EW.OldAddonLoaded and EW.OldAddonLoaded("ForeverDrops") then return end
 local ns = {}
-ns.VERSION = "1.0.1"
+ns.VERSION = "1.1.0"
 ns.FORMAT = 1
 
 local RECENT = 900          -- records younger than this (s) stay editable after a /reload
+local KEEP = 14 * 86400     -- single kills are kept this long (s); older ones are added up per mob ("condensed")
 local COLOR = "|cFF4FC3F7"  -- our percentage colour (light blue; Questie's is grey)
 local GATHER = { ["Skinning"] = true, ["Herb Gathering"] = true, ["Mining"] = true,
                  ["Pick Pocket"] = true, ["Disenchant"] = true, ["Fishing"] = true }
@@ -16,6 +17,7 @@ local DB                    -- ForeverDropsDB
 local sess = {}             -- [tail] = rec   (editable records)
 local agg = {}              -- [npc] = { k = checked kills, q = { [name] = {n, d} } }
 local needIndex = {}        -- [needString] = index into DB.needs
+local seenNames = {}        -- [npc] = name of every mob seen this session (saved once it was killed)
 local cutoff = 0            -- own records up to this time are already in Shared.lua
 local sharedGroup = {}      -- [tail] = true: group kills already in Shared.lua
 local cand = {}             -- [guid] = { npc, tail, threat, seen, done }
@@ -40,6 +42,9 @@ local function safe(fn, ...)
   return unpack(r, 2, table.maxn(r))
 end
 ns.safe = safe
+
+-- errors go into Emberwake's error log (/emberwake report)
+local function guard(fn) return EW and EW.Protect and EW.Protect("drop rates", fn) or function(...) return pcall(fn, ...) end end
 
 local function now() return (safe(time)) or 0 end
 local function clock() return (safe(GetTime)) or 0 end
@@ -159,14 +164,8 @@ local function decode(npc, s)
 end
 ns.decode = decode
 
--- What a record adds to the drop-rate counts (only kills whose loot is known count).
-local function apply(r, sign)
-  if not (r.f.L or r.f.E) then return end
-  if r.t <= cutoff then return end
-  if r.f.G and sharedGroup[r.tail] then return end
-  local a = agg[r.npc]
-  if not a then a = { k = 0, q = {} }; agg[r.npc] = a end
-  a.k = a.k + sign
+-- The quest items a kill tells something about: [item name] = did it drop
+local function wantedOf(r)
   local names = {}
   if r.need > 0 and DB.needs[r.need] then
     for name in DB.needs[r.need]:gmatch("[^|]+") do names[name] = false end
@@ -175,12 +174,108 @@ local function apply(r, sign)
     local name = DB.i[id]
     if name and DB.q[id] then names[name] = true end
   end
-  for name, dropped in pairs(names) do
-    local e = a.q[name]
-    if not e then e = { 0, 0 }; a.q[name] = e end
-    e[1] = e[1] + sign
-    if dropped then e[2] = e[2] + sign end
+  return names
+end
+
+local function addCount(q, name, n, d)
+  local e = q[name]
+  if not e then e = { 0, 0 }; q[name] = e end
+  e[1], e[2] = e[1] + n, e[2] + d
+end
+
+-- What a record adds to the drop-rate counts (only kills whose loot is known count).
+local function apply(r, sign)
+  if not (r.f.L or r.f.E) then return end
+  if r.t <= cutoff then return end
+  if r.f.G and sharedGroup[r.tail] then return end
+  local a = agg[r.npc]
+  if not a then a = { k = 0, q = {} }; agg[r.npc] = a end
+  a.k = a.k + sign
+  for name, dropped in pairs(wantedOf(r)) do addCount(a.q, name, sign, dropped and sign or 0) end
+end
+
+---------------------------------------------------------------------------
+-- Condensed kills (1.5.52): what the kills older than KEEP add up to, so the file stops growing with every kill.
+--   DB.c[npc] = "kills,checked|items|wanted"   items  = "id*count+..."          (corpses it was on)
+--                                              wanted = "n/d:a.b.c+n:d.e+..."   (n checked kills while the items
+--                                                       numbered a, b, c in DB.cn were wanted, d with a drop)
+--   DB.ct = time of the newest kill in it. No rate changes by it; only when and by whom each kill was is gone.
+---------------------------------------------------------------------------
+local function readCondensed(s)
+  local head, items, wanted = strsplit("|", s)
+  local kills, checked = strsplit(",", head or "")
+  local c = { kills = tonumber(kills) or 0, k = tonumber(checked) or 0, i = {}, q = {} }
+  for id, n in (items or ""):gmatch("(%d+)%*(%d+)") do c.i[tonumber(id)] = tonumber(n) end
+  for group in (wanted or ""):gmatch("[^+]+") do
+    local n, d, list = group:match("^(%d+)/?(%d*):(.+)$")
+    for idx in (list or ""):gmatch("[^.]+") do
+      local name = DB.cn[tonumber(idx, 36) or 0]
+      if name then c.q[name] = { tonumber(n), tonumber(d) or 0 } end
+    end
   end
+  return c
+end
+ns.readCondensed = readCondensed
+
+local function writeCondensed(c, numberOf)
+  local items, groups, keys, wanted = {}, {}, {}, {}
+  for id, n in pairs(c.i) do items[#items + 1] = id .. "*" .. n end
+  table.sort(items)
+  for name, e in pairs(c.q) do
+    local key = e[2] > 0 and (e[1] .. "/" .. e[2]) or tostring(e[1])
+    if not groups[key] then groups[key] = {}; keys[#keys + 1] = key end
+    table.insert(groups[key], numberOf(name))
+  end
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    table.sort(groups[key])
+    for i, n in ipairs(groups[key]) do groups[key][i] = to36(n) end
+    wanted[#wanted + 1] = key .. ":" .. table.concat(groups[key], ".")
+  end
+  return c.kills .. "," .. c.k .. "|" .. table.concat(items, "+") .. "|" .. table.concat(wanted, "+")
+end
+
+-- Adds these old kills to the condensed ones
+local function condense(old)
+  local number = {}
+  for i, name in ipairs(DB.cn) do number[name] = i end
+  local function numberOf(name)
+    if not number[name] then DB.cn[#DB.cn + 1] = name; number[name] = #DB.cn end
+    return number[name]
+  end
+  local sums = {}
+  for _, r in ipairs(old) do
+    local c = sums[r.npc]
+    if not c then c = readCondensed(DB.c[r.npc] or ""); sums[r.npc] = c end
+    c.kills = c.kills + 1
+    if r.f.L or r.f.E then
+      c.k = c.k + 1
+      for id in pairs(r.items) do c.i[id] = (c.i[id] or 0) + 1 end
+      for name, dropped in pairs(wantedOf(r)) do addCount(c.q, name, 1, dropped and 1 or 0) end
+    end
+    DB.ct = math.max(DB.ct or 0, r.t)
+  end
+  for npc, c in pairs(sums) do DB.c[npc] = writeCondensed(c, numberOf) end
+end
+
+-- Lists of wanted items no kept kill refers to any more go; the others get new numbers.
+local function tidyNeeds()
+  local map, needs = {}, {}
+  local function renumber(i)
+    if not i or i <= 0 or not DB.needs[i] then return 0 end
+    if not map[i] then needs[#needs + 1] = DB.needs[i]; map[i] = #needs end
+    return map[i]
+  end
+  for npc, str in pairs(DB.k) do
+    DB.k[npc] = str:gsub(",(%d+)%f[;%z]", function(i)
+      local n = renumber(tonumber(i))
+      return "," .. (n > 0 and n or "")
+    end)
+  end
+  for _, r in pairs(sess) do r.need = renumber(r.need) end
+  DB.needs, needIndex = needs, {}
+  for i, key in ipairs(needs) do needIndex[key] = i end
+  needsDirty, needCache = true, nil
 end
 
 local function getRec(npc, tail)
@@ -188,6 +283,7 @@ local function getRec(npc, tail)
   if not r then
     r = { npc = npc, tail = tail, t = now(), f = {}, items = {}, need = currentNeedIndex() }
     if inGroup() then r.f.G = true end
+    if seenNames[npc] then DB.n[npc] = seenNames[npc] end
     sess[tail] = r
   end
   return r
@@ -226,6 +322,15 @@ local function load()
     if type(S.upto) == "table" and type(S.upto[DB.id]) == "number" then cutoff = S.upto[DB.id] end
     if type(S.g) == "string" then for tail in S.g:gmatch("[^;]+") do sharedGroup[tail] = true end end
   end
+  -- the condensed kills are in the bundled data by now, or count along
+  if DB.ct and cutoff >= DB.ct then DB.c, DB.cn, DB.ct = {}, {}, nil end
+  for npc, s in pairs(DB.c) do
+    local c = readCondensed(s)
+    local a = { k = c.k, q = {} }
+    for name, e in pairs(c.q) do a.q[name] = { e[1], e[2] } end
+    agg[npc] = a
+  end
+  local old = {}
   for npc, str in pairs(DB.k) do
     local keep = {}
     for s in str:gmatch("[^;]+") do
@@ -233,13 +338,24 @@ local function load()
       if r then
         if r.t >= t0 - RECENT and not sess[r.tail] then
           sess[r.tail] = r
+        elseif r.t < t0 - KEEP then
+          -- (one that is in the bundled data already can go altogether)
+          if r.t > cutoff and not (r.f.G and sharedGroup[r.tail]) then old[#old + 1] = r end
         else
           keep[#keep + 1] = s
         end
         apply(r, 1)
       end
     end
-    DB.k[npc] = table.concat(keep, ";")
+    DB.k[npc] = #keep > 0 and table.concat(keep, ";") or nil
+  end
+  if #old > 0 then condense(old) end
+  tidyNeeds()
+  -- names of mobs that were only seen, never killed
+  local killed = {}
+  for _, r in pairs(sess) do killed[r.npc] = true end
+  for npc in pairs(DB.n) do
+    if not (killed[npc] or DB.k[npc] or DB.c[npc]) then DB.n[npc] = nil end
   end
 end
 
@@ -287,7 +403,7 @@ end
 ns.onKill = onKill
 
 function ns.After(sec, fn)
-  if C_Timer and C_Timer.After then pcall(C_Timer.After, sec, fn) end
+  if C_Timer and C_Timer.After then C_Timer.After(sec, guard(fn)) end
 end
 
 local function scan(token)
@@ -297,7 +413,7 @@ local function scan(token)
   local npc, tail = parseGUID(guid)
   if not npc then return end
   local name = safe(UnitName, token)
-  if type(name) == "string" and name ~= "" and DB.n[npc] ~= name then DB.n[npc] = name end
+  if type(name) == "string" and name ~= "" then seenNames[npc] = name end
   local dead = safe(UnitIsDead, token)
   if dead == nil then return end
   local c = cand[guid]
@@ -456,6 +572,11 @@ function ns.Counts()
     for _ in s:gmatch("[^;]+") do recs = recs + 1 end
   end
   for _ in pairs(sess) do recs = recs + 1; bytes = bytes + 45 end
+  for _, s in pairs(DB.c) do
+    bytes = bytes + #s + 12
+    recs = recs + (tonumber(s:match("^%d+")) or 0)
+  end
+  for _, s in pairs(DB.cn) do bytes = bytes + #s + 8 end
   for _, s in pairs(DB.needs) do bytes = bytes + #s + 8 end
   for _, s in pairs(DB.n) do bytes = bytes + #s + 16 end
   for _, s in pairs(DB.i) do bytes = bytes + #s + 16 end
@@ -480,7 +601,7 @@ end
 local function targetReport()
   local npc = parseGUID(safe(UnitGUID, "target"))
   if not npc then say("Target a mob first.") return end
-  say((DB.n[npc] or npc) .. ":")
+  say((DB.n[npc] or seenNames[npc] or npc) .. ":")
   local any = false
   for name in pairs(ns.Names(npc)) do
     local n, d = ns.Stats(npc, name)
@@ -541,9 +662,10 @@ function ns.Init()
   DB.format = ns.FORMAT
   DB.made = DB.made or now()
   DB.addon = ns.VERSION
-  for _, k in ipairs({ "k", "n", "i", "q", "needs", "chars" }) do
+  for _, k in ipairs({ "k", "n", "i", "q", "needs", "chars", "c", "cn" }) do
     if type(DB[k]) ~= "table" then DB[k] = {} end
   end
+  if type(DB.ct) ~= "number" then DB.ct = nil end
   local name, realm = safe(UnitName, "player"), safe(GetRealmName)
   if name then DB.chars[name .. "-" .. (realm or "?")] = now() end
   sess, agg, needIndex, sharedGroup, cutoff = {}, {}, {}, {}, 0
@@ -563,54 +685,52 @@ local EVENTS = { "ADDON_LOADED", "PLAYER_LOGOUT", "LOOT_READY", "QUEST_LOG_UPDAT
   "UNIT_SPELLCAST_SUCCEEDED" }
 for _, e in ipairs(EVENTS) do pcall(f.RegisterEvent, f, e) end
 
-f:SetScript("OnEvent", function(_, event, a1, a2, a3)
+f:SetScript("OnEvent", guard(function(_, event, a1, a2, a3)
   if event == "ADDON_LOADED" then
     if a1 == ADDON then ns.Init() end
     return
   end
   if not DB then return end
-  local ok, err = pcall(function()
-    if event == "PLAYER_LOGOUT" then
-      flush()
-    elseif event == "LOOT_READY" then
-      onLoot()
-    elseif event == "QUEST_LOG_UPDATE" then
-      needsDirty = true
-      liveNeeds = nil
-    elseif event == "NAME_PLATE_UNIT_ADDED" then
-      plates[a1] = true; scan(a1)
-    elseif event == "NAME_PLATE_UNIT_REMOVED" then
-      scan(a1); plates[a1] = nil
-    elseif event == "PLAYER_TARGET_CHANGED" then
-      scan("target")
-    elseif event == "UPDATE_MOUSEOVER_UNIT" then
-      scan("mouseover")
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-      if a1 == "player" then
-        local sid = a3
-        local name = nil
-        if type(sid) == "number" and not secret(sid) then
-          name = (C_Spell and safe(C_Spell.GetSpellName, sid)) or safe(GetSpellInfo, sid)
-        end
-        if name and GATHER[name] then lastGather = clock() end
+  if event == "PLAYER_LOGOUT" then
+    flush()
+  elseif event == "LOOT_READY" then
+    onLoot()
+  elseif event == "QUEST_LOG_UPDATE" then
+    needsDirty = true
+    liveNeeds = nil
+  elseif event == "NAME_PLATE_UNIT_ADDED" then
+    plates[a1] = true; scan(a1)
+  elseif event == "NAME_PLATE_UNIT_REMOVED" then
+    scan(a1); plates[a1] = nil
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    scan("target")
+  elseif event == "UPDATE_MOUSEOVER_UNIT" then
+    scan("mouseover")
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    if a1 == "player" then
+      local sid = a3
+      local name = nil
+      if type(sid) == "number" and not secret(sid) then
+        name = (C_Spell and safe(C_Spell.GetSpellName, sid)) or safe(GetSpellInfo, sid)
       end
-    elseif type(a1) == "string" then
-      scan(a1)
+      if name and GATHER[name] then lastGather = clock() end
     end
-  end)
-  if not ok then ns.lastError = err end
-end)
+  elseif type(a1) == "string" then
+    scan(a1)
+  end
+end))
 
 local acc = 0
+local safeScan = guard(scanAll)
 f:SetScript("OnUpdate", function(_, el)
   acc = acc + (el or 0)
   if acc < 0.3 or not DB then return end
   acc = 0
-  pcall(scanAll)
+  safeScan()
 end)
 
 if GameTooltip and hooksecurefunc then
-  pcall(hooksecurefunc, GameTooltip, "Show", function(tip) pcall(ns.DecorateTooltip, tip) end)
+  pcall(hooksecurefunc, GameTooltip, "Show", guard(ns.DecorateTooltip))
 end
 
 _G.ForeverDrops = ns

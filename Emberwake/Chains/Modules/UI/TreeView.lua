@@ -4,7 +4,7 @@ if not ns or ns.waiting then return end -- (the Completao addon runs: see Chains
 local C_QuestLog = ns.QuestLog or C_QuestLog -- never the game's table directly (QuestLogCompat.lua)
 local T = ns.Theme
 
--- The chain-tree renderer (nodes, their connectors, the status halo and pulse, the compact title at low zoom): one
+-- The chain-tree renderer (nodes, their connectors, the compact title at low zoom): one
 -- instance per canvas that needs to show it. The main window owns one (its tree, search results aside); a pinned
 -- chain window (PinnedChains.lua) owns a smaller one of its own. Each instance keeps its own node/rail/gem/arrow
 -- pools and node positions, so several can be on screen at once without stepping on each other.
@@ -25,7 +25,8 @@ local T = ns.Theme
 -- (1.4.12) bigger cards, so whole quest names fit, and more room (and longer lines) between them
 local NODE_W, NODE_H, GAP_X, GAP_Y, PAD = 260, 96, 44, 72, 30
 local NODE_ICON, NODE_ICONS = 14, 5
-local NODE_CORNER, NODE_PAD_X, NODE_PAD_TOP, NODE_PAD_BOTTOM = 18, 25, 14, 13
+local NODE_PAD_X, NODE_PAD_TOP, NODE_PAD_BOTTOM = 25, 14, 13
+local NODE_TEXT_X, NODE_RIGHT = 40, 14 -- the name, and under it the rewards on the same line; the experience at the right
 ns.TREE_NODE_W, ns.TREE_NODE_H = NODE_W, NODE_H -- read by callers that must place things around the canvas
 
 local function itemIcon(id)
@@ -220,10 +221,10 @@ function Instance:fitNodeText(b)
             -- (1.4.12) the name and the line under it in the middle of the card (a long name grows upwards), the icon
             -- level with them on the left
             -- (1.4.12) the icon, the name and the line under it together on the left, as a line of the game's quest log
-            b.statusIcon:SetPoint("LEFT", 12, 4)
+            b.statusIcon:SetPoint("LEFT", 12, 9)
             b.statusIcon:SetSize(20, 20)
-            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", 40, 4)
-            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -14, 4)
+            b.text:SetPoint("BOTTOMLEFT", b, "LEFT", NODE_TEXT_X, 9)
+            b.text:SetPoint("BOTTOMRIGHT", b, "RIGHT", -NODE_RIGHT, 9)
         end
         -- the whole name: up to three lines zoomed out, two on the full card
         b.text:SetWordWrap(true)
@@ -345,11 +346,11 @@ function Instance:SetZoom(z, now)
     local token = {}
     self.zoomRest = token
     if C_Timer and C_Timer.After then
-        C_Timer.After(0.15, function()
+        C_Timer.After(0.15, ns.Guard("tree", function()
             if self.zoomRest ~= token then return end
             self.deferEdges = false
             self:RefitNodes()
-        end)
+        end))
     else
         self.deferEdges = false
         self:RefitNodes()
@@ -379,17 +380,6 @@ function Instance:getNodeButton(i)
     local hl = b:GetHighlightTexture()
     if hl then hl:ClearAllPoints() hl:SetPoint("TOPLEFT", 4, -4) hl:SetPoint("BOTTOMRIGHT", -4, 4) hl:SetAlpha(0.35) end
     b:SetSize(NODE_W, NODE_H)
-    b.glowFrame = CreateFrame("Frame", nil, b)
-    b.glowFrame:SetAllPoints()
-    b.glowFrame:SetFrameLevel(math.max(0, b:GetFrameLevel() - 1))
-    b.glow = T.Halo(b.glowFrame, 7, "BACKGROUND", 0)
-    b.pulse = b.glowFrame:CreateAnimationGroup()
-    local fade = b.pulse:CreateAnimation("Alpha")
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(0.3)
-    fade:SetDuration(0.9)
-    fade:SetSmoothing("IN_OUT")
-    b.pulse:SetLooping("BOUNCE")
     -- the card: the plate of the window's buttons (the game's rounded tooltip edge, a dark middle and a thin light
     -- along its top), its edge in the state's colour. fitNodeText keeps the edge one size on screen at any zoom.
     b.bg = b:CreateTexture(nil, "BACKGROUND", nil, 0)
@@ -454,11 +444,11 @@ function Instance:getNodeButton(i)
     b.veil:SetPoint("TOPLEFT", b.text, "TOPLEFT", -6, 2)
     b.veil:SetPoint("BOTTOMRIGHT", b.sub, "BOTTOMRIGHT", 6, -2)
     b.veil:SetColorTexture(0, 0, 0, 0)
-    b.xp = T.Text(b, "data", "muted")
-    b.xp:SetPoint("BOTTOMRIGHT", -NODE_PAD_X, NODE_PAD_BOTTOM)
+    b.xp = T.Text(b, "small", "muted")
+    b.xp:SetPoint("BOTTOMRIGHT", -NODE_RIGHT, NODE_PAD_BOTTOM)
     b.xp:SetJustifyH("RIGHT")
-    b.money = T.Text(b, "data", "muted")
-    b.money:SetPoint("BOTTOMLEFT", NODE_PAD_X, NODE_PAD_BOTTOM)
+    b.money = T.Text(b, "small", "muted")
+    b.money:SetPoint("BOTTOMLEFT", NODE_TEXT_X, NODE_PAD_BOTTOM)
     b.money:SetJustifyH("LEFT")
     b.icons = {}
     for k = 1, NODE_ICONS do
@@ -510,15 +500,6 @@ function Instance:getNodeButton(i)
     b:SetScript("OnDragStop", function() if self.onDragStop then self.onDragStop(self) end end)
     self.nodeButtons[i] = b
     return b
-end
-
-local function pooled(instance, pool, i, layer, file)
-    local t = pool[i]
-    if t then return t end
-    t = instance.canvas:CreateTexture(nil, layer)
-    if file then t:SetTexture(file) end
-    pool[i] = t
-    return t
 end
 
 function Instance:Render(quests, filterFn, selected)
@@ -599,18 +580,6 @@ function Instance:Render(quests, filterFn, selected)
             b.cardState = state
         end
         b.look = LOOKS[lookKey]
-        -- a soft glow only where it helps: the selected quest (gold) and the quest in progress (amber, pulsing)
-        local halo, haloAlpha
-        -- (1.4.12) no glow round the picked card (its bands showed hard corners): its thick gold edge says it
-        -- (and none round the quest in progress either: its amber icon and strip say it)
-        b.glowFrame:SetShown(halo ~= nil)
-        if halo then T.HaloColor(b.glow, T.rgba(halo, haloAlpha)) end
-        if status == "active" and not picked then
-            if not b.pulse:IsPlaying() then b.pulse:Play() end
-        else
-            b.pulse:Stop()
-            b.glowFrame:SetAlpha(1)
-        end
         local elite = ns.IsEliteQuest(n.quest.id)
         b.elite = elite
         if elite then
@@ -643,8 +612,8 @@ function Instance:Render(quests, filterFn, selected)
         b.xp:SetText(xp > 0 and ("%s %s"):format(BreakUpLargeNumbers and BreakUpLargeNumbers(xp) or xp, ns.L["XP"]) or "")
         local reward = ns.REWARDS and ns.REWARDS[n.quest.id]
         b.money:SetText(reward and reward.money and ns.CoinString(reward.money) or "")
-        local x = NODE_PAD_X + (reward and reward.money and b.money:GetStringWidth() + 4 or 0)
-        local limit = NODE_W - NODE_PAD_X - (xp > 0 and b.xp:GetStringWidth() + 4 or 0)
+        local x = NODE_TEXT_X + (reward and reward.money and b.money:GetStringWidth() + 4 or 0)
+        local limit = NODE_W - NODE_RIGHT - (xp > 0 and b.xp:GetStringWidth() + 4 or 0)
         local ids = reward and ns.RewardItemIds(reward) or {}
         for k, icon in ipairs(b.icons) do
             local itemId = ids[k]

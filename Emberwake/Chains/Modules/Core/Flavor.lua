@@ -21,7 +21,3 @@ function ns.DetectFlavor(interface)
 end
 
 ns.flavor = ns.DetectFlavor(GetBuildInfo and select(4, GetBuildInfo()))
-
-function ns.IsFlavor(name)
-    return ns.flavor == name
-end

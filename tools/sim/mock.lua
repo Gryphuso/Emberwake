@@ -322,7 +322,8 @@ function pins:RemoveAllWorldMapIcons(ref) removeAll(self.worldmapPins, self.worl
 function pins:RemoveAllMinimapIcons(ref) removeAll(self.minimapPins, self.minimapPinRegistry, ref) end
 PINS = pins
 HBD_PINS_WORLDMAP_SHOW_CURRENT = -1
-LibStub = setmetatable({}, { __call = function(_, name)
+-- (the addon's own copies in Libs\ see a newer version here and stand aside; t_library.lua runs them for real)
+LibStub = setmetatable({ minor = 99, NewLibrary = function() end }, { __call = function(_, name)
     if name == "HereBeDragons-Pins-2.0" then return pins, 17 end
     if name == "HereBeDragons-2.0" then return hbd, 35 end
 end })
@@ -479,7 +480,15 @@ function MenuUtil.CreateContextMenu(owner, gen)
     local root = {}
     function root:CreateTitle(t) table.insert(MENU.items, { title = t }) end
     function root:CreateDivider() table.insert(MENU.items, { divider = true }) end
-    function root:CreateButton(t, fn) table.insert(MENU.items, { text = t, click = fn }) end
+    -- a button is also a submenu: its checkboxes are listed in MENU.items with sub = the button's text
+    function root:CreateButton(t, fn)
+        table.insert(MENU.items, { text = t, click = fn })
+        local sub = {}
+        function sub:CreateCheckbox(st, isSel, setSel, data)
+            table.insert(MENU.items, { text = st, data = data, sub = t, selected = isSel(data), click = function() setSel(data) end })
+        end
+        return sub
+    end
     function root:CreateCheckbox(t, isSel, setSel, data)
         table.insert(MENU.items, { text = t, data = data, selected = isSel(data), click = function() setSel(data) end })
     end

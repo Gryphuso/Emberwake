@@ -114,11 +114,18 @@ function ns.QuestSteps(q)
     -- the unfinished objectives with no place of their own take the one the game gives for the quest
     if onQuest then
         local spot
+        -- (1.5.56) that is one point for the whole quest: with several places missing in a quest the game calls a
+        -- dungeon quest, it can't tell which objective it is for, so their zone is a guess (not shown as the zone)
+        local missing = 0
+        for _, s in ipairs(list) do
+            if s.kind == "obj" and not s.done and not s.loc and not s.area then missing = missing + 1 end
+        end
+        local guess = missing > 1 and ns.QuestInstanceTag(q.id) ~= nil or nil
         for _, s in ipairs(list) do
             if s.kind == "obj" and not s.done and not s.loc then
                 if spot == nil then spot = liveSpot(q) or false end
                 if spot and (not s.area or (ns.ResolveZone and ns.ResolveZone({ area = s.area }) == spot.map)) then
-                    s.loc = spot
+                    s.loc, s.guess = spot, guess
                 end
             end
         end
@@ -162,11 +169,16 @@ function ns.QuestSteps(q)
     return list, current
 end
 
+-- The instance a step is done in: the one its own area names (a quest can have objectives in several), else the quest's.
+local function stepInstance(q, step)
+    return ns.InstanceOfArea(step.area) or ns.entries[q.dungeon or q.entryId]
+end
+
 -- Where a step takes you: its place; without coordinates (done inside an instance), the entrance.
 -- Returns the place and whether it is the entrance.
 function ns.StepTarget(q, step)
     if step.loc and step.loc.x and step.loc.x > 0 then return step.loc, false end
-    local e = ns.entries[q.dungeon or q.entryId]
+    local e = stepInstance(q, step)
     if (step.loc or step.area or step.kind ~= "obj") and e and e.entrance then return e.entrance, true end
     return nil
 end
@@ -177,7 +189,7 @@ function ns.ShowStepOnMap(q, step)
     if not loc then return false end
     local title = step.label
     if isEntrance then
-        local e = ns.entries[q.dungeon or q.entryId]
+        local e = stepInstance(q, step)
         title = (e and ns.EntryName(e) or "") .. " - " .. ns.L["Entrance"]
     end
     return ns.ShowOnMap(loc, title)

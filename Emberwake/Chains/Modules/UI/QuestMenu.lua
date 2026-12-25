@@ -37,7 +37,7 @@ function ns.QuestMenu(anchor, q)
     local function add(name, action, opts)
         opts = opts or {}
         if opts.disabled then return end
-        options[#options + 1] = { name = name, action = action, color = opts.color }
+        options[#options + 1] = { name = name, action = action, color = opts.color, line = opts.line }
     end
 
     local focused = ns.Focus_Quest() == q.id
@@ -72,9 +72,9 @@ function ns.QuestMenu(anchor, q)
     add(L["View chain"], function() ns.UI_OpenQuest(q.entryId, q.id) end,
         { disabled = not (q.entryId and ns.IsInChainGlobal(q)) })
     add(L["Abandon quest"], function() ns.AbandonQuest(q.id) end,
-        { color = { 1, 0.35, 0.35 }, disabled = not onQuest })
+        { color = { 1, 0.35, 0.35 }, disabled = not onQuest, line = true })
 
     if #options == 0 then return end
 
-    ns.PopupMenu(anchor, options, function(opt) opt.action() end, WIDTH)
+    ns.PopupMenu(anchor, options, function(opt) opt.action() end, WIDTH, nil, ns.QuestTitle(q.id, q.name))
 end

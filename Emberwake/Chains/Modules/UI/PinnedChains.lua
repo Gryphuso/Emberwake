@@ -41,32 +41,6 @@ function ns.Pin_IsPinned(questId)
     return pins[questId] ~= nil
 end
 
-function ns.Pin_Count()
-    return #order
-end
-
--- The pin's own TreeView instance (its canvas, node pool...); used by tests, and by anything that needs to tell
--- a pinned chain's nodes from the main tree's (both can show the same quest at once).
-function ns.Pin_TreeView(questId)
-    return pins[questId] and pins[questId].treeView
-end
-
--- The pin's own zoom, and its window size (width, tree area height); used by tests and Pin_Refresh's callers.
-function ns.Pin_Geometry(questId)
-    local p = pins[questId]
-    return p and p.zoom, p and p.w, p and p.treeH
-end
-
--- The pin's own floating frame (its bar, scroll area, resize grip...); used by tests.
-function ns.Pin_Frame(questId)
-    return pins[questId] and pins[questId].frame
-end
-
--- The grip's shared drag-driver (see createPinFrame); used by tests to tick a resize in progress.
-function ns.Pin_Resizer()
-    return resizer
-end
-
 -- Where the stack's top window sits; saved like the focus window's (ns.char.pinnedWindow).
 -- A corner anchor (never "RIGHT"/"CENTER"/...): with only one point pinned, growing the frame (the resize grip)
 -- would otherwise grow it from the middle outward on that axis, not from one edge like an ordinary window.
@@ -121,6 +95,7 @@ local function layoutStack()
         p.frame:SetSize(p.w, h)
         p.scrollArea:SetShown(expanded)
         p.grip:SetShown(expanded)
+        T.SetGlyph(p.bar, expanded and "chevronDown" or "chevronRight", "LEFT", 13, -1)
         if prev == nil then
             if p.stackedUnder ~= nil then
                 p.frame:ClearAllPoints()
@@ -215,9 +190,8 @@ local function createPinFrame(p)
     local frame = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     frame:SetFrameStrata("MEDIUM")
     frame:SetClampedToScreen(true)
-    frame:SetBackdrop(T.TOOLTIP_BACKDROP) -- the game's tooltip edge
-    frame:SetBackdropColor(T.rgba("obsidian", 0.9))
-    frame:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    T.EmberBox(frame) -- the bronze plate of the other windows
+    frame:SetBackdropColor(0.04, 0.035, 0.03, 0.93)
     frame:SetMovable(true)
 
     -- the bar: the quest's name and an unpin (x); clicking it (not the x) folds/unfolds the tree
@@ -226,12 +200,17 @@ local function createPinFrame(p)
     bar:SetPoint("TOPLEFT")
     bar:SetPoint("TOPRIGHT")
     bar.text = T.Text(bar, "small", "gold")
-    bar.text:SetPoint("LEFT", 8, 0)
-    bar.text:SetPoint("RIGHT", -(BAR_H + 4), 0)
+    -- the name on the ember band of the tables' headers, an arrow in front: down when the chain shows, else sideways
+    bar.band = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    bar.band:SetPoint("TOPLEFT", 3, -3)
+    bar.band:SetPoint("BOTTOMRIGHT", -3, 0)
+    T.Gradient(bar.band, "VERTICAL", { 0.16, 0.07, 0.02, 0.95 }, { 0.40, 0.20, 0.05, 0.95 })
+    bar.text:SetPoint("LEFT", 24, -1)
+    bar.text:SetPoint("RIGHT", -(BAR_H + 6), -1)
     bar.text:SetJustifyH("LEFT")
     bar.text:SetWordWrap(false)
     local close = T.CreateIconButton(bar, "close", BAR_H - 4, CLOSE or L["Close"])
-    close:SetPoint("RIGHT", -2, 0)
+    close:SetPoint("RIGHT", -5, -1)
     close:SetScript("OnClick", function() ns.Pin_Toggle(p.entryId, p.questId) end)
     bar:SetScript("OnClick", function() ns.Pin_SetExpanded(p.questId, not isExpanded(p.questId)) end)
     bar:SetScript("OnEnter", function(self)
@@ -314,7 +293,7 @@ local function createPinFrame(p)
     -- scrolling underneath it.
     local grip = CreateFrame("Button", nil, frame)
     grip:SetSize(GRIP_SIZE, GRIP_SIZE)
-    grip:SetPoint("BOTTOMRIGHT", 0, 0)
+    grip:SetPoint("BOTTOMRIGHT", -3, 3)
     grip:SetFrameLevel(scrollArea:GetFrameLevel() + 10)
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
@@ -405,4 +384,4 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:SetScript("OnEvent", restore)
+events:SetScript("OnEvent", ns.Guard("pinned", restore))

@@ -28,8 +28,6 @@ local TOP = 8 -- where the quest's icon and title start: right at the top, the t
 local ARROW_ROOM = 78 -- the direction arrow and the distance, at the right of the title
 local WIDTH_MIN, WIDTH_MAX = 200, 420
 local CHECK_W = 16 -- room for the check before a done objective
--- no heavy border: translucent obsidian and a fine brass edge
-local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
 local COLORS = { done = "ff808080", target = "ffffd100", todo = "ffffffff", hint = "ffaaaaaa" } -- the game's grey, gold, white
 -- "Focus window on parchment" (Preferences): a sheet of parchment written in ink, as the main window's side panel,
 -- instead of the obsidian. The texts turn to ink, and the difficulty colors are darkened so they still read on
@@ -166,7 +164,7 @@ local function applyStyle()
     local page = onParchment()
     frame.sheet:SetShown(page)
     frame:SetBackdropColor(T.rgba("obsidian", page and 0 or 0.82))
-    frame:SetBackdropBorderColor(0.6, 0.6, 0.6, page and 0 or 1)
+    frame:SetBackdropBorderColor(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], page and 0 or 1)
     -- ink goes without the drop shadow
     local shadow = page and 0 or 1
     frame.title:SetShadowOffset(shadow, -shadow)
@@ -186,12 +184,6 @@ function ns.Focus_ApplySettings()
     updateLock()
 end
 
--- Preferences: the window on parchment, or on obsidian.
-function ns.Focus_SetParchment(on)
-    ns.char.focusParchment = on and true or nil
-    ns.Focus_Refresh()
-end
-
 function ns.Focus_ResetPosition()
     ns.char.focusWindow = nil
     applyPosition()
@@ -203,7 +195,7 @@ local function create()
     frame:SetClampedToScreen(true)
     frame:SetBackdrop(T.TOOLTIP_BACKDROP) -- the game's tooltip edge
     frame:SetBackdropColor(T.rgba("obsidian", 0.82))
-    frame:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    frame:SetBackdropBorderColor(unpack(T.BRONZE))
     -- the optional parchment background (see onParchment): its own frame, under everything else, so it can be
     -- shown or hidden without touching the lines and buttons drawn directly on `frame`
     frame.sheet = CreateFrame("Frame", nil, frame)
@@ -770,7 +762,6 @@ end
 -- the ones whose distance can't be told last), as in the tracker: "[level]" in the difficulty color, with D
 -- (dungeon) or + (elite). The focused one is ticked. Picking one focuses it by hand, so autofocus leaves it be.
 local MENU_WIDTH = 280
-local CHECK = " |TInterface\\Buttons\\UI-CheckBox-Check:14|t"
 function ns.Focus_ChooseQuest(anchor)
     local list = trackedQuests()
     for i, e in ipairs(list) do e.order = i end
@@ -786,8 +777,8 @@ function ns.Focus_ChooseQuest(anchor)
         local r, g, b = ns.QuestLevelColorRGB(q.level or q.minLevel)
         options[#options + 1] = {
             name = ns.QuestStatusIconText(ns.IsReadyToTurnIn(e.id) and "ready" or "progress", 14)
-                .. ns.QuestPrefix(q) .. ns.QuestTitle(e.id, q.name) .. (e.id == cur and CHECK or ""),
-            color = { r, g, b }, id = e.id,
+                .. ns.QuestPrefix(q) .. ns.QuestTitle(e.id, q.name),
+            color = { r, g, b }, id = e.id, checked = e.id == cur,
         }
     end
     ns.PopupMenu(anchor, options, function(opt)
@@ -1000,11 +991,6 @@ function ns.Focus_ToggleHelpers()
     ns.Print(on and L["Quest helpers on."] or L["Quest helpers off: no focus window, waypoints or map markers."])
 end
 
-function ns.Focus_SetHideInCombat(on)
-    ns.char.focusHideInCombat = on or nil
-    ns.Focus_Refresh()
-end
-
 function ns.Focus_Refresh(force)
     relatedSpot = nil
     if ns.HelpersOff() then
@@ -1122,7 +1108,7 @@ pcall(events.RegisterEvent, events, "PLAYER_REGEN_DISABLED")
 pcall(events.RegisterEvent, events, "PLAYER_REGEN_ENABLED")
 pcall(events.RegisterEvent, events, "QUEST_ACCEPTED")
 pcall(events.RegisterEvent, events, "SUPER_TRACKING_CHANGED")
-events:SetScript("OnEvent", function(_, event, arg1, arg2)
+events:SetScript("OnEvent", ns.Guard("focus event", function(_, event, arg1, arg2)
     if event == "PLAYER_REGEN_DISABLED" then
         fighting = true
         applyMouse(true)
@@ -1142,14 +1128,14 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
     else
         lastSignature = nil
         ns.Focus_Refresh(true)
-        C_Timer.After(3, function()
+        C_Timer.After(3, ns.Guard("focus", function()
             ready = true
             ns.Focus_Refresh()
-        end)
+        end))
     end
-end)
+end))
 local sinceAuto = 0
-events:SetScript("OnUpdate", function(_, elapsed)
+events:SetScript("OnUpdate", ns.Guard("focus update", function(_, elapsed)
     sinceAuto = sinceAuto + elapsed
     if sinceAuto < AUTO_EVERY then return end
     sinceAuto = 0
@@ -1157,4 +1143,4 @@ events:SetScript("OnUpdate", function(_, elapsed)
     -- "Also here" turns into "Also there" (and back) as the player walks off from, or to, the spot
     if relatedSpot and frame and frame:IsShown() and isNear(relatedSpot) ~= relatedHere then ns.Focus_Refresh() end
     ns.Focus_UpdateTargeting()
-end)
+end))

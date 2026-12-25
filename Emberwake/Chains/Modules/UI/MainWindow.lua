@@ -324,7 +324,7 @@ local function openEntryMenu(self)
     for i, d in ipairs(items) do
         local done, total = ns.EntryProgress(d)
         local sel = d.id == selectedId and not searchMode
-        options[i] = { name = ("%s  %d/%d"):format(ns.EntryName(d), done, total), color = sel and { 1, 0.82, 0 } or nil }
+        options[i] = { name = ("%s  |cff999999%d/%d|r"):format(ns.EntryName(d), done, total), color = sel and { 1, 0.82, 0 } or nil }
     end
     ns.PopupMenu(self, options, function(_, i)
         searchMode = false
@@ -332,7 +332,7 @@ local function openEntryMenu(self)
         ns.UI_SaveOpenSections()
         selectEntry(items[i].id)
         ns.UI_Refresh()
-    end, 230, "right")
+    end, 230, "right", self.cat.name)
 end
 
 local function onHeaderClick(self)
@@ -551,15 +551,15 @@ local function getEntryButton(i)
     b.count:SetPoint("TOPRIGHT", -9, -7)
     b.count:SetJustifyH("RIGHT")
     b.name = T.Text(b, "body", "ink")
-    b.name:SetPoint("TOPLEFT", 10, -6)
+    b.name:SetPoint("TOPLEFT", 10, -5)
     b.name:SetPoint("RIGHT", b.count, "LEFT", -4, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
     b.sub = T.Text(b, "small", "inkSoft")
-    b.sub:SetPoint("BOTTOMLEFT", 10, 9)
+    b.sub:SetPoint("BOTTOMLEFT", 10, 10)
     -- how much of it is done: a 2 px bar along its bottom edge
     b.bar = T.CreateProgressBar(b, 3, "gold")
-    b.bar.track:SetColorTexture(0, 0, 0, 0.5)
+    b.bar.track:SetColorTexture(0, 0, 0, 0.7)
     b.bar:SetPoint("BOTTOMLEFT", 8, 5)
     b.bar:SetPoint("BOTTOMRIGHT", -8, 5)
     b:SetScript("OnClick", onEntryClick)
@@ -758,10 +758,11 @@ local function refreshList()
                     d.new and (T.code("inkGreen") .. ns.L["NEW"] .. "|r  ") or "", level,
                     d.size and (ns.L["%d-man"]:format(d.size) .. "   ") or ""))
                 local complete = total > 0 and done >= total
-                b.count:SetText(("%d/%d"):format(done, total))
+                b.count:SetText(total > 0 and ("%d/%d"):format(done, total) or "")
+                b.bar:SetShown(total > 0)
                 b.count:SetTextColor(T.rgba(complete and "ready" or "muted"))
                 b.bar:SetProgress(done, total)
-                b.bar:SetFillColor(complete and "ready" or "gold", complete and 0.8 or 0.9)
+                b.bar:SetFillColor(complete and "ready" or "gold", 1)
                 local sel = d.id == selectedId and not searchMode
                 b:SetBackdropColor(0, 0, 0, 0)
                 b.selected = sel
@@ -883,10 +884,11 @@ function ns.UI_Refresh()
         frame.pinButton:SetText(pinned and ns.L["Unpin"] or ns.L["Pin"])
         frame.pinButton:SetEnabled(cur ~= nil)
     end
-    -- in the chain view the title says which chain: its first quest
+    -- in the chain view the title is the chain (its first quest) and the zone goes on the line under it, so neither is
+    -- cut off by the buttons beside them
     local head = focusChain and chainHead(focusChain)
-    frame.header:SetText(d and (ns.EntryName(d) .. (head and ("  -  " .. ns.QuestTitle(head.id, head.name)) or "")) or "")
-    frame.headerStats:SetText(d and headerStats(d, focusChain) or "")
+    frame.header:SetText(head and ns.QuestTitle(head.id, head.name) or d and ns.EntryName(d) or "")
+    frame.headerStats:SetText(d and ((head and (ns.EntryName(d) .. "   ") or "") .. headerStats(d, focusChain)) or "")
     local catIcon
     for _, c in ipairs(ns.categories) do
         if d and c.id == d.category then catIcon = c.icon end
@@ -970,10 +972,6 @@ function ns.UI_RestoreForMap()
     ns.Detail_Restore()
 end
 
-function ns.UI_IsTreeFullscreen()
-    return fullscreen
-end
-
 -- The List view is on show (the tree's area holds the table).
 function ns.UI_IsListMode()
     return frame ~= nil and not searchMode and listMode()
@@ -1020,10 +1018,6 @@ function ns.UI_LeaveChain()
     ns.UI_Refresh()
     local cur = ns.Detail_Current()
     if cur and frame and frame.scrollToQuest then frame.scrollToQuest(cur.id) end
-end
-
-function ns.UI_InChainView()
-    return focusChain ~= nil
 end
 
 -- Entering the search (side panel entry): the quest panel closes and the tree is hidden.
@@ -1228,132 +1222,22 @@ local function number(n)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
 end
 
-local function createFrame()
-    -- Our own frame ("Cartographic Codex"): obsidian, a fine gold frame, a header bar with the compass medallion
-    -- The game's own window (PortraitFrameTemplate: metal edge, title strip, round portrait, close button); a plain
-    -- frame with a dialog edge where the client lacks the template.
-    local native
-    frame, native = T.TryTemplate("Frame", "EmberwakeChainsFrame", UIParent, "PortraitFrameTemplate", "BackdropTemplate")
-    frame.native = native
-    -- the content starts below the header bar
-    local top = BAR_H + 10
-    ns.CONTENT_TOP = top
-    ns.TREE_TOP = top + 46
-    local saved = ns.char.window
-    frame:SetSize(saved and math.max(MIN_W, saved.w) or DEFAULT_W, saved and math.max(MIN_H, saved.h) or DEFAULT_H)
-    if saved then
-        frame:SetPoint(saved.point, UIParent, saved.relPoint, saved.x, saved.y)
-    else
-        frame:SetPoint("CENTER")
-    end
-    frame:SetFrameStrata("HIGH")
-    -- raised above the other addons' windows when shown or clicked, with all its children: otherwise another
-    -- window of the same strata draws its contents over this one's background
-    frame:SetToplevel(true)
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:SetResizable(true)
-    if frame.SetResizeBounds then
-        frame:SetResizeBounds(MIN_W, MIN_H)
-    else
-        frame:SetMinResize(MIN_W, MIN_H)
-    end
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        if not fullscreen then self:StartMoving() end -- on the whole screen it stays put
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        saveGeometry()
-    end)
-    tinsert(UISpecialFrames, "EmberwakeChainsFrame")
-    frame:SetScript("OnUpdate", fadeOnUpdate)
-    frame:HookScript("OnHide", function(self)
-        self:SetAlpha(baseAlpha()) -- opens at its resting opacity next time
-        if clickThrough then setClickThrough(false) end
-        openedWithLog = false
-        if self.minimized then ns.UI_SetMinimized(false) end -- opens whole next time
-        if fullscreen then ns.UI_SetTreeFullscreen(false) end -- and at its own size
-    end)
-    frame:Hide()
+-- The window is put together by the functions below, in this order (createFrame, at the end). `W` holds the parts one of
+-- them makes and another needs; what the rest of this file uses is on `frame`.
+local CONTENT_TOP = BAR_H + 10 -- the content starts below the header bar
 
-    -- Everything under the header bar lives in `body`, which minimizing hides (the window shrinks to its bar).
-    local body = CreateFrame("Frame", nil, frame)
-    if native then
-        -- inside the template's metal edge
-        body:SetPoint("TOPLEFT", 4, 0)
-        body:SetPoint("BOTTOMRIGHT", -3, 3)
-    else
-        body:SetAllPoints()
-    end
-    frame.body = body
-    -- (1.4.12) the window's own ground: dark stone instead of the template's grey, darker toward the edges, a
-    -- chiselled line round the inside and bronze corner ornaments, as on the game's older panels
-    do
-        local base = body:CreateTexture(nil, "BACKGROUND", nil, -8)
-        base:SetPoint("TOPLEFT", 0, -(TITLE_H - 2))
-        base:SetPoint("BOTTOMRIGHT")
-        base:SetColorTexture(0.035, 0.03, 0.024, 0.97)
-        local stone = body:CreateTexture(nil, "BACKGROUND", nil, -7)
-        stone:SetAllPoints(base)
-        if pcall(stone.SetTexture, stone, "Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT") then
-            stone:SetHorizTile(true)
-            stone:SetVertTile(true)
-            stone:SetVertexColor(0.80, 0.66, 0.50)
-            stone:SetAlpha(0.22)
-        end
-        local function shade(p1, p2, w, h, orient, inFirst)
-            local t = body:CreateTexture(nil, "BACKGROUND", nil, -6)
-            t:SetPoint(p1, base, p1)
-            t:SetPoint(p2, base, p2)
-            if w then t:SetWidth(w) end
-            if h then t:SetHeight(h) end
-            local dark, clear = { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 }
-            if inFirst then T.Gradient(t, orient, dark, clear) else T.Gradient(t, orient, clear, dark) end
-        end
-        shade("TOPLEFT", "BOTTOMLEFT", 46, nil, "HORIZONTAL", true)
-        shade("TOPRIGHT", "BOTTOMRIGHT", 46, nil, "HORIZONTAL", false)
-        shade("BOTTOMLEFT", "BOTTOMRIGHT", nil, 40, "VERTICAL", true)
-        -- the chiselled line: dark, with a faint bronze light just inside it
-        local function line(inset, r, g, b, a)
-            for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-                local t = body:CreateTexture(nil, "BORDER", nil, -7)
-                t:SetColorTexture(r, g, b, a)
-                if side == "TOP" or side == "BOTTOM" then
-                    t:SetPoint(side .. "LEFT", base, side .. "LEFT", inset, side == "TOP" and -inset or inset)
-                    t:SetPoint(side .. "RIGHT", base, side .. "RIGHT", -inset, side == "TOP" and -inset or inset)
-                    t:SetHeight(1)
-                else
-                    t:SetPoint("TOP" .. side, base, "TOP" .. side, side == "LEFT" and inset or -inset, -inset)
-                    t:SetPoint("BOTTOM" .. side, base, "BOTTOM" .. side, side == "LEFT" and inset or -inset, inset)
-                    t:SetWidth(1)
-                end
-            end
-        end
-        line(3, 0, 0, 0, 0.85)
-        line(4, 0.66, 0.53, 0.32, 0.22)
-        -- bronze corner ornaments: an L with a shadow and a small diamond at its point
-        for _, c in ipairs({ { "TOPLEFT", 1, -1 }, { "TOPRIGHT", -1, -1 }, { "BOTTOMLEFT", 1, 1 }, { "BOTTOMRIGHT", -1, 1 } }) do
-            local pt, sx, sy = c[1], c[2], c[3]
-            for _, sh in ipairs({ true, false }) do
-                local dx, dy = sh and 1 or 0, sh and -1 or 0
-                local hbar = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
-                hbar:SetPoint(pt, base, pt, sx * 7 + dx, sy * 7 + dy)
-                hbar:SetSize(26, 2)
-                local vbar = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
-                vbar:SetPoint(pt, base, pt, sx * 7 + dx, sy * 7 + dy)
-                vbar:SetSize(2, 26)
-                local gem = body:CreateTexture(nil, "BORDER", nil, sh and -6 or -5)
-                gem:SetPoint("CENTER", base, pt, sx * 8 + dx, sy * 8 + dy)
-                gem:SetSize(6, 6)
-                if gem.SetRotation then pcall(gem.SetRotation, gem, math.pi / 4) end
-                for _, t in ipairs({ hbar, vbar, gem }) do
-                    if sh then t:SetColorTexture(0, 0, 0, 0.8) else t:SetColorTexture(0.78, 0.62, 0.34, 0.9) end
-                end
-            end
-        end
-    end
+-- the room the quest drawer takes on the right while it is open (QuestPanel.lua sets it)
+local function drawerInset() return ns.DETAIL_INSET or 0 end
+
+-- The ground everything stands on
+local function paintGround(W)
+    local body = W.body
+    T.WindowGround(body, TITLE_H - 2)
+end
+
+-- Minimizing, the resize grip and, without the game's template, a background and edge
+local function buildFrameParts(W)
+    local native, body = W.native, W.body
     function ns.UI_SetMinimized(on)
         on = on and true or false
         if on == (frame.minimized or false) then return end
@@ -1384,9 +1268,6 @@ local function createFrame()
         ns.UI_Refresh()
     end)
 
-    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local version = getMeta and getMeta(ADDON, "Version") or "?"
-
     -- Background and edge: the template's own; without it, a dark panel with the game's dialog edge.
     if not native then
         local backing = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -1394,7 +1275,11 @@ local function createFrame()
         backing:SetAllPoints()
         T.ApplyGoldBorder(frame, 16, 3)
     end
+end
 
+-- The title, the portrait and the controls on the right
+local function buildHeader(W)
+    local native = W.native
     -- Header: the title in the game's title strip, the portrait (a quest book), and under the strip a row with the
     -- progress bar and the controls on the right.
     local bar = CreateFrame("Frame", nil, frame)
@@ -1403,6 +1288,8 @@ local function createFrame()
     bar:SetHeight(BAR_H - TITLE_H)
     frame.headerBar = bar
 
+    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local version = getMeta and getMeta(ADDON, "Version") or "?"
     local titleText = "Emberwake: " .. ns.L["Quest Chains"] .. " " .. T.code("muted") .. "v" .. version .. "|r"
     local title
     if native then
@@ -1465,10 +1352,15 @@ local function createFrame()
 
     -- Preferences: the game's gear (as on its own map and options), grey, gold on hover
     local gear = T.CreateToolButton(bar, nil, 24, ns.L["Preferences"],
-        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 12 })
+        { atlas = { "QuestLog-icon-setting", "GM-icon-settings" }, file = "Interface\\Buttons\\UI-OptionsButton", inset = 7 })
     gear:SetPoint("RIGHT", minimize, "LEFT", -6, 0)
     gear:SetScript("OnClick", function() ns.Prefs_Toggle() end)
+    W.bar, W.gear = bar, gear
+end
 
+-- The switch that looks at all your characters as one
+local function buildAltsSwitch(W)
+    local bar, gear = W.bar, W.gear
     -- "Consolidate alts": a pill with the account's icon, for the whole addon (so in the header and not with the
     -- tree's filters). On: green border and text, and a check.
     local switch = CreateFrame("Button", nil, bar, "BackdropTemplate")
@@ -1478,7 +1370,7 @@ local function createFrame()
     switch:SetHighlightTexture("Interface\\Buttons\\WHITE8x8")
     switch:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.10)
     local pillIcon = switch:CreateTexture(nil, "ARTWORK")
-    pillIcon:SetSize(13, 13)
+    pillIcon:SetSize(17, 17)
     pillIcon:SetPoint("CENTER")
     -- (1.4.12) the game's own "friends" picture (two figures), not the old addon's icon
     do
@@ -1494,12 +1386,24 @@ local function createFrame()
     pillCheck:SetSize(12, 12)
     pillCheck:SetPoint("BOTTOMRIGHT", 3, -3)
     pillCheck:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    -- (1.5.54) this row's buttons and their pictures to the pixel, so each picture is exactly in the middle
+    local minimize = frame.minimizeButton
+    local function fit()
+        T.FitTool(minimize, 24)
+        if gear.icon then T.FitTool(gear, 24, gear.icon, 16.5, gear.atlas and 1 / 17 or 0) end -- (its art has a shadow)
+        T.FitTool(switch, 24, pillIcon, 16.5)
+    end
+    fit()
+    bar:HookScript("OnShow", fit)
+    bar:RegisterEvent("UI_SCALE_CHANGED")
+    bar:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    bar:SetScript("OnEvent", fit)
     function switch.Update()
         local on = ns.Consolidated()
         switch.on = on
         T.EmberBox(switch, on)
         pillIcon:SetDesaturated(not on)
-        pillIcon:SetAlpha(on and 1 or 0.6)
+        pillIcon:SetAlpha(on and 1 or 0.85)
         pillCheck:SetShown(on)
     end
     switch:SetScript("OnClick", function()
@@ -1522,7 +1426,12 @@ local function createFrame()
     switch:SetScript("OnLeave", GameTooltip_Hide)
     switch.Update()
     frame.consolidateSwitch = switch
+    W.switch = switch
+end
 
+-- The bar of quests done in the header
+local function buildProgress(W)
+    local bar, switch = W.bar, W.switch
     -- Global progress, from the portrait to the controls: the character's quests done over all of them.
     local progress = T.CreateProgressBar(bar, 16, "gold", true) -- 24 with its frame, as the rest of the row
     progress:SetPoint("RIGHT", switch, "LEFT", -14, 0)
@@ -1552,10 +1461,12 @@ local function createFrame()
         progress:SetAlpha((progress:GetWidth() or 0) >= 140 and 1 or 0)
     end
     progress:HookScript("OnSizeChanged", function() frame.updateProgress() end)
+    W.progress = progress
+end
 
-    -- the room the quest drawer takes on the right while it is open (QuestPanel.lua sets it)
-    local function drawerInset() return ns.DETAIL_INSET or 0 end
-
+-- The left column's background, edge and collapse button
+local function buildSidePanel(W)
+    local body = W.body
     -- the side panel is a sheet of parchment with burnt edges (written in ink), from under the header bar; a brass
     -- line where the main area starts
     local sideBg = CreateFrame("Frame", nil, body)
@@ -1598,7 +1509,13 @@ local function createFrame()
         sideLine:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", right, 0)
     end
     placeSide()
+    W.sideBg, W.sideLine, W.collapseButton, W.placeSide = sideBg, sideLine, collapseButton, placeSide
+end
 
+-- The title of the zone or dungeon on show
+local function buildBanner(W)
+    local body = W.body
+    local top = CONTENT_TOP
     frame.header = T.Text(body, "title", "gold")
     frame.header:SetPoint("TOPLEFT", mainLeft(), -top)
     frame.header:SetPoint("RIGHT", body, "RIGHT", -(16 + drawerInset()), 0)
@@ -1621,10 +1538,13 @@ local function createFrame()
     frame.bannerIcon.tex:SetPoint("TOPLEFT", 3, -3)
     frame.bannerIcon.tex:SetPoint("BOTTOMRIGHT", -3, 3)
     frame.bannerIcon.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+end
 
+-- Search box, filters and the Tree | List switch
+local function buildToolbar(W)
+    local body = W.body
     -- Filter bar under the title: search by title and the filters, placed in rows that rearrange with the
     -- window's width (layoutToolbar, below).
-    local toolbarLeft = mainLeft()
     local toolbarItems = {}
     local box = T.CreateSearchBox(body, 200, ns.L["Search all quests"])
     searchBox = box
@@ -1638,12 +1558,12 @@ local function createFrame()
     local filtersButton = ns.CreateFilterMenu(body, function() ns.UI_FiltersChanged() end)
     -- under the toolbar, in words, which filters are on (the button only counts them); a click opens the filters
     local filterSummary = ns.FilterSummary(body, filtersButton)
-    local summaryOn = false
+    W.summaryOn = false
     function frame.refreshSummary()
-        local was = summaryOn
-        summaryOn = filterSummary.Refresh()
+        local was = W.summaryOn
+        W.summaryOn = filterSummary.Refresh()
         if searchMode then filterSummary:Hide() end
-        if was ~= summaryOn and frame.layoutToolbar then frame.layoutToolbar() end -- the tree starts under it
+        if was ~= W.summaryOn and frame.layoutToolbar then frame.layoutToolbar() end -- the tree starts under it
     end
     frame.filterSummary = filterSummary
     toolbarItems[#toolbarItems + 1] = { frame = filtersButton, w = 110, h = 24, dy = 0 }
@@ -1703,7 +1623,12 @@ local function createFrame()
     switchBox.Update()
     toolbarItems[#toolbarItems + 1] = { frame = switchBox, w = 128, h = 24, dy = 0 }
     frame.viewSwitch = switchBox
+    W.toolbarItems, W.filterSummary = toolbarItems, filterSummary
+end
 
+-- What the tree's icons mean, and the help icon
+local function buildLegend(W)
+    local body = W.body
     -- hint at the bottom: takes the tree area's width and is cut ("...") if it doesn't fit
     local hint = T.Text(body, "small", "locked")
     hint:SetPoint("BOTTOMLEFT", mainLeft(), 12)
@@ -1719,7 +1644,7 @@ local function createFrame()
     }) do
         legendParts[#legendParts + 1] = (ns.TreeIconText and ns.TreeIconText(it[1], 14) or "") .. " " .. it[2]
     end
-    local function legendText(n) return table.concat(legendParts, "     ", 1, n or #legendParts) end
+    local function legendText(n, gap) return table.concat(legendParts, gap or "     ", 1, n or #legendParts) end
     hint:SetText(legendText())
     hint:SetTextColor(T.rgba("muted"))
     local help = CreateFrame("Button", nil, body)
@@ -1748,14 +1673,20 @@ local function createFrame()
         local measure = hint.GetUnboundedStringWidth or hint.GetStringWidth
         local n = #legendParts
         hint:SetText(legendText(n))
+        if room > 0 and (measure(hint) or 0) > room then hint:SetText(legendText(n, "  ")) end -- closer together first
         while n > 1 and room > 0 and (measure(hint) or 0) > room do
             n = n - 1
-            hint:SetText(legendText(n))
+            hint:SetText(legendText(n, "  "))
         end
         help:ClearAllPoints()
         help:SetPoint("LEFT", hint, "LEFT", math.min(measure(hint) or 0, math.max(0, room)) + 8, 0)
     end
+    W.hint, W.help = hint, help
+end
 
+-- The left column's list, with the views on top
+local function buildSideList(W)
+    local body = W.body
     local listScroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
     listScroll:SetPoint("TOPLEFT", 14, -LIST_TOP)
     listScroll:SetPoint("BOTTOMLEFT", 14, 18)
@@ -1810,7 +1741,12 @@ local function createFrame()
     sideButton("tracked", "Interface\\GossipFrame\\AvailableQuestIcon", ns.L["Tracked Quests"])
     sideButton("saved", "Interface\\Icons\\INV_Misc_Book_09", ns.L["Saved Quests"])
     sideButton("turnin", "Interface\\RaidFrame\\ReadyCheck-Ready", ns.L["Quests to Turn In"])
+    W.listScroll = listScroll
+end
 
+-- The tabs under the window
+local function buildTabs(W)
+    local body = W.body
     -- The views as tabs under the window, as the game's own windows have them (Character, Collections...): the
     -- quest chains, then the tables. The open one is raised; the tables' tabs count their quests.
     local TABS = {
@@ -1874,7 +1810,12 @@ local function createFrame()
             paintTab(tab, tab.kind == open)
         end
     end
+end
 
+-- The zone filter, the strip's button and the table
+local function buildSideTools(W)
+    local body = W.body
+    local top = CONTENT_TOP
     -- the catalogue's mini filter: by name, in every section at once (34 zones are a long scroll)
     zoneBox = T.CreateSearchBox(frame.listChild, 180, ns.L["Filter zone..."])
     zoneBox:HookScript("OnTextChanged", function(self)
@@ -1911,7 +1852,11 @@ local function createFrame()
         frame.searchPanel:SetPoint("BOTTOMRIGHT", -(16 + drawerInset()), 30)
     end
     frame.placeSearchPanel()
+end
 
+-- The tree's view, with Back and Pin over it
+local function buildTree(W)
+    local body = W.body
     local treeScroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
     treeScroll:SetPoint("TOPLEFT", treeLeft(), -ns.TREE_TOP)
     treeScroll:SetPoint("BOTTOMRIGHT", -32, 30)
@@ -1936,7 +1881,7 @@ local function createFrame()
     treeScroll:SetScrollChild(holder)
     frame.treeScroll = treeScroll
     -- behind the tree, still as it scrolls and zooms: the runic sigil over a dark veil (the same as behind the tables)
-    frame.treeSigil = T.SigilBackground(treeScroll)
+    frame.treeSigil = T.SigilBackground(treeScroll, 3)
     -- and over that, faded like an old chart, the map of the entry's zone or dungeon (when the client has one)
     frame.treeMap = T.MapBackdrop(treeScroll)
 
@@ -1973,10 +1918,17 @@ local function createFrame()
         -- (1.4.12) no scroll bar: the tree moves freely by dragging (and the wheel with Shift / Ctrl)
         return false
     end)
+    W.treeScroll = treeScroll
+end
 
+-- Places everything by the window's size and what is open
+local function buildLayout(W)
+    local body, listScroll, treeScroll, sideBg, sideLine, collapseButton = W.body, W.listScroll, W.treeScroll, W.sideBg, W.sideLine, W.collapseButton
+    local placeSide, toolbarItems, filterSummary, progress, hint, help = W.placeSide, W.toolbarItems, W.filterSummary, W.progress, W.hint, W.help
+    local top = CONTENT_TOP
     -- filters in rows by width; the tree starts under the last row
     local function layoutToolbar()
-        toolbarLeft = mainLeft()
+        local toolbarLeft = mainLeft()
         -- search, filters and Tree | List in the header bar, after the portrait (Emberwake 1.4.12: they used to be
         -- rows of their own over the tree)
         -- (1.4.12) everything in this row 24 high on one centre line, 10 apart, clear of the portrait
@@ -1996,7 +1948,7 @@ local function createFrame()
         frame.updateProgress()
         -- the banner of the entry: its icon and name, the levels and done; under it a line of the filters on
         local h = 0
-        if summaryOn then
+        if W.summaryOn then
             filterSummary:ClearAllPoints()
             filterSummary:SetPoint("TOPLEFT", body, "TOPLEFT", toolbarLeft + 2, -(top + ns.BANNER_H + 2))
             filterSummary:SetPoint("RIGHT", body, "RIGHT", -(32 + drawerInset()), 0)
@@ -2047,6 +1999,8 @@ local function createFrame()
         frame.placeHelp()
     end
 
+    W.placeRight = placeRight
+
     -- everything that starts where the side panel ends moves with it when it collapses or expands
     function ns.UI_ApplySideWidth()
         -- the zones only when the left column holds them; its background and edge also behind the quest's details
@@ -2055,7 +2009,6 @@ local function createFrame()
         sideBg:SetShown(col == "side")
         sideLine:SetShown(col ~= "none")
         collapseButton:SetShown(col == "side" and not (ns.char and ns.char.sideCollapsed))
-        toolbarLeft = mainLeft()
         placeSide()
         placeRight()
         listScroll:SetWidth(sideW() - 22)
@@ -2083,7 +2036,11 @@ local function createFrame()
     -- kept in the List view: the title, the search box, the filters and the Tree | List switch
     frame.headerStats.keepInList, frame.headerLine.keepInList = true, true
     frame.header.keepInList, searchBox.keepInList, frame.filtersButton.keepInList, frame.viewSwitch.keepInList = true, true, true, true
+end
 
+-- Zooming and scrolling to a quest
+local function buildZoom(W)
+    local treeScroll = W.treeScroll
     -- Tree zoom: the canvas is scaled; saved with the settings.
     local zoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, ns.char.zoom or 1))
     canvas:SetScale(zoom)
@@ -2101,8 +2058,8 @@ local function createFrame()
         self:SetVerticalScroll(math.max(0, math.min(y, maxY)))
     end
 
-    local zoomLabel -- the zoom controls' "100%" (below)
     local function showZoom()
+        local zoomLabel = W.zoomLabel -- the zoom controls' "100%" (buildZoomBar)
         if zoomLabel then -- (1.4.12) a plain 0-100 scale: all the way out 0 %, all the way in 100 %
             zoomLabel:SetText(("%d%%"):format(math.floor((zoom - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN) * 100 + 0.5))) end
     end
@@ -2273,6 +2230,13 @@ local function createFrame()
         if cur and nodePos[cur.id] then frame.scrollToQuest(cur.id) end
     end
 
+    W.scrollTo, W.showZoom, W.zoomGoal, W.zoomAtCenter, W.centerOnCurrent = scrollTo, showZoom, zoomGoal, zoomAtCenter, centerOnCurrent
+end
+
+-- The zoom controls under the tree
+local function buildZoomBar(W)
+    local body, treeScroll, placeRight = W.body, W.treeScroll, W.placeRight
+    local showZoom, zoomGoal, zoomAtCenter, centerOnCurrent = W.showZoom, W.zoomGoal, W.zoomAtCenter, W.centerOnCurrent
     -- Zoom controls in the tree's bottom-right corner: center, -, the zoom (a click goes back to 100 %), +.
     -- under the tree's bottom-right corner, beside the legend (over the tree it covered quests)
     -- (1.4.12) one row of matching ember plates, evenly spaced: no box round them (a box in a box), the zoom
@@ -2292,7 +2256,8 @@ local function createFrame()
     zoomOut:SetScript("OnClick", function() zoomAtCenter(zoomGoal() / ZOOM_STEP) end)
     local zoomReset = T.CreateGhostButton(zoomBar, "", ZW, TOOL)
     zoomReset:SetPoint("LEFT", zoomOut, "RIGHT", GAP, 0)
-    zoomLabel = zoomReset:GetFontString()
+    local zoomLabel = zoomReset:GetFontString()
+    W.zoomLabel = zoomLabel
     T.Font(zoomLabel, "data")
     zoomReset:SetScript("OnClick", function() zoomAtCenter(1) end)
     zoomReset:HookScript("OnEnter", function(self)
@@ -2317,7 +2282,11 @@ local function createFrame()
     treeWidgets[#treeWidgets + 1] = zoomBar
     placeRight() -- the legend now ends at the zoom controls
     showZoom()
+end
 
+-- Dragging the tree
+local function buildPan(W)
+    local treeScroll, scrollTo = W.treeScroll, W.scrollTo
     -- Drag with the left button to move the view: from the background, or from a quest (frame.startPan; a press that
     -- moves is a drag, one that doesn't is the quest's click).
     local dragger = CreateFrame("Frame", nil, treeScroll)
@@ -2342,10 +2311,13 @@ local function createFrame()
     treeScroll:SetScript("OnDragStop", frame.stopPan)
     treeScroll:SetScript("OnHide", function() dragger:Hide() end)
 
-    emptyText = canvas:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    emptyText:SetPoint("TOPLEFT", 20, -20)
+    emptyText = T.Text(treeScroll, "title", "muted") -- in the middle of the view, not on the canvas that zooms
+    emptyText:SetPoint("CENTER", 0, 20)
     emptyText:SetText(ns.L["No quest data yet."])
+end
 
+-- What the window shows when it opens
+local function buildOnShow()
     frame:SetScript("OnShow", function()
         selectedId = selectedId or ns.char.selected
         if not ns.entries[selectedId] then
@@ -2380,6 +2352,86 @@ local function createFrame()
         ns.UI_Refresh()
         frame.placeHelp() -- the legend's "i" goes after its text, now that the text has a width
     end)
+end
+
+local function createFrame()
+    -- Our own frame ("Cartographic Codex"): obsidian, a fine gold frame, a header bar with the compass medallion
+    -- The game's own window (PortraitFrameTemplate: metal edge, title strip, round portrait, close button); a plain
+    -- frame with a dialog edge where the client lacks the template.
+    local native
+    frame, native = T.TryTemplate("Frame", "EmberwakeChainsFrame", UIParent, "PortraitFrameTemplate", "BackdropTemplate")
+    frame.native = native
+    ns.CONTENT_TOP = CONTENT_TOP
+    ns.TREE_TOP = CONTENT_TOP + 46
+    local saved = ns.char.window
+    frame:SetSize(saved and math.max(MIN_W, saved.w) or DEFAULT_W, saved and math.max(MIN_H, saved.h) or DEFAULT_H)
+    if saved then
+        frame:SetPoint(saved.point, UIParent, saved.relPoint, saved.x, saved.y)
+    else
+        frame:SetPoint("CENTER")
+    end
+    frame:SetFrameStrata("HIGH")
+    -- raised above the other addons' windows when shown or clicked, with all its children: otherwise another
+    -- window of the same strata draws its contents over this one's background
+    frame:SetToplevel(true)
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:SetResizable(true)
+    if frame.SetResizeBounds then
+        frame:SetResizeBounds(MIN_W, MIN_H)
+    else
+        frame:SetMinResize(MIN_W, MIN_H)
+    end
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self)
+        if not fullscreen then self:StartMoving() end -- on the whole screen it stays put
+    end)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        saveGeometry()
+    end)
+    tinsert(UISpecialFrames, "EmberwakeChainsFrame")
+    frame:SetScript("OnUpdate", ns.Guard("window update", fadeOnUpdate))
+    frame:HookScript("OnHide", function(self)
+        self:SetAlpha(baseAlpha()) -- opens at its resting opacity next time
+        if clickThrough then setClickThrough(false) end
+        openedWithLog = false
+        if self.minimized then ns.UI_SetMinimized(false) end -- opens whole next time
+        if fullscreen then ns.UI_SetTreeFullscreen(false) end -- and at its own size
+    end)
+    frame:Hide()
+
+    -- Everything under the header bar lives in `body`, which minimizing hides (the window shrinks to its bar).
+    local body = CreateFrame("Frame", nil, frame)
+    if native then
+        -- inside the template's metal edge
+        body:SetPoint("TOPLEFT", 4, 0)
+        body:SetPoint("BOTTOMRIGHT", -3, 3)
+    else
+        body:SetAllPoints()
+    end
+    frame.body = body
+
+    local W = { native = native, body = body }
+    paintGround(W)
+    buildFrameParts(W)
+    buildHeader(W)
+    buildAltsSwitch(W)
+    buildProgress(W)
+    buildSidePanel(W)
+    buildBanner(W)
+    buildToolbar(W)
+    buildLegend(W)
+    buildSideList(W)
+    buildTabs(W)
+    buildSideTools(W)
+    buildTree(W)
+    buildLayout(W)
+    buildZoom(W)
+    buildZoomBar(W)
+    buildPan(W)
+    buildOnShow()
     ns.UI = frame
 end
 
@@ -2534,6 +2586,7 @@ function ns.QuickSearch_Attach(box)
     list:SetWidth(LIST_W)
     list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
     T.EmberBox(list)
+    list:SetBackdropColor(0.05, 0.04, 0.03, 1)
     list:EnableMouse(true)
     list:Hide()
     local rows, shown, lit = {}, {}, 1

@@ -12,7 +12,7 @@ One addon for **World of Warcraft: Forever** (game version 1.60.1):
 
 **Settings:** one window with a tab per subject: `/emberwake`, click the minimap button, or Options > AddOns > Emberwake. The world map's round Show button also has the marker switches.
 
-Requires [Questie](https://www.curseforge.com/wow/addons/questie). Works with TomTom, OpenMap and OpenMap - MiniMap when they are installed.
+Requires [Questie](https://www.curseforge.com/wow/addons/questie). The map library its markers use (HereBeDragons by Nevcairiel) is included. Works with TomTom (waypoint arrow), OpenMap and OpenMap - MiniMap when they are installed.
 
 ## Install
 

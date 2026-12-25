@@ -308,7 +308,7 @@ function ns.RefreshFilterMenus()
         -- with a reward type picked every quest already gives an item: the checkbox would change nothing
         local byType = f.rewardClass ~= nil
         button.itemsOnly:SetEnabled(not byType)
-        button.itemsOnly.label:SetTextColor(byType and 0.5 or 1, byType and 0.5 or 0.82, byType and 0.5 or 0)
+        button.itemsOnly.label:SetTextColor(byType and 0.5 or 1, byType and 0.5 or 1, byType and 0.5 or 1)
         button.Update()
     end
 end
@@ -327,20 +327,23 @@ function ns.CreateFilterMenu(parent, onChange)
         set = ns.FilterSet,
         onChange = changed,
         footer = function(menu)
+            local T = ns.Theme
             local footer = CreateFrame("Frame", nil, menu)
-            footer:SetSize(158, 76)
+            footer:SetSize(158, 80)
             local line = footer:CreateTexture(nil, "ARTWORK")
-            line:SetColorTexture(1, 1, 1, 0.15)
+            line:SetColorTexture(T.BRONZE[1], T.BRONZE[2], T.BRONZE[3], 0.45)
             line:SetHeight(1)
             line:SetPoint("TOPLEFT", 0, 0)
             line:SetPoint("TOPRIGHT", 0, 0)
             local label = footer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-            label:SetPoint("TOPLEFT", 2, -8)
+            label:SetPoint("TOPLEFT", 0, -10)
             label:SetText(L["Reward type:"])
             footer.typeButton = makeDropdown(footer, 150)
-            footer.typeButton:SetPoint("TOPLEFT", 0, -24)
+            footer.typeButton:SetPoint("TOPLEFT", 0, -27)
+            footer.typeButton:SetPoint("RIGHT")
             footer.subButton = makeDropdown(footer, 150)
-            footer.subButton:SetPoint("TOPLEFT", 0, -50)
+            footer.subButton:SetPoint("TOPLEFT", 0, -55)
+            footer.subButton:SetPoint("RIGHT")
             return footer
         end,
         footerActive = function() return ns.ViewFilters().rewardClass and 1 or 0 end,
@@ -356,8 +359,9 @@ function ns.CreateFilterMenu(parent, onChange)
         ns.PopupMenu(anchor, options, onPick, 170)
     end
     button.typeButton:SetScript("OnClick", function(self)
-        local options = { { name = L["Any"] } }
-        for _, t in ipairs(ns.RewardTypes()) do options[#options + 1] = t end
+        local now = ns.ViewFilters().rewardClass
+        local options = { { name = L["Any"], checked = now == nil } }
+        for _, t in ipairs(ns.RewardTypes()) do options[#options + 1] = { name = t.name, id = t.id, checked = t.id == now } end
         pick(self, options, function(opt)
             local f = ns.ViewFilters()
             f.rewardClass, f.rewardSub = opt.id, nil
@@ -365,10 +369,11 @@ function ns.CreateFilterMenu(parent, onChange)
         end)
     end)
     button.subButton:SetScript("OnClick", function(self)
-        local options = { { name = L["Any"] } }
+        local now = ns.ViewFilters().rewardSub
+        local options = { { name = L["Any"], checked = now == nil } }
         for _, t in ipairs(ns.RewardTypes()) do
             if t.id == ns.ViewFilters().rewardClass then
-                for _, s in ipairs(t.subs) do options[#options + 1] = s end
+                for _, s in ipairs(t.subs) do options[#options + 1] = { name = s.name, id = s.id, checked = s.id == now } end
             end
         end
         pick(self, options, function(opt)

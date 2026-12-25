@@ -89,8 +89,8 @@ EW.Chains.UI_Toggle = realToggle
 section("the settings window has every part's rows")
 local O = EW.Options
 local want = {
-    general = { "about", "otherAddons", "troubleshooting" },
-    map = { "legend", "enabled", "showAvailable", "hideTrivial", "iconSize", "mapButton", "egs.mapTint", "showMinimap", "ring.enabled", "npcTooltip" },
+    general = { "about", "commands", "otherAddons", "troubleshooting" },
+    map = { "enabled", "showAvailable", "hideTrivial", "iconSize", "mapButton", "egs.mapTint", "showMinimap", "ring.enabled", "npcTooltip" },
     tracker = { "trackerMode", "trackerMaxRegions", "chains.hideBlizzardTracker" },
     chains = { "chains.open", "chains.windowAlpha", "chains.focusLive", "chains.distanceUnit", "chains.perCharacter", "chains.reset", "hideCompletaoFocus" },
     graphics = { "egs.all", "egs.ResampleSharpness", "egs.vsync", "egs.groundEffectDensity" },
@@ -114,6 +114,24 @@ for _, p in ipairs(O.PAGES) do
             lastY = y
         end
     end
+end
+-- (1.5.53) the menus' new shape
+do
+    O.Open("general")
+    local cmds = O.Find("commands")
+    check(cmds and cmds.def.kind == "table", "the commands are a two-column table")
+    O.Open("map")
+    local r = O.Find("showLocked")
+    check(r and r.icon and r.desc and r.desc._text == r.def.desc, "a marker row has its marker in front and what it means under it")
+    local n = 0
+    local w = O.Window("EmberwakeTestWindow", "Test", 300, 200)
+    for _, name in ipairs(UISpecialFrames) do if name == "EmberwakeTestWindow" then n = n + 1 end end
+    check(w.body and w.title._text == "Test" and not w:IsShown() and n == 1, "a window of the shared kind: a body, its title, closed at first, Escape closes it")
+    w:Show(); w.closeButton:Click()
+    check(not w:IsShown(), "its close button closes it")
+    local cb = CreateFrame("CheckButton", nil, UIParent)
+    EW.Chains.Theme.StyleCheck(cb, 16)
+    check(cb.ewBox, "a check box gets the bronze box")
 end
 -- the chains' page has its sections in order: what you open first, then the window, then focus
 local chains
@@ -147,6 +165,44 @@ print = was
 local odd = {}
 for _, l in ipairs(printed) do if not l:find("^|cffff9933Emberwake|r: ") then odd[#odd + 1] = l end end
 check(#printed >= 4 and #odd == 0, "every chat line starts with the same orange 'Emberwake:' (" .. table.concat(odd, " | ") .. ")")
+
+section("(1.5.52) buttons that change a lot ask first; every part logs its errors")
+do
+    O.Open("general")
+    local row = O.Find("otherAddons")
+    local real, restored = EW.RestoreOtherAddons, 0
+    EW.RestoreOtherAddons = function() restored = restored + 1 end
+    local b = row.buttons[2]
+    b:Click(); check(restored == 0, "Restore other addons: the first click only asks")
+    O.Open("map"); O.Open("general")
+    b:Click(); b:Click()
+    check(restored == 1, "the second click does it")
+    EW.RestoreOtherAddons = real
+    local tipText = O.Find("chains.hideBlizzardTracker") or (O.Open("tracker") or O.Find("chains.hideBlizzardTracker"))
+    check(not tipText.def.tip:find("and so Emberwake", 1, true), "hiding the game's tracker doesn't claim to hide Emberwake's list")
+    noErrors("before")
+    local function logged(where)
+        local hit
+        for i = #QuestReadyDB.errors, 1, -1 do
+            if QuestReadyDB.errors[i].where:find(where, 1, true) then hit = true; table.remove(QuestReadyDB.errors, i) end
+        end
+        return hit
+    end
+    -- settings
+    local def = O.Find("enabled").def
+    local get = def.get
+    def.get = function() error("boom") end
+    O.Open("map"); def.get = get; O.Refresh()
+    check(logged("settings"), "an error in a setting is logged")
+    -- quest chains
+    EW.Chains.Guard("test", function() error("boom") end)()
+    check(logged("chains test"), "an error in the quest chains is logged")
+    -- play time (drop rates: tools/drops)
+    local realOpen = EmberwakePlayTime.S.open
+    EmberwakePlayTime.S.open = nil
+    ADVANCE(3); EmberwakePlayTime.S.open = realOpen
+    check(logged("play time"), "an error in the play time clock is logged")
+end
 
 noErrors("whole addon")
 check(#ERRORS_THROWN == 0, "nothing thrown: " .. table.concat(ERRORS_THROWN, " | "))

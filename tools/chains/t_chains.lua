@@ -241,8 +241,37 @@ step("preferences: the Quest chains page of Emberwake's settings", function()
     local live = O.Find("chains.focusLive")
     check(live ~= nil and O.Find("chains.distanceUnit") ~= nil and O.Find("chains.perCharacter") ~= nil, "focus, distance units and per-character rows are there")
     local unit = O.Find("chains.distanceUnit")
-    unit.control:Click(); check(ns.char.distanceUnit == "m", "distance units: a click picks the next (meters)")
-    unit.control:Click(); unit.control:Click(); check(ns.char.distanceUnit == nil, "and round to automatic again")
+    -- (1.5.53) a choice opens a list to pick from, with a check at the one in use
+    local function pick(want)
+        unit.control:Click()
+        local menu, checked = ns.PopupMenu_Frame(), 0
+        check(menu and menu:IsShown(), "distance units: a click opens the list")
+        local hit
+        for _, b in ipairs(menu.buttons) do
+            if b:IsShown() then
+                if b.check:IsShown() then checked = checked + 1 end
+                if b.text:GetText():lower():find(want) then hit = b end
+            end
+        end
+        check(checked == 1, "one is checked")
+        if check(hit, "it lists " .. want) then hit:Click() end
+        check(not menu:IsShown(), "picking closes it")
+    end
+    pick("meter"); check(ns.char.distanceUnit == "m", "distance units: meters picked")
+    pick("auto"); check(ns.char.distanceUnit == nil, "and automatic again")
+    -- the pop-up menu: a title, a line between groups, greyed entries
+    do
+        local anchor, got = CreateFrame("Button", nil, UIParent), nil
+        ns.PopupMenu(anchor, { { name = "One" }, { name = "Two", disabled = true }, { name = "Three", line = true } },
+            function(o) got = o.name end, 150, nil, "The quest")
+        local m = ns.PopupMenu_Frame()
+        check(m.title:IsShown() and m.title:GetText() == "The quest", "the menu says what it is about")
+        check(m.buttons[3].line:IsShown() and not m.buttons[1].line:IsShown(), "a line above the last group only")
+        check(not m.buttons[2]:IsEnabled() and not m.buttons[1].check:IsShown(), "greyed entry, no checks")
+        m.buttons[3]:Click(); check(got == "Three" and not m:IsShown(), "a pick is passed on")
+        ns.PopupMenu(anchor, { { name = "One" } }, function() end)
+        check(not m.title:IsShown(), "no title left over from the menu before"); ns.PopupMenu_Hide()
+    end
     check(not O.Find("chains.switch"):IsShown(), "no switch button while Emberwake's chains run")
     for _, p in ipairs(O.PAGES) do O.Open(p.id) end
     O.Open("tracker")
@@ -263,17 +292,6 @@ step("close", function() frame:Hide() end)
 
 print("== (1.4.9) the new look: status icons, legend, zoom under the tree, slim scroll bars")
 local T = ns.Theme
--- the glow round the selected quest: its colour is set before the gradient (after it, it made solid white bands)
-_G.CreateColor = _G.CreateColor or function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-local probe = CreateFrame("Frame", nil, UIParent)
-local bands = T.Halo(probe, 7)
-local overwritten, graded = false, 0
-for _, tex in ipairs(bands) do
-    tex.SetGradient = function(self) self._graded = true graded = graded + 1 end
-    tex.SetVertexColor = function(self) if self._graded then overwritten = true end end
-end
-T.HaloColor(bands, 1, 0.82, 0, 0.9)
-check(graded == 4 and not overwritten, "the glow keeps its gradient (no white bands)")
 -- every state of a quest has its look and its icon in the tree, and the legend shows them all
 for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed" }) do
     check(ns.TREE_LOOKS[k] and ns.TREE_LOOKS[k].title and ns.TREE_LOOKS[k].strip, "look for " .. k)
@@ -302,6 +320,42 @@ step("Quest Log tab", function() frame.tabs[2]:GetScript("OnClick")(frame.tabs[2
 check(ns.UI_IsSearchMode() and ns.Search_Mode() == "log", "the tab opens the quest log")
 check(ns.UI_LeftColumn() == "none" and not frame.listScroll:IsShown(), "the table has the whole width (no zones beside it)")
 check((frame.tabs[2]:GetText() or ""):find("^Quest Log"), "the tab is named")
+-- (1.5.53) the tables: a column header is only its name (the sort arrow is drawn), an empty table has no "0 quests"
+do
+    local head, panel = frame.searchPanel.head, frame.searchPanel
+    check(head ~= nil, "the table has its header")
+    for _, t in ipairs(TEXTS_SET) do check(not t:find("^%a+ [%^v]$"), "no text arrow behind a column's name: " .. t) end
+    step("saved, nothing in it", function() ns.UI_SetSearchMode(true, "saved") ADVANCE(1) end)
+    check(panel.empty:IsShown() and panel.count:GetText() == "", "an empty table says so once")
+end
+-- (1.5.54) the header's small buttons: whole pixels, and as many free on one side of the picture as on the other
+do
+    local T, b, was = ns.Theme, frame.minimizeButton, Obj.GetEffectiveScale
+    local function whole(v) return math.abs(v - math.floor(v + 0.5)) < 1e-6 end
+    for _, scale in ipairs({ 0.4, 0.5333, 0.555, 0.64, 0.71, 0.9, 1 }) do
+        function Obj:GetEffectiveScale() return scale end
+        local k = 1440 / 768 * scale
+        T.FitTool(b, 24)
+        local n = b:GetWidth() * k
+        check(whole(n) and math.abs(n - 24 * k) <= 0.5, "the button is whole pixels wide at " .. scale)
+        for _, kind in ipairs({ "minimize", "restore" }) do
+            for _, r in ipairs(b.fitBars[kind]) do
+                for i = 1, 2 do
+                    local from = n / 2 + r[i] * k - r[i + 2] * k / 2
+                    check(whole(from) and whole(r[i + 2] * k), kind .. " on whole pixels at " .. scale)
+                end
+            end
+        end
+        local line = b.fitBars.minimize[1]
+        check(line[1] == 0 and line[2] == 0, "the minimize line is in the middle")
+        local icon = b:CreateTexture()
+        T.FitTool(b, 24, icon, 16.5)
+        local w = icon:GetWidth() * k
+        check(whole(w) and whole((n - w) / 2), "a picture has the same room on both sides at " .. scale)
+    end
+    Obj.GetEffectiveScale = was
+    T.FitTool(b, 24)
+end
 step("Quest Chains tab", function() frame.tabs[1]:GetScript("OnClick")(frame.tabs[1]) ADVANCE(1) end)
 check(not ns.UI_IsSearchMode() and frame.listScroll:IsShown(), "back to the zones and the tree")
 step("pick a quest", function() ns.UI_OpenQuest(firstEntry.id, firstQuest.id) ADVANCE(1) end)
@@ -311,6 +365,8 @@ local dp = ns.Detail_Frame()
 local point = dp:GetPoint(1)
 check(point == "TOPLEFT", "the page is on the left")
 check((ns.DETAIL_INSET or 0) == 0, "the tree keeps the whole width right of it")
+-- (1.5.53) the line under the quest's name fits on one line: no wide bars between its parts
+for _, t in ipairs(TEXTS_SET) do check(not t:find("   |   ", 1, true), "no wide separators: " .. t) end
 step("close the page", function() ns.Detail_Hide() ns.UI_Refresh() end)
 check(ns.UI_LeftColumn() == "side" and frame.listScroll:IsShown(), "closing it brings the zones back")
 step("close (1.4.10)", function() frame:Hide() end)
@@ -438,6 +494,113 @@ do
             end
         end
     end
+end
+print("== (1.5.39) quests of the other faction: hidden, and marked when shown")
+do
+    local q = ns.FindQuestDef(95663) -- "Dragonmaw Rumors": Horde, left without its faction by the generator
+    if q then
+        check(q.faction == "Horde", "the data fix gives it its faction (" .. tostring(q.faction) .. ")")
+        check(ns.QuestOtherFaction(q) == "Horde", "an Alliance character sees it as the other faction's")
+        check(not ns.QuestVisible(q, nil), "hidden while \"Show other faction\" is off")
+        ns.char.filters.otherFaction = true
+        check(ns.QuestVisible(q, nil), "shown with \"Show other faction\" on")
+        ns.char.filters.otherFaction = false
+    end
+    local mine = ns.FindQuestDef(95737) -- "Seeking Caitlin": Alliance
+    check(mine and mine.faction == "Alliance" and ns.QuestOtherFaction(mine) == nil, "the character's own faction is not marked")
+end
+print("== (1.5.40) the new dungeons list their quests")
+for _, id in ipairs({ "kds", "dc", "alc", "bmh", "sht" }) do
+    local d = ns.entries[id]
+    check(d and #d.quests > 0, id .. " has quests (" .. tostring(d and #d.quests) .. ")")
+    local q = d and d.quests[1]
+    check(q and q.dungeon == id and q.entryId == id, id .. ": its quests are done inside it")
+end
+print("== (1.5.41) every dungeon and raid lists quests; the quests the data lacked are there")
+do
+    local empty = {}
+    for _, d in ipairs(ns.entryList) do
+        if (d.category == "dungeons" or d.category == "raids") and #d.quests == 0 then empty[#empty + 1] = d.id end
+    end
+    print("  dungeons/raids without quests: " .. (#empty > 0 and table.concat(empty, " ") or "none"))
+    for _, id in ipairs(empty) do check(id == "dt" or id == "naxx", id .. " has no quests") end
+    local q = ns.FindQuestDef(95454) -- "The Honor of the Kor'kron" (Alcaz Prison), missing from the generated data
+    check(q and q.dungeon == "alc" and q.faction == "Horde", "a quest added from Questie's database is in its dungeon")
+    local copy = false
+    for _, c in ipairs(ns.entries.z16591 and ns.entries.z16591.quests or {}) do if c.id == 95312 then copy = true end end
+    check(copy, "a quest Questie files under the Riverglades is listed there too")
+end
+print("== (1.5.42) dungeon quests say where they are picked up")
+do
+    local outside = ns.FindQuestDef(1486) -- "Deviate Hides": from Nalpak, outside Wailing Caverns
+    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestPickupText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
+    local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
+    check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
+end
+print("== (1.5.56) objectives inside a dungeon say so, also in a class quest that goes to several")
+do
+    local q = ns.FindQuestDef(81790) -- "Materials of Significance" (paladin)
+    local names = {}
+    for _, e in ipairs(ns.QuestInstances(q)) do names[#names + 1] = e.id end
+    check(table.concat(names, " ") == "mara brd", "Maraudon and Blackrock Depths (" .. table.concat(names, " ") .. ")")
+    local was = { C_QuestLog.IsOnQuest, C_QuestLog.GetQuestObjectives, C_QuestLog.GetQuestTagInfo, C_QuestLog.GetQuestsOnMap }
+    C_QuestLog.IsOnQuest = function() return true end
+    C_QuestLog.GetQuestTagInfo = function() return { tagID = 81, tagName = "Dungeon" } end
+    C_QuestLog.GetQuestsOnMap = function() return { { questID = 81790, x = 0.5, y = 0.5 }, { questID = 95454, x = 0.5, y = 0.5 } } end
+    C_QuestLog.GetQuestObjectives = function() return {
+        { text = "0/3 Infernal Core", type = "item", numFulfilled = 0, numRequired = 3 },
+        { text = "0/1 Grave dust of one betrayed...", type = "item", numFulfilled = 0, numRequired = 1 },
+        { text = "0/1 An elixir of fire...", type = "item", numFulfilled = 0, numRequired = 1 },
+        { text = "0/1 A symbol of faith...", type = "item", numFulfilled = 0, numRequired = 1 } } end
+    local steps = ns.QuestSteps(q)
+    check(#steps == 6, "no objective twice (" .. #steps .. ")")
+    check(steps[3].label:find("Grave dust", 1, true) and steps[3].area == 2100 and not steps[3].loc, "the grave dust: Maraudon, not the game's one point")
+    check(steps[4].label:find("elixir", 1, true) and steps[4].area == 1584 and not steps[4].loc, "the elixir: Blackrock Depths")
+    check(steps[5].label:lower():find("symbol", 1, true) and steps[5].loc and steps[5].loc.area == 267, "the symbol: Hillsbrad")
+    local loc, entrance = ns.StepTarget(q, steps[4])
+    check(entrance and loc == ns.entries.brd.entrance, "the elixir's waypoint is Blackrock Depths' entrance")
+    loc, entrance = ns.StepTarget(q, steps[3])
+    check(entrance and loc == ns.entries.mara.entrance, "the grave dust's is Maraudon's")
+    step("open its details", function() TEXTS_SET = {} ns.UI_OpenQuest("c_PALADIN", 81790) ADVANCE(1) end)
+    local shown = table.concat(TEXTS_SET, "\n")
+    check(shown:find("Area 2100", 1, true) and shown:find("Area 1584", 1, true), "the details name both dungeons at the objectives")
+    check(shown:find("part of the quest is done inside", 1, true), "and in the Instance section")
+    -- a dungeon quest with several unknown places: the game's one point is not shown as everyone's zone
+    local unknown = { id = 95454, name = "x", start = q.start, finish = q.finish }
+    local list = ns.QuestSteps(unknown)
+    check(list[2].guess and list[3].guess and list[2].loc, "unknown places in a dungeon quest are a guess")
+    C_QuestLog.GetQuestTagInfo = function() return nil end
+    check(not ns.QuestSteps(unknown)[2].guess, "a quest without the dungeon label is as before")
+    C_QuestLog.IsOnQuest, C_QuestLog.GetQuestObjectives, C_QuestLog.GetQuestTagInfo, C_QuestLog.GetQuestsOnMap = unpack(was, 1, 4)
+    for _, id in ipairs({ 78132, 78676, 80411, 95697, 98815, 96393, 96403 }) do
+        check(#ns.QuestInstances(ns.FindQuestDef(id)) == 1, id .. " names its dungeon")
+    end
+end
+print("== (1.5.48) the new raids list their own quests: Hyjal Summit's druid quests, Barrow Deeps' Owl Statuette")
+do
+    local function inEntry(entryId, questId)
+        for _, q in ipairs(ns.entries[entryId] and ns.entries[entryId].quests or {}) do if q.id == questId then return q end end
+    end
+    local wild = inEntry("hs", 99602)
+    check(inEntry("hs", 99600) and wild, "Hyjal Summit lists \"The Darkness Below\" and \"The Wild King Must Die\"")
+    check(wild and wild.classes == 1024 and wild.requires and wild.requires[1] == 99600, "a druid quest, after \"The Darkness Below\"")
+    check(inEntry("c_DRUID", 99602) ~= nil, "the druid's class page lists it too")
+    local me = ns.PlayerProfile() -- the mock's UnitClass gives no class id: a mage (8), then a druid (11)
+    local oldId = me.classId
+    me.classId = 8
+    check(wild and not ns.QuestVisible(wild, nil), "not shown to a mage")
+    me.classId = 11
+    check(wild and ns.QuestVisible(wild, nil), "shown to a druid")
+    me.classId = oldId
+    local owl = inEntry("bd", 97267)
+    check(owl and owl.finish and owl.finish.npc == "Thera Duskwhisper", "Barrow Deeps lists the Unsullied Owl Statuette, handed in to Thera Duskwhisper")
+    check(owl and ns.QuestStartsInside(owl), "its statuette is found inside the raid")
+end
+print("== (1.5.44) quests of the town of Dalaran are not listed as Dalaran dungeon quests")
+do
+    local inDal = false
+    for _, q in ipairs(ns.entries.dal and ns.entries.dal.quests or {}) do if q.id == 96609 then inDal = true end end
+    check(not inDal, "\"A Taste of Home\" (given in the town, done in Azshara) is not in the dungeon")
 end
 print("== (1.5) several sections open at once")
 do

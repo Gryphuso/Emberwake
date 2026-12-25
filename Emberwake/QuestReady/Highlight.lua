@@ -9,7 +9,6 @@ local ADDON, ns = ...
 
 local HBD = LibStub and LibStub("HereBeDragons-2.0", true)
 local REF = "QuestReadyGlow"
-local GLOW = "Interface\\AddOns\\" .. ADDON .. "\\Media\\glow.tga"
 local SCALE = 1.4            -- how much larger the selected icon is drawn
 ns.CLICK_PRIORITY = 2000     -- (our map-click handler runs before OpenMap's, which is 1000)
 local REACH = 25             -- yards: how far from the spot an icon may sit and still count

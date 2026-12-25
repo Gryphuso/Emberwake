@@ -1,5 +1,5 @@
-# Publishes a GitHub release with Emberwake-<version>.zip whenever main gets a new "## Version:" in Emberwake.toc
-# (or by hand: Actions > Release > Run workflow). A version that already has a release is skipped.
+# Runs every test suite and then publishes a GitHub release with Emberwake-<version>.zip, whenever main gets a new
+# "## Version:" in Emberwake.toc (or by hand: Actions > Release > Run workflow). A version that already has a release is skipped.
 name: Release
 on:
   push:
@@ -17,6 +17,14 @@ jobs:
         id: v
         run: |
           echo "version=$(sed -n 's/^## Version: *//p' Emberwake/Emberwake.toc | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run every test suite (no release when one fails)
+        run: |
+          python3 -m pip install --quiet lupa
+          python3 -I tools/test_all.py
+          python3 -I tools/build.py "$RUNNER_TEMP"
       - name: Zip both folders and publish
         env:
           GH_TOKEN: ${{ github.token }}

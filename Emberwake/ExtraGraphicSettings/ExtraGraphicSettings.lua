@@ -10,6 +10,8 @@ if EW and EW.OldAddonLoaded and EW.OldAddonLoaded("ExtraGraphicSettings") then r
 local NAME = "Emberwake"   -- name shown in chat
 local PREFIX = "|cffff9933" .. NAME .. "|r: "
 local function Print(msg) print(PREFIX .. msg) end
+-- errors go into Emberwake's error log (/emberwake report)
+local function guard(fn) return EW and EW.Protect and EW.Protect("graphics", fn) or fn end
 
 ---------------------------------------------------------------------------
 -- The tweaks: { console name, value, label, what it does }
@@ -145,6 +147,38 @@ local function applySaved()
     for _, s in ipairs(SLIDERS) do
         local v = db.values[s[1]]
         if v ~= nil and not same(get(s[1]), v) then write(s[1], v) end
+    end
+end
+
+-- The two sliders: once moved, their value is set again at every login. Changed elsewhere while you played (the
+-- game's own options): that is what you want now, so ours is let go. "Leave these to the game" does it by hand.
+local function slidersHeld()
+    for _, s in ipairs(SLIDERS) do if db and db.values[s[1]] ~= nil then return true end end
+    return false
+end
+local function setSlider(name, v)
+    local was = get(name)
+    if not write(name, v) then return end
+    if db.values[name] == nil and db.orig[name] == nil then db.orig[name] = was end
+    db.values[name] = v
+end
+local function releaseSliders()
+    for _, s in ipairs(SLIDERS) do
+        local name = s[1]
+        if db.values[name] ~= nil then
+            db.values[name] = nil
+            if db.orig[name] ~= nil then write(name, db.orig[name]) end      -- (not known: it stays as it is now)
+            db.orig[name] = nil
+        end
+    end
+end
+local function noticeSliders()
+    for _, s in ipairs(SLIDERS) do
+        local name = s[1]
+        local now = get(name)
+        if db.values[name] ~= nil and now ~= nil and not same(now, db.values[name]) then
+            db.values[name], db.orig[name] = nil, nil
+        end
     end
 end
 
@@ -442,7 +476,9 @@ local function addSettings()
     O.Add("graphics", "Extra graphics switches", { kind = "note", id = "egs.about",
         text = "Graphics settings the game's own options don't offer. Ticked = the tweak is on, and is set again at every login. Unticked = back to what it was before. Hover a line to see the console command behind it." })
     O.Add("graphics", "Extra graphics switches", { kind = "buttons", id = "egs.all", buttons = {
-        { "All tweaks on", function() for _, g in ipairs(GROUPS) do for _, t in ipairs(g[2]) do switch(t, true, true) end end restartSound() end },
+        { "All tweaks on", function() for _, g in ipairs(GROUPS) do for _, t in ipairs(g[2]) do switch(t, true, true) end end restartSound() end,
+            "Switches every tweak on this page and the Sound page on, also brightness, contrast and gamma. Asks for a second click.", nil,
+            "this switches every graphics and sound tweak on, also brightness, contrast and gamma." },
         { "All tweaks off", function() for _, g in ipairs(GROUPS) do for _, t in ipairs(g[2]) do switch(t, false, true) end end restartSound() end },
     } })
 
@@ -455,8 +491,12 @@ local function addSettings()
             min = sl[3], max = sl[4], step = sl[5], fmt = sl[6],
             shown = function() return get(name) ~= nil end,
             get = function() local v = tonumber(get(name)) return v and math.max(sl[3], math.min(sl[4], v)) end,
-            set = function(v) if write(name, v) then db.values[name] = v end end })
+            set = function(v) setSlider(name, v) end })
     end
+    O.Add("graphics", "Against flicker", { kind = "buttons", id = "egs.release", shown = slidersHeld, buttons = {
+        { "Leave these two to the game", releaseSliders,
+            "Emberwake sets the sharpening strength and frame rate you picked again at every login. This stops that and puts back what the game had before (when that is known). Changing one in the game's own options lets go of it too." },
+    } })
     for _, t in ipairs(FLICKER) do tweak("graphics", "Against flicker", t) end
     for _, g in ipairs(GROUPS) do
         local page = g[1] == "Sound" and "sound" or "graphics"
@@ -497,7 +537,7 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_LOGOUT")
 ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
 ev:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
-ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
+ev:SetScript("OnEvent", guard(function(_, event, arg1, arg2, arg3)
     if event == "UNIT_SPELLCAST_CHANNEL_START" then
         if arg1 == "player" and isFishing(arg3) then fishStart() end
         return
@@ -507,6 +547,7 @@ ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
     elseif event == "PLAYER_LOGOUT" then
         -- (also at /reload) your own volumes go into the game's settings, not the fishing ones
         fishRestore()
+        if db then noticeSliders() end
         return
     end
     if event == "ADDON_LOADED" and arg1 == ADDON then
@@ -523,12 +564,12 @@ ev:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
             for _, t in ipairs(ALL) do if isOn(t) then db.on[t[1]] = true end end
         end
         applySaved()
-        if db.fishSaved then pcall(fishRestore) end   -- left over from a crash while fishing
-        pcall(tintSetup)
-        pcall(tintMenu)
-        pcall(tintRefresh)
+        if db.fishSaved then guard(fishRestore)() end   -- left over from a crash while fishing
+        guard(tintSetup)()
+        guard(tintMenu)()
+        guard(tintRefresh)()
     end
-end)
+end))
 
 SLASH_EXTRAGRAPHICSETTINGS1 = "/egs"
 SLASH_EXTRAGRAPHICSETTINGS2 = "/extragraphics"

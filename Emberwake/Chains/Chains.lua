@@ -15,14 +15,14 @@ local pending
 function ns.RequestRefresh()
     if pending then return end
     pending = true
-    C_Timer.After(0.2, function()
+    C_Timer.After(0.2, ns.Guard("refresh", function()
         pending = false
         ns.Focus_Refresh() -- the focus window lives on its own, with or without the main window
         ns.Pin_Refresh() -- so do the pinned chains
         if ns.UI and ns.UI:IsShown() then
             ns.UI_Refresh()
         end
-    end)
+    end))
 end
 
 function ns.Version()
@@ -37,7 +37,7 @@ local function announce(text)
     print(("|cffff9933Emberwake|r: %s -- %s"):format(ns.L["Quest Chains"], text))
 end
 
-local announcedReady, shownWelcome = false, false
+local announcedReady = false
 local function announceReady()
     if announcedReady then return end
     announcedReady = true
@@ -60,17 +60,17 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 for _, name in ipairs(REFRESH_EVENTS) do pcall(events.RegisterEvent, events, name) end
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", ns.Guard("event", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON then return end
         ns.InitSettings()
         ns.Minimap_Init()
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- also fires after /reload; announced (and the welcome window shown, if new) once per UI load
-        C_Timer.After(1, announceReady)
+        C_Timer.After(1, ns.Guard("ready", announceReady))
         -- the game shows its tracker again after a reload; the OnShow hook (BlizzardTracker.lua) covers a later show
         ns.Tracker_Apply()
-        C_Timer.After(1, ns.Tracker_Apply)
+        C_Timer.After(1, ns.Guard("tracker", ns.Tracker_Apply))
         ns.HookQuestieTracker()
         ns.RequestRefresh()
     else
@@ -78,7 +78,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         ns.RequestRefresh()
         if LEVEL_EVENTS[event] then C_Timer.After(1, ns.RequestRefresh) end
     end
-end)
+end))
 
 local CACHE_LABELS = { titleCache = "titles", objectiveCache = "objectives", descriptionCache = "descriptions" }
 local function dumpCacheStats()
@@ -100,6 +100,14 @@ local function dumpQuestLog()
     end
 end
 
+-- The ways into the windows, called from everywhere (buttons, clicks on a quest, the other parts of Emberwake): an
+-- error in one is logged and the rest goes on.
+for _, name in ipairs({ "UI_Toggle", "UI_Refresh", "UI_ShowQuest", "UI_OpenQuest", "UI_EnterChain", "UI_LeaveChain",
+    "UI_SetSearchMode", "UI_SetEntryView", "UI_FiltersChanged", "Detail_Show", "Detail_Toggle", "Detail_Refresh",
+    "Focus_Refresh", "Focus_Set", "Pin_Refresh", "Pin_Toggle", "Prefs_Toggle", "ShowOnMap" }) do
+    if type(ns[name]) == "function" then ns[name] = ns.Guard(name, ns[name]) end
+end
+
 -- Key bindings (Emberwake's Bindings.xml, section "Emberwake"); the key functions themselves are in Switch.lua, which
 -- also runs while Completao is on.
 ns.Toggle = function() ns.UI_Toggle() end
@@ -109,7 +117,7 @@ SLASH_EMBERWAKECHAINS1 = "/chains"
 SLASH_EMBERWAKECHAINS2 = "/questchains"
 SLASH_EMBERWAKECHAINS3 = "/completao"
 SLASH_EMBERWAKECHAINS4 = "/cpl"
-SlashCmdList.EMBERWAKECHAINS = function(msg)
+SlashCmdList.EMBERWAKECHAINS = ns.Guard("command", function(msg)
     msg = strtrim((msg or ""):lower())
     if msg == "dump" then
         dumpQuestLog()
@@ -136,9 +144,4 @@ SlashCmdList.EMBERWAKECHAINS = function(msg)
     else
         ns.Print("/chains (open) | prefs | minimap | helpers | fade <10-100> | dump | cache | completao (go back to the Completao addon)")
     end
-end
-
--- (Emberwake) what QuestReady's part asks: the small map pin of a chosen quest step is on the map now
-function ns.PinShown()
-    return ns.MapPinShown and ns.MapPinShown() or false
-end
+end)

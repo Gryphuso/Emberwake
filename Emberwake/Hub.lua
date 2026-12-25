@@ -8,11 +8,18 @@ local O = EW.Options
 local function call(fn, ...) if type(fn) == "function" then return pcall(fn, ...) end end
 local function slash(key, msg) local list = rawget(_G, "SlashCmdList") return call(list and list[key], msg or "") end
 
-local COMMANDS = "/emberwake  settings (also a left-click on the minimap button)\n"
-    .. "/emberwake hidden  hidden quests      /emberwake why <questID>  why a quest has no marker\n"
-    .. "/emberwake report  status and errors for a bug report\n"
-    .. "/chains  quest chains      /playtime  play time report      /idle  idle time in chat\n"
-    .. "/egs  graphics page      /fdrops  drop rates in chat      /gamering  minimap ring on/off"
+local COMMANDS = {
+    { "/emberwake", "Settings (also a left-click on the minimap button)" },
+    { "/emberwake hidden", "The quests you hid" },
+    { "/emberwake why <questID>", "Why a quest has no marker" },
+    { "/emberwake report", "Status and errors, for a bug report" },
+    { "/chains", "Quest chains (also a right-click on the minimap button)" },
+    { "/playtime", "Play time report" },
+    { "/idle", "Idle time, in chat" },
+    { "/egs", "The Graphics page" },
+    { "/fdrops", "Drop rates, in chat" },
+    { "/gamering", "Minimap ring on or off" },
+}
 
 if O then
     O.Add("general", "About Emberwake", { kind = "note", id = "about", font = "GameFontHighlight",
@@ -20,11 +27,11 @@ if O then
             return NAME .. " " .. tostring(rawget(_G, "Emberwake_VERSION") or "") .. " for WoW Forever: quest markers, "
                 .. "a quest list by region, quest chains, graphics and sound switches, drop rates and a play time report."
         end })
-    O.Add("general", "About Emberwake", { kind = "note", id = "commands", text = COMMANDS, color = { 0.7, 0.7, 0.7 } })
     O.Add("general", "About Emberwake", { kind = "buttons", id = "openParts", buttons = {
         { "Quest chains", function() slash("EMBERWAKECHAINS", "") end, "Opens the quest chain window (/chains)." },
         { "Play time report", function() slash("EMBERWAKEPLAYTIME", "") end, "Opens the play time report (/playtime)." },
     } })
+    O.Add("general", "Commands", { kind = "table", id = "commands", lines = COMMANDS })
 end
 
 -- the page under Options > AddOns
@@ -47,11 +54,13 @@ panel:SetScript("OnShow", function()
     b:SetPoint("TOPLEFT", 16, -66)
     b:SetText("Open Emberwake settings")
     b:SetScript("OnClick", function() if O then O.Open() end end)
-    local cmds = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    cmds:SetPoint("TOPLEFT", 16, -106)
-    cmds:SetWidth(560)
-    cmds:SetJustifyH("LEFT")
-    cmds:SetText(COMMANDS)
+    for i, line in ipairs(COMMANDS) do
+        for col, words in ipairs(line) do
+            local fs = panel:CreateFontString(nil, "ARTWORK", col == 1 and "GameFontNormal" or "GameFontHighlight")
+            fs:SetPoint("TOPLEFT", col == 1 and 16 or 206, -112 - (i - 1) * 19)
+            fs:SetText(words)
+        end
+    end
 end)
 
 if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
