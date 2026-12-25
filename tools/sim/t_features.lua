@@ -936,6 +936,65 @@ do
     noErrors("dungeon bosses at login")
 end
 
+section("(1.5.57) with OpenMap's dungeon map off, the dungeon map comes back instead of the world")
+do
+    local oldInside, oldMapUtil, oldOpen, oldGet = IsInInstance, MapUtil, C_Map.OpenWorldMap, WorldMapFrame and WorldMapFrame.GetMapID
+    boot({ level = 45 })
+    LOADED.OpenMap, LOADED.Leatrix_Maps = true, true
+    OpenMapDB = { worldmap = { dungeonMaps = true, dungeonInside = false, bossPlaced = {} } }
+    LeaMapsDB = { ShowDungeonMaps = "On" }
+    local opened, current, inside, kind = {}, 947, true, "party"
+    IsInInstance = function() return inside, kind end
+    MapUtil = { GetDisplayableMapForPlayer = function() return 1414 end }
+    C_Map.OpenWorldMap = function(id) opened[#opened + 1] = id; current = id end
+    WorldMapFrame.GetMapID = function() return current end
+    FIRE("PLAYER_LOGIN"); ADVANCE(3)
+    local function open(id)
+        WorldMapFrame:Hide(); ADVANCE(1)
+        opened, current = {}, id
+        WorldMapFrame:Show(); ADVANCE(0.2)
+    end
+    open(947)
+    check(#opened == 1 and opened[1] == 1414, "the map of where you are is put up")
+    current = 1436; ADVANCE(0.5)
+    check(#opened == 2, "again when OpenMap's own view moved it as it opened")
+    current = 1436; ADVANCE(5)
+    check(#opened == 2, "browsing to another map later is left alone")
+    open(1414); ADVANCE(2)
+    check(#opened == 0, "nothing is changed when it is already there")
+    PLAYER.combat = true; open(947); ADVANCE(1)
+    check(#opened == 0, "never in combat")
+    PLAYER.combat = false; FIRE("PLAYER_REGEN_ENABLED")
+    check(#opened == 1, "but once the fight is over")
+    LeaMapsDB.ShowDungeonMaps = "Off"; open(947); ADVANCE(1)
+    check(#opened == 0, "not with Leatrix Maps' dungeon maps off")
+    LeaMapsDB.ShowDungeonMaps = "On"; inside, kind = false, "none"; open(947); ADVANCE(1)
+    check(#opened == 0, "not outside dungeons")
+    inside, kind = true, "pvp"; open(947); ADVANCE(1)
+    check(#opened == 0, "not in battlegrounds")
+    kind = "party"
+    local oldQuest = QuestMapFrame
+    QuestMapFrame = { DetailsFrame = { questMapID = 947, IsShown = function() return true end } }
+    open(947); ADVANCE(1)
+    check(#opened == 0, "a map opened for a quest stays")
+    QuestMapFrame = oldQuest
+    -- OpenMap's view up, then its button "The game's map"
+    OpenMapDB.worldmap.dungeonInside = true
+    OpenMapDungeonView = CreateFrame("Frame", "OpenMapDungeonView")
+    OpenMapDungeonView:Show()
+    open(947); ADVANCE(1)
+    check(#opened == 0, "OpenMap's own dungeon map is left alone")
+    OpenMapDB.worldmap.dungeonInside = false
+    OpenMapDungeonView:Hide(); ADVANCE(0.1)
+    check(#opened == 1 and opened[1] == 1414, "its button \"The game's map\" brings the dungeon map")
+    current = 947; OpenMapDungeonView:Show(); OpenMapDungeonView:Hide(); ADVANCE(1)
+    check(#opened == 1, "back from another dungeon's map goes to the world map")
+    WorldMapFrame:Hide()
+    IsInInstance, MapUtil, C_Map.OpenWorldMap, WorldMapFrame.GetMapID = oldInside, oldMapUtil, oldOpen, oldGet
+    OpenMapDB, LeaMapsDB, OpenMapDungeonView, LOADED.OpenMap, LOADED.Leatrix_Maps = nil, nil, nil, nil, nil
+    noErrors("dungeon map")
+end
+
 section("(1.5.52) your regions, pins and hidden quests are found again, whatever the realm name says")
 do
     local oldRealm, oldGUID, oldRace = GetRealmName, UnitGUID, UnitRace
