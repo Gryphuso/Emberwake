@@ -159,12 +159,11 @@ function ns.ApplyLook(f, state, size, qtype)
 end
 
 -- Dresses a marker frame as a small dot: one of the other places where an item that starts a quest
--- drops. The dot is the one under our own drawing of the !, cut out of it.
+-- drops. A little gold stud with a soft shadow (drawn by tools/art/dot.py); the shadow takes a third of it.
 function ns.ApplyDotLook(f, state, size, qtype)
     local look = LOOK[state] or LOOK.drop
     f:SetSize(size, size)
-    f.tex:SetTexture(MEDIA .. "available_32.tga")
-    f.tex:SetTexCoord(10 / 32, 22 / 32, 20 / 32, 32 / 32)
+    f.tex:SetTexture(MEDIA .. "dot.tga")
     local r, g, b
     if not look.grey and qtype and ns.db.typeColors then r, g, b = ns.TypeColor(qtype) end
     f.tex:SetDesaturated((look.grey or r) and true or false)
@@ -200,7 +199,7 @@ end
 ---------------------------------------------------------------------------
 -- Frame pool
 ---------------------------------------------------------------------------
--- (dots have frames of their own: their picture is cropped, and must never end up on an icon)
+-- (dots have frames of their own: with a wider reach for the mouse, and nothing of theirs can end up on an icon)
 local pool, dotPool, usedWorld, usedMini = {}, {}, {}, {}
 
 local function acquire(dot)
@@ -208,7 +207,7 @@ local function acquire(dot)
     if not f then
         f = ns.NewMarkerFrame(UIParent, "Button")
         f.qrDot = dot
-        if dot and f.SetHitRectInsets then f:SetHitRectInsets(-3, -3, -3, -3) end   -- (small to see, easier to point at)
+        if dot and f.SetHitRectInsets then f:SetHitRectInsets(-2, -2, -2, -2) end   -- (small to see, easier to point at)
         f.questReady = true
         f:RegisterForClicks("LeftButtonUp")
         f:SetScript("OnEnter", ns.Protect("tooltip", function(self) ns.ShowTooltip(self) end))
@@ -372,7 +371,7 @@ end
 local function dress(f, cluster, mapId, size)
     f.cluster, f.starter, f.uiMap, f.x, f.y = cluster, cluster.starters[1], mapId, cluster.x, cluster.y
     if cluster.dot then
-        ns.ApplyDotLook(f, cluster.state, math.max(4, math.floor(size * 0.25 + 0.5)), cluster.qtype)
+        ns.ApplyDotLook(f, cluster.state, math.max(6, math.floor(size * 0.4 + 0.5)), cluster.qtype)
     else
         ns.ApplyLook(f, cluster.state, size, cluster.qtype)
     end

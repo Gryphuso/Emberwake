@@ -1,7 +1,8 @@
-# Emberwake 1.5.62
+# Emberwake 1.5.63
 
-Includes 1.5.44 to 1.5.61.
+Includes 1.5.44 to 1.5.62.
 
+- 1.5.63: The dots of item quests are little gold studs with a soft shadow. Restart the game after this update.
 - 1.5.62: Fixed: with 1.5.61, quest icons turned into large round blobs after the map had been drawn again. The dots of item quests are smaller.
 - 1.5.61: Map: a quest that starts from an item has one icon per zone, on the drop spot closest to the middle of them all, and small dots on the other places where the item drops (before: up to six icons). The dots have the same tooltip and clicks. On the minimap too.
 - 1.5.60: Quest chains: the tooltip of every quest says who starts it and where, down to the place inside the zone where it is known ("Starts at: Captain Pentigast, Nijel's Point, Desolace"). The line is green, and gray once the quest is done. Dungeon quests keep "Done inside the instance". The outlines of the places come from OpenMap (MIT). Restart the game after this update.

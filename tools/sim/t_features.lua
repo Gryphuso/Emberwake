@@ -928,7 +928,7 @@ do
         if f.qrDot then dot = dot or f elseif f.cluster.state == "drop" then bag = bag or f end
     end
     if check(dot and bag, "dots and an icon are on the map") then
-        check(dot:GetWidth() == 5 and bag:GetWidth() == 20 and not dot.badge:IsShown() and bag.badge:IsShown(), "small dots, the icon with its bag")
+        check(dot:GetWidth() == 8 and dot.tex:GetTexture():find("dot.tga", 1, true) and bag:GetWidth() == 20 and not dot.badge:IsShown() and bag.badge:IsShown(), "small dots, the icon with its bag")
         GameTooltip._lines = {}
         dns.ShowTooltip(dot)
         local t = table.concat(GameTooltip._lines, "\n")
@@ -937,13 +937,13 @@ do
         dns.PinClicked(dot)
         check(LAST_WP and math.abs(LAST_WP.x * 100 - dot.x) < 0.01, "a click on a dot sets the waypoint there")
     end
-    -- (1.5.62) a dot's crop never ends up on an icon: maps drawn again and again, frames used again
+    -- (1.5.62) a dot never ends up on an icon: maps drawn again and again, frames used again
     local function whole(where)
         local n = 0
         for _, f in ipairs(dns.WorldMarkers()) do
             local l, t, _, b, r = f.tex:GetTexCoord()
             if not f.qrDot and not (l == 0 and t == 0 and b == 1 and r == 1) then n = n + 1 end
-            if f.qrDot and l == 0 then n = n + 1 end
+            if (f.qrDot or false) ~= (f.cluster.dot or false) then n = n + 1 end
         end
         check(n == 0, where .. ": every icon is whole, every dot a dot; wrong: " .. n)
     end
@@ -956,9 +956,9 @@ do
     local first, icon2
     WorldMapFrame._mapID = 10; WorldMapFrame:Hide(); WorldMapFrame:Show(); ADVANCE(0.5)
     for _, f in ipairs(dns.WorldMarkers()) do if f.qrDot then first = first or f else icon2 = icon2 or f end end
-    dns.CopyArt(icon2.badge, first.tex)
+    icon2.badge:SetTexCoord(0.3, 0.7, 0.3, 0.7)      -- (another addon's cropped icon was highlighted before)
     dns.CopyArt(icon2.badge, icon2.tex)
-    check((icon2.badge:GetTexCoord()) == 0, "a highlight used for a dot shows a whole icon next")
+    check((icon2.badge:GetTexCoord()) == 0, "a highlight used for a cropped icon shows a whole icon next")
     dns.RedrawAll()
     noErrors("dots")
 end
