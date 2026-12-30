@@ -28,4 +28,4 @@ See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Licence
 
-GPL-3.0-or-later. The quest chains are based on Completao!! (GPL-3.0); the quest reward table comes from Completao's data.
+GPL-3.0-or-later. The quest chains are based on Completao!! (GPL-3.0); the quest reward table comes from Completao's data. The places where quests start are worked out with [OpenMap](https://www.curseforge.com/wow/addons/openmap)'s outlines of the game's areas (MIT, (c) 2026 OpenMap contributors).

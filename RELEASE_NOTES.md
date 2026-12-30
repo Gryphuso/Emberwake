@@ -1,7 +1,8 @@
-# Emberwake 1.5.58
+# Emberwake 1.5.60
 
-Includes 1.5.44 to 1.5.57.
+Includes 1.5.44 to 1.5.59.
 
+- 1.5.60: Quest chains: the tooltip of every quest says who starts it and where, down to the place inside the zone where it is known ("Starts at: Corporal Melkins, Nijel's Point, Desolace"). The line is green, and gray once the quest is done. Dungeon quests keep "Done inside the instance". The outlines of the places come from OpenMap (MIT). Restart the game after this update.
 - 1.5.58: Quest chains: "Only one can be done" no longer shows for a quest whose other version is for the other faction, another race or another class (such as Maraudon's Shadowshard Fragments), nor where taking the quest doesn't cost you the other one. Where only the quest itself can be lost, it now says which quest to take it before.
 - 1.5.57: With OpenMap's dungeon map switched off, opening the map inside a dungeon shows Leatrix Maps' dungeon map again instead of the world map (needs "Show dungeon maps" on in Leatrix Maps).
 - 1.5.56: Quest details name the dungeon an objective is done in, also for quests that go to several dungeons (such as the paladin's Materials of Significance), and the waypoint goes to that dungeon's entrance.

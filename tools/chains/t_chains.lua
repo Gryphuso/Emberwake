@@ -533,9 +533,79 @@ end
 print("== (1.5.42) dungeon quests say where they are picked up")
 do
     local outside = ns.FindQuestDef(1486) -- "Deviate Hides": from Nalpak, outside Wailing Caverns
-    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestPickupText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
+    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestStartText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
     local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
     check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
+end
+print("== (1.5.60) every quest's tooltip says who starts it and where")
+do
+    local NAMES = { [405] = "Desolace", [608] = "Nijel's Point" }
+    local areaInfo = C_Map.GetAreaInfo
+    C_Map.GetAreaInfo = function(a) return NAMES[a] or areaInfo(a) end
+    local function start(npc, area, x, y) return { id = 1, giver = npc, start = { npc = npc, area = area, x = x, y = y } } end
+    check(ns.QuestStartText(start("A", 405, 66.2, 9.6)) == "A, Nijel's Point, Desolace", "the place inside the zone: " .. tostring(ns.QuestStartText(start("A", 405, 66.2, 9.6))))
+    check(ns.QuestStartText(start("A", 405, 1.1, 1.1)) == "A, Desolace", "no known place: the zone")
+    check(ns.QuestStartText(start("A")) == "A" and ns.QuestStartText({ id = 1, giver = "A" }) == "A" and ns.QuestStartText({ id = 1 }) == nil, "without a place: the giver alone, or nothing")
+    C_Map.GetAreaInfo = function(a) if a == 405 then return "Desolace" end end
+    check(ns.QuestStartText(start("A", 405, 66.2, 9.6)) == "A, Desolace", "a place this client has no name for is left out")
+    C_Map.GetAreaInfo = function(a) return NAMES[a] or areaInfo(a) end
+
+    -- a quest without a start of its own: from the quest markers
+    local loc, items, item = EW.QuestLocation, EW.itemStart, C_Item
+    EW.QuestLocation = function(id)
+        if id == 2 then return { name = "B", kind = "npc", spawns = { [7] = {} } }, 7, 1, 1 end
+        if id == 3 then return { name = "Torn Note", kind = "drop", spawns = { [7] = {}, [8] = {} } }, 7, 1, 1 end
+    end
+    EW.itemStart = { [4] = 14646 }
+    C_Item = { GetItemNameByID = function(i) return "Item " .. i end }
+    check(ns.QuestStartText({ id = 2 }) == "B, Map 7", "the markers' giver and zone")
+    check(ns.QuestStartText({ id = 3 }) == "Torn Note", "an item that drops in several zones: its name")
+    check(ns.QuestStartText({ id = 4 }) == "Item 14646", "an item without a source: its name")
+    EW.QuestLocation, EW.itemStart, C_Item = loc, items, item
+
+    -- the tooltip itself, on the real cards
+    local add, lines = GameTooltip.AddLine, nil
+    GameTooltip.AddLine = function(self, text, r, g, b, wrap) lines[#lines + 1] = { text, r, g, b } return add(self, text, r, g, b, wrap) end
+    local function card(id)
+        for _, f in ipairs(FRAMES) do if f.quest and f.quest.id == id and f:GetScript("OnEnter") then return f end end
+    end
+    local function tip(id, status)
+        ns.UI_OpenQuest(ns.FindQuestDef(id).entryId, id) ADVANCE(1)
+        local b = card(id)
+        if not check(b, id .. " has a card") then return {} end
+        local was = b.status
+        lines, b.status = {}, status
+        b:GetScript("OnEnter")(b)
+        b.status = was
+        local starts, done
+        for _, l in ipairs(lines) do
+            if l[1]:find("^Starts at: ") then starts = l end
+            if l[1]:find("^Done inside the instance: ") then done = l end
+            check(not l[1]:find("^Pick up") and not l[1]:find("^Starts inside"), "no old wording: " .. l[1])
+        end
+        return starts, done
+    end
+    local s, d = tip(1486, "available") -- "Deviate Hides", from outside Wailing Caverns
+    check(s and s[1]:find("Nalpak, ", 1, true) and s[2] < s[3] and s[4] < s[3], "a dungeon quest: green, with its giver and place: " .. tostring(s and s[1]))
+    check(d and d[2] == 1 and d[3] == 0.82, "and still \"Done inside the instance\" in yellow")
+    s = tip(1486, "done")
+    check(s and s[2] == s[3] and s[3] == s[4], "gray once it is done")
+    s, d = tip(8713, "available") -- "Starsong the Elder", inside the Sunken Temple
+    check(s and s[1] == "Starts at: Elder Starsong, " .. ns.EntryName(ns.entries.st) and d, "a quest that starts inside names the dungeon: " .. tostring(s and s[1]))
+    GameTooltip.AddLine = add
+    C_Map.GetAreaInfo = areaInfo
+
+    -- the generated places fit the quests
+    local all, placed, silent = 0, 0, {}
+    for _, e in ipairs(ns.entryList) do
+        for _, q in ipairs(e.quests) do
+            all = all + 1
+            local text = ns.QuestStartText(q)
+            if not text then silent[#silent + 1] = q.id elseif select(2, text:gsub("Area %d+", "")) == 2 then placed = placed + 1 end
+        end
+    end
+    print(("  %d quests: %d with a place inside the zone, %d without any start in the data"):format(all, placed, #silent))
+    check(placed > 2500, "most quests outside the cities name a place")
 end
 print("== (1.5.58) \"only one can be done\" shows only for quests this character could really lose")
 do

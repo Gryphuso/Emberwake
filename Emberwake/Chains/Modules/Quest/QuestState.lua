@@ -382,7 +382,7 @@ ns.FACTION_ONLY = { Horde = "Horde only", Alliance = "Alliance only" }
 
 -- (1.5.42) Whether a quest done in an instance is also picked up inside it: its giver stands in the instance (the
 -- start's area is the instance's own), or the start has no place outside (an item or object found inside). The
--- tooltip and the details then say "Starts inside the instance" instead of where to pick it up.
+-- tooltip then names the instance as the place where it starts, and the details say so too.
 local NEW_INSTANCE_AREA = { hot = 16919, rol = 153, exw = 16732, dal = 16544, dc = 16550, kds = 16842, alc = 16620,
     bmh = 16554, sht = 16667 }
 function ns.QuestStartsInside(q)
@@ -426,18 +426,60 @@ function ns.QuestInstanceTag(id)
     return INSTANCE_TAG[tag]
 end
 
--- Where to pick a quest up, as one line: "giver, zone" (either part may be missing); nil when the data has no start.
-function ns.QuestPickupText(q)
-    local st = q and q.start
-    if not st then return nil end
-    local zone
-    if st.area and C_Map and C_Map.GetAreaInfo then
-        local ok, name = pcall(C_Map.GetAreaInfo, st.area)
-        if ok and type(name) == "string" and name ~= "" then zone = name end
+local function areaName(area)
+    if not (area and C_Map and C_Map.GetAreaInfo) then return nil end
+    local ok, name = pcall(C_Map.GetAreaInfo, area)
+    if ok and type(name) == "string" and name ~= "" then return name end
+end
+
+-- (1.5.60) The place inside its zone where a quest starts (Nijel's Point), as an area id; nil when it has none.
+-- ns.START_PLACES (Data/Forever/Generated/Spots.lua) has the spots per place, opened up per zone at its first use.
+local placeAt = {}
+local function startPlace(st)
+    if not (st.area and st.x and st.y and ns.START_PLACES) then return nil end
+    local spots = placeAt[st.area]
+    if not spots then
+        spots = {}
+        for place, list in pairs(ns.START_PLACES[st.area] or {}) do
+            for spot in list:gmatch("%S+") do spots[spot] = place end
+        end
+        placeAt[st.area] = spots
     end
-    local who = st.npc or st.object or q.giver
-    if who and zone then return who .. ", " .. zone end
-    return who or zone
+    return spots[("%.1f:%.1f"):format(st.x, st.y)]
+end
+
+-- For the quests whose own data has no start: what the quest markers know from Questie, "giver, zone". An item that
+-- drops in several zones is named without one.
+local function startFromMarkers(id)
+    if type(EW.QuestLocation) ~= "function" then return nil end
+    local ok, s, map = pcall(EW.QuestLocation, id)
+    if ok and type(s) == "table" and s.name then
+        if s.kind == "drop" and next(s.spawns, (next(s.spawns))) ~= nil then map = nil end
+        local found, info = pcall(C_Map.GetMapInfo, map or 0)
+        local zone = map and found and type(info) == "table" and info.name or nil
+        return zone and (s.name .. ", " .. zone) or s.name
+    end
+    local item = EW.itemStart and EW.itemStart[id] -- an item without a known source (a gift voucher)
+    if item and C_Item and C_Item.GetItemNameByID then
+        local found, name = pcall(C_Item.GetItemNameByID, item)
+        if found and type(name) == "string" and name ~= "" then return name end
+    end
+end
+
+-- Where a quest starts, as one line: "giver, place, zone", as far as they are known; a quest that starts inside a
+-- dungeon has the dungeon as its place. nil when the data knows nothing.
+function ns.QuestStartText(q)
+    local st = q and q.start
+    if not st then return q and (q.giver or startFromMarkers(q.id)) or nil end
+    local parts = { st.npc or st.object or q.giver }
+    if ns.QuestStartsInside(q) then
+        parts[#parts + 1] = ns.EntryName(ns.entries[q.dungeon])
+    else
+        local place, zone = areaName(startPlace(st)), areaName(st.area)
+        if place and place ~= zone then parts[#parts + 1] = place end
+        parts[#parts + 1] = zone
+    end
+    return #parts > 0 and table.concat(parts, ", ") or nil
 end
 
 -- The character being played, as the visibility rules see it: class, race and faction. The class and race are read

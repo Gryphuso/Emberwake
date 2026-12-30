@@ -114,24 +114,19 @@ local function showNodeTooltip(btn)
     if q.level then
         GameTooltip:AddLine(ns.L["Level %d%s"]:format(q.level, q.minLevel and ns.L[" (min %d)"]:format(q.minLevel) or ""), 0.8, 0.8, 0.8)
     end
-    if q.giver and not q.dungeon then -- (1.5.42) a dungeon quest says it in orange below
-        GameTooltip:AddLine(ns.L["Starts at: "] .. q.giver, 0.8, 0.8, 0.8)
+    -- (1.5.60) every quest says who starts it and where: green, and gray once it is done
+    local starts = ns.QuestStartText(q)
+    if starts then
+        local r, g, b = 0.35, 1, 0.35
+        if status == "done" then r, g, b = 0.8, 0.8, 0.8 end
+        GameTooltip:AddLine(ns.L["Starts at: "] .. starts, r, g, b, true)
     end
     if btn.elite then
         GameTooltip:AddLine(ns.L["Elite: recommended with a group"], 1, 0.4, 0.4)
     end
     if q.dungeon then
         local e = ns.entries[q.dungeon]
-        local name = e and ns.EntryName(e) or "?"
-        -- (1.5.42) the orange lines say where the quest is picked up: inside the instance, or the giver and zone outside
-        if ns.QuestStartsInside(q) then
-            local who = q.start and (q.start.npc or q.start.object) or q.giver
-            GameTooltip:AddLine(ns.L["Starts inside the instance: %s"]:format(name) .. (who and (" (" .. who .. ")") or ""), 1, 0.82, 0.2, true)
-        else
-            local pick = ns.QuestPickupText(q)
-            if pick then GameTooltip:AddLine(ns.L["Pick up: %s"]:format(pick), 1, 0.82, 0.2, true) end
-            GameTooltip:AddLine(ns.L["Done inside the instance: %s"]:format(name), 1, 0.82, 0.2)
-        end
+        GameTooltip:AddLine(ns.L["Done inside the instance: %s"]:format(e and ns.EntryName(e) or "?"), 1, 0.82, 0.2)
     end
     for _, r in ipairs(reasons or {}) do
         GameTooltip:AddLine(r, 1, 0.3, 0.3)

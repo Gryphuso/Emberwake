@@ -68,6 +68,9 @@ The drop rates' tests are in `tools/drops/`, with `merge.py`, which adds up the 
 To see a window without the game: `python3 -I tools/view/view.py tools/view/scenes/settings.lua <output folder>` draws
 the real addon's windows as pictures (also `chains.lua` and `menus.lua`). The game's own art shows as simple stand-ins.
 
+`tools/spots/gen.py` makes `Chains/Data/Forever/Generated/Spots.lua` (the place inside its zone where a quest starts).
+Run it again after a change to the quests' `start` data.
+
 Every change gets a test for its new behaviour, and all suites pass before it is handed over.
 
 ## Release
