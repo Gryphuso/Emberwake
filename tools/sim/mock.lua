@@ -99,7 +99,15 @@ function Obj:SetTexture(t) self._tex = t; self._atlas = nil end
 function Obj:GetTexture() return self._tex end
 function Obj:SetAtlas(a) self._atlas = a; self._tex = "atlasfile" end
 function Obj:GetAtlas() return self._atlas end
-function Obj:GetTexCoord() return 0, 0, 0, 1, 1, 0, 1, 1 end
+-- (as in the game: a crop stays on the texture when it gets another picture, an atlas too)
+function Obj:SetTexCoord(l, r, t, b, l2, t2, r2, b2)
+    if l2 then self._coord = { l, r, t, b, l2, t2, r2, b2 } else self._coord = { l, t, l, b, r, t, r, b } end
+end
+function Obj:GetTexCoord()
+    local c = self._coord
+    if c then return unpack(c) end
+    return 0, 0, 0, 1, 1, 0, 1, 1
+end
 function Obj:GetVertexColor() return 1, 1, 1, 1 end
 function Obj:IsDesaturated() return self._desat or false end
 function Obj:SetDesaturated(v) self._desat = v end

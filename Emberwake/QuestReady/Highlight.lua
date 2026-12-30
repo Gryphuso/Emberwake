@@ -22,12 +22,14 @@ ns.target = nil   -- { m, x, y (0-100), wx, wy, inst (world position) }
 local function copyArt(dst, src)
     local atlas = src.GetAtlas and src:GetAtlas()
     if atlas and atlas ~= "" then
+        dst:SetTexCoord(0, 1, 0, 1)      -- (the game keeps an earlier crop, a dot's, through SetAtlas)
         dst:SetAtlas(atlas, false)
     else
         dst:SetTexture(src:GetTexture())
         dst:SetTexCoord(src:GetTexCoord())
     end
 end
+ns.CopyArt = copyArt
 
 -- The game's own highlight is a soft, steel-blue halo, drawn in ordinary (not additive) blending.
 local GLOW_R, GLOW_G, GLOW_B = 0.25, 0.44, 0.74
@@ -72,6 +74,7 @@ local function glowPiece(g, src, w, h, x, y, alpha, sub)
             end
             local atlas = src.GetAtlas and src:GetAtlas()
             if atlas and atlas ~= "" then
+                t.mask:SetTexCoord(0, 1, 0, 1)
                 t.mask:SetAtlas(atlas, false)
             else
                 t.mask:SetTexture(src:GetTexture(), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")

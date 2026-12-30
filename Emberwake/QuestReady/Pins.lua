@@ -62,6 +62,7 @@ end
 
 local function setArt(tex, name, size)
     if useNative(name) then
+        tex:SetTexCoord(0, 1, 0, 1)      -- (the game keeps an earlier crop through SetAtlas)
         tex:SetAtlas(ATLAS[name], false)
     else
         tex:SetTexture(file(name, size))
@@ -199,12 +200,15 @@ end
 ---------------------------------------------------------------------------
 -- Frame pool
 ---------------------------------------------------------------------------
-local pool, usedWorld, usedMini = {}, {}, {}
+-- (dots have frames of their own: their picture is cropped, and must never end up on an icon)
+local pool, dotPool, usedWorld, usedMini = {}, {}, {}, {}
 
-local function acquire()
-    local f = table.remove(pool)
+local function acquire(dot)
+    local f = table.remove(dot and dotPool or pool)
     if not f then
         f = ns.NewMarkerFrame(UIParent, "Button")
+        f.qrDot = dot
+        if dot and f.SetHitRectInsets then f:SetHitRectInsets(-3, -3, -3, -3) end   -- (small to see, easier to point at)
         f.questReady = true
         f:RegisterForClicks("LeftButtonUp")
         f:SetScript("OnEnter", ns.Protect("tooltip", function(self) ns.ShowTooltip(self) end))
@@ -223,8 +227,9 @@ local function release(list)
             f.qrFixedLevel = nil
             if f.SetFixedFrameLevel then pcall(f.SetFixedFrameLevel, f, false) end
         end
-        f.cluster, f.starter, f.qrDot = nil, nil, nil
-        pool[#pool + 1] = f
+        f.cluster, f.starter = nil, nil
+        local to = f.qrDot and dotPool or pool
+        to[#to + 1] = f
         list[i] = nil
     end
 end
@@ -366,9 +371,8 @@ end
 
 local function dress(f, cluster, mapId, size)
     f.cluster, f.starter, f.uiMap, f.x, f.y = cluster, cluster.starters[1], mapId, cluster.x, cluster.y
-    f.qrDot = cluster.dot
     if cluster.dot then
-        ns.ApplyDotLook(f, cluster.state, math.max(7, math.floor(size * 0.4 + 0.5)), cluster.qtype)
+        ns.ApplyDotLook(f, cluster.state, math.max(4, math.floor(size * 0.25 + 0.5)), cluster.qtype)
     else
         ns.ApplyLook(f, cluster.state, size, cluster.qtype)
     end
@@ -414,7 +418,7 @@ function ns.DrawWorldZone(mapId, flag, ref)
     worldZones[mapId] = z
     -- (the dots first: the icons lie over them)
     for _, dot in ipairs(ns.DotsFor(mapId, DOT_X, DOT_Y)) do
-        local f = acquire()
+        local f = acquire(true)
         dress(f, dot, mapId, ns.db.iconSize)
         if ns.OnWorldMarkerDressed then ns.OnWorldMarkerDressed(f) end
         z.frames[#z.frames + 1] = f
@@ -474,7 +478,7 @@ function ns.RedrawMinimap()
     local size = math.max(12, math.floor(ns.db.iconSize * 0.8))
     for _, m in ipairs(maps) do
         for _, dot in ipairs(ns.DotsFor(m, DOT_X, DOT_Y)) do
-            local f = acquire()
+            local f = acquire(true)
             dress(f, dot, m, size)
             Pins:AddMinimapIconMap(REF_MINI, f, m, dot.x / 100, dot.y / 100, false, false)
             usedMini[#usedMini + 1] = f
