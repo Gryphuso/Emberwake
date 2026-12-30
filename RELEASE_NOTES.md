@@ -1,7 +1,8 @@
-# Emberwake 1.5.63
+# Emberwake 1.5.64
 
-Includes 1.5.44 to 1.5.62.
+Includes 1.5.44 to 1.5.63.
 
+- 1.5.64: Far fewer dots for item quests: they keep a distance from each other and from the quest's icon, spread evenly over the places where the item drops.
 - 1.5.63: The dots of item quests are little gold studs with a soft shadow. Restart the game after this update.
 - 1.5.62: Fixed: with 1.5.61, quest icons turned into large round blobs after the map had been drawn again. The dots of item quests are smaller.
 - 1.5.61: Map: a quest that starts from an item has one icon per zone, on the drop spot closest to the middle of them all, and small dots on the other places where the item drops (before: up to six icons). The dots have the same tooltip and clicks. On the minimap too.

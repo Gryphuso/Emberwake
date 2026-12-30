@@ -886,7 +886,7 @@ end
 section("(1.5.61) item quests: one icon in the middle, dots on the other drop spots")
 do
     local dns = boot({ level = 25, map = 10 })
-    local icons, dots = dns.ClustersFor(10, 1.3, 1.9), dns.DotsFor(10, 2, 3)
+    local icons, dots = dns.ClustersFor(10, 1.3, 1.9), dns.DotsFor(10)
     local function count(list, s)
         local n, first = 0, nil
         for _, cl in ipairs(list) do for _, st in ipairs(cl.starters) do if st == s then n = n + 1; first = first or cl end end end
@@ -901,20 +901,31 @@ do
             local real, uncovered = false, 0
             for _, p in ipairs(s.spawns[10]) do
                 if icon and math.abs(p[1] - icon.x) < 1.3 and math.abs(p[2] - icon.y) < 1.9 then real = true end
-                local ok = icon and math.abs(p[1] - icon.x) < 2 and math.abs(p[2] - icon.y) < 3
+                local function apart(q) return math.sqrt((p[1] - q.x) ^ 2 + ((p[2] - q.y) / 1.5) ^ 2) end
+                local ok = icon and apart(icon) < 6
+                for _, i in ipairs(icons) do if i.state == "drop" and apart(i) < 3 then ok = true end end
                 for _, d in ipairs(dots) do
-                    if math.abs(p[1] - d.x) < 2 and math.abs(p[2] - d.y) < 3 then
+                    if apart(d) < 6 then
                         for _, st in ipairs(d.starters) do if st == s then ok = true end end
                     end
                 end
                 if not ok then uncovered = uncovered + 1 end
             end
             check(real, s.name .. ": the icon is on a real drop spot")
-            check(uncovered == 0, s.name .. ": every drop spot has a dot or the icon, missing " .. uncovered)
+            check(uncovered == 0, s.name .. ": every drop spot has a dot or the icon near, missing " .. uncovered)
             check(icon and icon.state ~= "available", s.name .. ": the icon isn't lost under a quest giver's")
         end
     end
     check(seen >= 4, "Duskwood has item quests: " .. seen)
+    -- (1.5.64) few dots, spread evenly: none close to another
+    local spots, closest = 0, 999
+    for _, s in ipairs(dns.mapIndex[10]) do if s.kind == "drop" and s.state then spots = spots + #s.spawns[10] end end
+    for i, a in ipairs(dots) do for j = 1, i - 1 do
+        local b = dots[j]
+        closest = math.min(closest, math.sqrt((a.x - b.x) ^ 2 + ((a.y - b.y) / 1.5) ^ 2))
+    end end
+    check(closest >= 6, "no two dots close together: " .. closest)
+    check(#dots > 10 and #dots < 60 and spots > 500, ("a few dots for many spots: %d for %d"):format(#dots, spots))
     for _, d in ipairs(dots) do for _, st in ipairs(d.starters) do check(st.kind == "drop", "only item quests have dots") end end
     -- the middle, and beside a quest giver standing on it
     local line = { { 10, 50 }, { 50, 50 }, { 60, 50 }, { 90, 50 } }

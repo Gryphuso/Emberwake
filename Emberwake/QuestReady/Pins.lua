@@ -285,10 +285,11 @@ local function iconSpots(mapId)
     return center, givers
 end
 
+local function weight(s) return (s.faded and 0 or 10) + (ns.RANK[s.state] or 0) end
+
 -- Markers of one map, merged where they would sit on top of each other.
 -- Returns clusters, least important first (so the important ones are drawn on top).
 local function merge(points, tolX, tolY)
-    local function weight(s) return (s.faded and 0 or 10) + (ns.RANK[s.state] or 0) end
     table.sort(points, function(a, b)
         local wa, wb = weight(a.s), weight(b.s)
         if wa ~= wb then return wa > wb end
@@ -325,20 +326,56 @@ function ns.ClustersFor(mapId, tolX, tolY)
     return merge(points, tolX, tolY)
 end
 
--- The dots of one map: every other spot where an item that starts a quest drops. Dots that would
--- touch become one, with the quests of both in its tooltip.
-function ns.DotsFor(mapId, tolX, tolY)
+-- The dots of one map: where else the items that start quests drop. Not every spot, which made a
+-- cloud: a few, spread evenly. Each next dot is the drop spot farthest from its quest's icon and
+-- from the dots there are, until every spot has one of those within `gap` (% of the map's width).
+-- So no two dots are closer than `gap`, and no place is left out. Quests that share a place share the dot.
+local DOT_GAP = 6
+local function apart(x1, y1, x2, y2)
+    local dx, dy = x1 - x2, (y1 - y2) / 1.5          -- (a map is half as wide again as it is high)
+    return math.sqrt(dx * dx + dy * dy)
+end
+function ns.DotsFor(mapId, gap)
+    gap = gap or DOT_GAP
     local center = iconSpots(mapId)
     local points = {}
     for s, at in pairs(center) do
         for _, p in ipairs(s.spawns[mapId]) do
-            if math.abs(p[1] - at[1]) >= tolX or math.abs(p[2] - at[2]) >= tolY then
-                points[#points + 1] = { s = s, x = p[1], y = p[2] }
+            local d = apart(p[1], p[2], at[1], at[2])
+            for _, other in pairs(center) do         -- (nor a dot under another item quest's icon)
+                if apart(p[1], p[2], other[1], other[2]) < 3 then d = 0 break end
             end
+            points[#points + 1] = { s = s, x = p[1], y = p[2], d = d }
         end
     end
-    local dots = merge(points, tolX, tolY)
-    for _, d in ipairs(dots) do d.dot = true end
+    table.sort(points, function(a, b)
+        if a.x ~= b.x then return a.x < b.x end
+        if a.y ~= b.y then return a.y < b.y end
+        return a.s.key < b.s.key
+    end)
+    local dots = {}
+    while true do
+        local far
+        for _, p in ipairs(points) do if p.d >= gap and (not far or p.d > far.d) then far = p end end
+        if not far then break end
+        local dot, has = { x = far.x, y = far.y, starters = {}, dot = true }, {}
+        for _, p in ipairs(points) do
+            local d = apart(p.x, p.y, far.x, far.y)
+            if d < gap and not has[p.s] then has[p.s] = true; dot.starters[#dot.starters + 1] = p.s end
+            if d < p.d then p.d = d end
+        end
+        table.sort(dot.starters, function(a, b)
+            local wa, wb = weight(a), weight(b)
+            if wa ~= wb then return wa > wb end
+            return a.key < b.key
+        end)
+        local first = dot.starters[1]
+        dot.state, dot.faded, dot.qtype = first.state, first.faded, first.qtype
+        for _, s in ipairs(dot.starters) do
+            if s.state == first.state and s.qtype ~= first.qtype then dot.qtype = nil end
+        end
+        dots[#dots + 1] = dot
+    end
     return dots
 end
 
@@ -406,8 +443,6 @@ function ns.ClearWorldZone(mapId)
     rebuildUsed()
 end
 
-local DOT_X, DOT_Y = 2, 3        -- (map %) dots closer than this become one
-
 -- Puts one map's markers on the world map. `flag`: HereBeDragons' show flag; `ref`: its reference
 -- (one per map on the stitched map, so a map can be taken off on its own)
 function ns.DrawWorldZone(mapId, flag, ref)
@@ -416,7 +451,7 @@ function ns.DrawWorldZone(mapId, flag, ref)
     local z = { ref = ref or REF_WORLD, frames = {} }
     worldZones[mapId] = z
     -- (the dots first: the icons lie over them)
-    for _, dot in ipairs(ns.DotsFor(mapId, DOT_X, DOT_Y)) do
+    for _, dot in ipairs(ns.DotsFor(mapId)) do
         local f = acquire(true)
         dress(f, dot, mapId, ns.db.iconSize)
         if ns.OnWorldMarkerDressed then ns.OnWorldMarkerDressed(f) end
@@ -476,7 +511,7 @@ function ns.RedrawMinimap()
     if info and info.parentMapID and info.mapType and info.mapType > 3 then maps[2] = info.parentMapID end
     local size = math.max(12, math.floor(ns.db.iconSize * 0.8))
     for _, m in ipairs(maps) do
-        for _, dot in ipairs(ns.DotsFor(m, DOT_X, DOT_Y)) do
+        for _, dot in ipairs(ns.DotsFor(m)) do
             local f = acquire(true)
             dress(f, dot, m, size)
             Pins:AddMinimapIconMap(REF_MINI, f, m, dot.x / 100, dot.y / 100, false, false)
