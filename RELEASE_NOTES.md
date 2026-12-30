@@ -1,7 +1,8 @@
-# Emberwake 1.5.64
+# Emberwake 1.5.65
 
-Includes 1.5.44 to 1.5.63.
+Includes 1.5.44 to 1.5.64.
 
+- 1.5.65: Quest chains: every quest of a dungeon or raid says in its tooltip and details whether it is done inside the instance, partly inside, just outside the entrance or outside it. Maraudon's Shadowshard Fragments, for example: "Done just outside the instance, before the entrance: Maraudon". Quests that wrongly said "Done inside the instance" are corrected.
 - 1.5.64: Far fewer dots for item quests: they keep a distance from each other and from the quest's icon, spread evenly over the places where the item drops.
 - 1.5.63: The dots of item quests are little gold studs with a soft shadow. Restart the game after this update.
 - 1.5.62: Fixed: with 1.5.61, quest icons turned into large round blobs after the map had been drawn again. The dots of item quests are smaller.

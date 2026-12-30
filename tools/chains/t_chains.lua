@@ -580,14 +580,14 @@ do
         local starts, done
         for _, l in ipairs(lines) do
             if l[1]:find("^Starts at: ") then starts = l end
-            if l[1]:find("^Done inside the instance: ") then done = l end
+            if l[1]:find("^Done inside ") then done = l end
             check(not l[1]:find("^Pick up") and not l[1]:find("^Starts inside"), "no old wording: " .. l[1])
         end
         return starts, done
     end
     local s, d = tip(1486, "available") -- "Deviate Hides", from outside Wailing Caverns
     check(s and s[1]:find("Nalpak, ", 1, true) and s[2] < s[3] and s[4] < s[3], "a dungeon quest: green, with its giver and place: " .. tostring(s and s[1]))
-    check(d and d[2] == 1 and d[3] == 0.82, "and still \"Done inside the instance\" in yellow")
+    check(d and d[2] == 1 and d[3] == 0.82, "and where it is done in yellow")
     s = tip(1486, "done")
     check(s and s[2] == s[3] and s[3] == s[4], "gray once it is done")
     s, d = tip(8713, "available") -- "Starsong the Elder", inside the Sunken Temple
@@ -708,6 +708,43 @@ do
     C_DateAndTime, PLAYER.level = wasTime, level
     ns.ForgetEvents()
 end
+print("== (1.5.65) inside, partly inside or outside its dungeon: the tooltip and the details say so")
+do
+    local function place(id) return (ns.QuestPlace(ns.FindQuestDef(id))) end
+    local function text(id) return (ns.QuestPlaceText(ns.FindQuestDef(id))) end
+    local mara = ns.EntryName(ns.entries.mara)
+    for _, id in ipairs({ 7068, 7070 }) do
+        check(text(id) == "Done just outside the instance, before the entrance: " .. mara, "Shadowshard Fragments: " .. tostring(text(id)))
+    end
+    for id, want in pairs({ [7028] = "inside", [214] = "both", [5063] = "part", [1951] = "inside", [8948] = "ending", [4004] = "from",
+        [92914] = "outside", [94973] = "outside", [94968] = "inside", [8232] = "inside", [8257] = "inside", [84197] = "inside",
+        [84204] = "inside", [8907] = "part", [1653] = "world", [4121] = "outside" }) do
+        check(place(id) == want, id .. " is " .. tostring(place(id)) .. ", not " .. want)
+    end
+    check(place(1192) == nil, "a common ore: nothing is said")
+    check(ns.QuestPlace({ id = 1, steps = { { name = "x", area = 405 } } }) == nil, "a quest without a dungeon: nothing")
+    -- every looked-up quest exists, with a dungeon that exists, and every quest in a dungeon's list says something
+    for id, p in pairs(ns.QUEST_PLACE) do
+        check(ns.FindQuestDef(id), "unknown quest " .. id)
+        check(p[2] == "" or ns.entries[p[2]], "unknown dungeon " .. tostring(p[2]))
+    end
+    for _, d in ipairs(ns.entryList) do
+        if d.category == "dungeons" or d.category == "raids" then
+            for _, q in ipairs(d.quests or {}) do if not ns.QuestPlaceText(q) then check(false, d.id .. " " .. q.id .. " says nothing") end end
+        end
+    end
+    step("the card's tooltip and the details", function() TEXTS_SET = {} ns.UI_OpenQuest("mara", 7070) ADVANCE(1) end)
+    check(table.concat(TEXTS_SET, "\n"):find("Done just outside the instance, before the entrance: " .. mara, 1, true), "the details' Instance section")
+    local card
+    for _, b in ipairs(FRAMES) do if b.quest and b.quest.id == 7070 and b.sub and b._scripts and b._scripts.OnEnter then card = b end end
+    if check(card, "its card") then
+        local lines, add = {}, GameTooltip.AddLine
+        GameTooltip.AddLine = function(self, t, ...) lines[#lines + 1] = tostring(t) return add(self, t, ...) end
+        card._scripts.OnEnter(card)
+        GameTooltip.AddLine = add
+        check(table.concat(lines, "\n"):find("Done just outside the instance", 1, true), "the tooltip: " .. table.concat(lines, " / "))
+    end
+end
 print("== (1.5.56) objectives inside a dungeon say so, also in a class quest that goes to several")
 do
     local q = ns.FindQuestDef(81790) -- "Materials of Significance" (paladin)
@@ -735,7 +772,7 @@ do
     step("open its details", function() TEXTS_SET = {} ns.UI_OpenQuest("c_PALADIN", 81790) ADVANCE(1) end)
     local shown = table.concat(TEXTS_SET, "\n")
     check(shown:find("Area 2100", 1, true) and shown:find("Area 1584", 1, true), "the details name both dungeons at the objectives")
-    check(shown:find("part of the quest is done inside", 1, true), "and in the Instance section")
+    check(shown:find("Partly done inside the instance: ", 1, true), "and in the Instance section")
     -- a dungeon quest with several unknown places: the game's one point is not shown as everyone's zone
     local unknown = { id = 95454, name = "x", start = q.start, finish = q.finish }
     local list = ns.QuestSteps(unknown)

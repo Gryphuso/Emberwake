@@ -126,9 +126,12 @@ local function showNodeTooltip(btn)
     if btn.elite then
         GameTooltip:AddLine(ns.L["Elite: recommended with a group"], 1, 0.4, 0.4)
     end
-    if q.dungeon then
-        local e = ns.entries[q.dungeon]
-        GameTooltip:AddLine(ns.L["Done inside the instance: %s"]:format(e and ns.EntryName(e) or "?"), 1, 0.82, 0.2)
+    -- (1.5.65) inside, partly inside or outside its dungeon; gray when there is nothing to do inside
+    local place, kind = ns.QuestPlaceText(q)
+    if place then
+        local r, g, b = 1, 0.82, 0.2
+        if kind == "outside" or kind == "world" then r, g, b = 0.8, 0.8, 0.8 end
+        GameTooltip:AddLine(place, r, g, b, true)
     end
     for _, r in ipairs(reasons or {}) do
         GameTooltip:AddLine(r, 1, 0.3, 0.3)

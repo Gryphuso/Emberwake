@@ -482,7 +482,9 @@ local entryByArea
 function ns.InstanceOfArea(area)
     if not area then return nil end
     if not entryByArea then
-        entryByArea = { [1585] = "brd" } -- Blackrock Depths has two ids
+        -- Blackrock Depths has two ids, Dire Maul one per part; the last three entries have no nameArea
+        entryByArea = { [1585] = "brd", [10022] = "dm", [10023] = "dm", [10024] = "dm", [10025] = "dm", [10026] = "dm",
+            [10027] = "dm", [1477] = "st", [1583] = "lbrs", [3428] = "aq40" }
         for id, a in pairs(NEW_INSTANCE_AREA) do entryByArea[a] = id end
         for id, e in pairs(ns.entries or {}) do if e.nameArea then entryByArea[e.nameArea] = id end end
     end
@@ -497,6 +499,65 @@ function ns.QuestInstances(q)
         if e and not seen[e] then seen[e] = true out[#out + 1] = e end
     end
     return out
+end
+
+-- (1.5.65) Where a quest is done, seen from its dungeon or raid. Returns a kind and the dungeon's entries, or nil:
+--   inside: in the instance            part: some of it is        both: inside, or in front of the entrance
+--   near: in front of the entrance     from: only starts inside   ending: only handed in inside
+--   outside: a quest of the dungeon's list with nothing to do inside
+--   world: the game calls it a dungeon or raid quest, but it is done in the open world (no entries)
+-- ns.QUEST_PLACE (Data/Forever/Overrides.lua) has the ones that were looked up; the rest follows from the quest's data.
+local INSTANCES = { dungeons = true, raids = true }
+local function listedInstance(q)
+    local e = ns.entries and ns.entries[q.entryId]
+    if e and INSTANCES[e.category] then return e end
+    for _, d in ipairs(ns.entryList or {}) do
+        if INSTANCES[d.category] then
+            for _, other in ipairs(d.quests or {}) do if other.id == q.id then return d end end
+        end
+    end
+end
+
+function ns.QuestPlace(q)
+    if not q then return nil end
+    local known = ns.QUEST_PLACE and ns.QUEST_PLACE[q.id]
+    if known then
+        if known[1] == "none" then return nil end
+        if known[1] == "world" then return "world", {} end
+        local e = ns.entries[known[2]]
+        if e then return known[1], { e } end
+    end
+    if q.dungeon then return "inside", { ns.entries[q.dungeon] } end
+    local inside = ns.QuestInstances(q)
+    if #inside > 0 then
+        for _, s in ipairs(q.steps) do
+            if s.area and not ns.InstanceOfArea(s.area) then return "part", inside end
+        end
+        return "inside", inside
+    end
+    local e = listedInstance(q)
+    if e then return "outside", { e } end
+end
+
+local PLACE_TEXT = {
+    inside = "Done inside the instance: %s",
+    part = "Partly done inside the instance: %s",
+    both = "Done inside or just outside the instance: %s",
+    near = "Done just outside the instance, before the entrance: %s",
+    from = "Starts inside the instance, the rest is outside: %s",
+    ending = "Handed in inside the instance: %s",
+    outside = "Done outside the instance: %s",
+    world = "Done in the open world, not in a dungeon or raid",
+}
+-- That as one line, and the kind; nil when nothing is known.
+function ns.QuestPlaceText(q)
+    local kind, list = ns.QuestPlace(q)
+    if not kind then return nil end
+    local names = {}
+    for _, e in ipairs(list) do names[#names + 1] = ns.EntryName(e) end
+    local text = ns.L[PLACE_TEXT[kind]]
+    if kind ~= "world" then text = text:format(#names > 0 and table.concat(names, ", ") or "?") end
+    return text, kind
 end
 
 -- The game's own label in the quest log: "dungeon", "raid" or nil. Newer clients answer with a table.

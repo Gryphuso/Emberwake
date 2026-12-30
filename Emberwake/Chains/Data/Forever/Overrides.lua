@@ -256,6 +256,97 @@ ns.PatchQuest(79364, { exclusiveTo = false })
 for _, id in ipairs({ 94013, 96136, 96996, 97205, 97243, 98341, 98404, 98738 }) do ns.PatchQuest(id, { skyborne = true }) end
 ns.PatchQuest(99326, { races = 1 }) -- "Your First Horse" in Hillsbrad: humans, as its versions elsewhere
 
+-- (1.5.65) Where dungeon quests are done, for the ones whose own data doesn't tell or tells it wrong (ns.QuestPlace in
+-- QuestState.lua explains the kinds). Looked up per quest in Questie's Forever database: where the mobs, objects and
+-- items of its objectives are, and where it starts and ends. Shadowshard Fragments (7068, 7070): the game files it under
+-- Maraudon, but the Shadowshard elementals stand in the caves before the portal, none inside.
+ns.QUEST_PLACE = {}
+local QUEST_PLACES = {
+    near = {
+        mara = { 7068, 7070 },
+        ulda = { 704, 709, 721, 722, 1360, 2342 },
+        vc = { 167, 168 },
+        wc = { 959 },
+        gnom = { 2922 },
+        brd = { 3906, 4262 }, -- Overmaster Pyron, in Blackrock Mountain
+        bfd = { 6563 },
+        rfd = { 6521, 6626, 93604 },
+    },
+    both = {
+        ulda = { 17, 2202, 2283, 2418 },
+        vc = { 214 },
+        wc = { 962, 1486, 1491 },
+        sm = { 1113 },
+        bfd = { 1275, 1442 },
+        st = { 1475 },
+        gnom = { 2926 },
+        bmh = { 92070 },
+    },
+    inside = {
+        zf = { 2936 },
+        lbrs = { 4866 },
+        brd = { 82062 },
+        dm = { 5526, 5528 },
+        strat = { 9257, 9269, 9270, 9271 },
+        sm = { 79946, 79963 },
+        scho = { 7666 },
+        kds = { 94968, 94972, 94975, 94982, 94983, 94984 },
+        alc = { 95262, 95309, 96332, 96334, 96381, 96772 },
+        sht = { 95790, 95924, 95925, 95926, 95928, 97049 },
+        bmh = { 92343, 99187 },
+    },
+    part = {
+        dm = { 7643, 97182 },
+        brd = { 4083, 4201 }, -- the items come from the open world
+        lbrs = { 4743 },
+    },
+    from = {
+        ulda = { 2198, 2279, 2280, 2318 },
+        gnom = { 2947, 2949 },
+        brd = { 4004, 4242, 4361, 4363 },
+        lbrs = { 4983, 5002, 5047, 5089, 5160, 8996 },
+        strat = { 5262, 8946 },
+        scho = { 5582 },
+        rfc = { 5724 },
+        bfd = { 6922 },
+        wc = { 6981 },
+        sm = { 1051 },
+        mara = { 7066 },
+        zg = { 8183, 8227 },
+        st = { 8733 },
+        aq20 = { 8791 },
+        aq40 = { 8802 },
+        naxx = { 9120, 9233 },
+        alc = { 95263, 95483, 96337 },
+        exw = { 95809 },
+        rol = { 92415, 95189, 95204, 97288 },
+    },
+    ending = { dm = { 7649, 7650, 7651, 8948, 84555 } },
+    outside = {
+        brd = { 4121 },
+        kds = { 94973, 94974, 94980, 94981, 94997, 94998 },
+        exw = { 95663, 95737, 98823 },
+        zg = { 8041, 8042, 8043, 8044, 8045, 8046, 8047, 8048, 8049, 8050, 8051, 8052, 8101, 8102, 8103, 8104, 8106, 8107,
+            8108, 8109, 8110, 8111, 8112, 8113, 8116, 8117, 8118, 8119, 8141, 8142, 8143, 8144, 8145, 8146, 8147, 8148, 8181 },
+    },
+    -- the dungeon in their steps is only one of many places for a crafted or common item: nothing is said
+    none = { [""] = { 1192, 2848, 2855, 8780, 8787 } },
+    world = { [""] = { 1653, 2769, 4148, 5103, 5721, 6187, 7634, 8315, 8316, 8351, 8352, 8364, 8376, 8377, 8378, 8379, 8380,
+        8381, 8382, 8585, 8868, 9250 } },
+}
+for kind, byEntry in pairs(QUEST_PLACES) do
+    for entryId, ids in pairs(byEntry) do
+        for _, id in ipairs(ids) do ns.QUEST_PLACE[id] = { kind, entryId } end
+    end
+end
+-- The newer copies of the dungeon set quests have no steps in the data: theirs are those of the same quest with a lower id.
+for id, from in pairs({ [84185] = 8958, [84197] = 9001, [84198] = 9002, [84199] = 9003, [84201] = 9005, [84204] = 9008,
+    [84205] = 9001, [84206] = 9003, [84207] = 9004, [84209] = 9005, [97413] = 8954, [97414] = 9002, [97449] = 8957,
+    [97450] = 9011 }) do
+    local def, source = ns.FindQuestDef(id), ns.FindQuestDef(from)
+    if def and not def.steps and source and source.steps then ns.PatchQuest(id, { steps = source.steps }) end
+end
+
 -- (1.5.59) Event quests: when each event runs and which quests belong to it (ns.QuestEventClosed, QuestState.lua). The
 -- dates are those in the calendar data of WoW Forever's own client (build 1.60.1.71619, as listed on foreverdb.net),
 -- realm time; Winter Veil's start and the days of its presents are Questie's. `dates` has the runs the client knows for

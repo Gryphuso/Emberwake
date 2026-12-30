@@ -154,20 +154,14 @@ local function buildText(q)
     if objective then section(L["Objective"], objective) end
     if detail.steps and #detail.steps > 0 then parts[#parts + 1] = T.code("gold") .. L["Steps"] .. "|r" end
     upToSteps = #parts
-    if q.dungeon then
-        local inside = ns.entries[q.dungeon]
-        -- (1.5.42) says whether it is picked up inside too
-        section(L["Instance"], (inside and ns.EntryName(inside) or "?") .. " -- "
-            .. (ns.QuestStartsInside(q) and ("|cffffd133" .. L["starts and is done inside the instance"] .. "|r") or L["done inside the instance"]))
-    else
-        -- (1.5.56) a quest of the open world or a class with objectives in one or more dungeons
-        local names = {}
-        for _, e in ipairs(ns.QuestInstances(q)) do names[#names + 1] = ns.EntryName(e) end
-        if #names > 0 then
-            section(L["Instance"], table.concat(names, ", ") .. " -- " .. L["part of the quest is done inside"])
-        elseif ns.QuestInstanceTag(q.id) then
-            section(L["Instance"], L["The game marks this as a dungeon or raid quest, but which one is not known here."])
-        end
+    -- (1.5.65) the same words as the tooltip (ns.QuestPlace, QuestState.lua)
+    local place, kind = ns.QuestPlaceText(q)
+    if kind == "inside" and ns.QuestStartsInside(q) then
+        section(L["Instance"], ns.EntryName(ns.entries[q.dungeon]) .. " -- |cffffd133" .. L["starts and is done inside the instance"] .. "|r")
+    elseif place then
+        section(L["Instance"], place)
+    elseif ns.QuestInstanceTag(q.id) then
+        section(L["Instance"], L["The game marks this as a dungeon or raid quest, but which one is not known here."])
     end
     if q.start then
         section(L["Starts"], describeLocation(q.start, L["Starts"]))
