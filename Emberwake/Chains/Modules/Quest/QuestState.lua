@@ -158,6 +158,34 @@ function ns.QuestLostTo(q)
     return nil
 end
 
+-- (1.5.58) Whether one character could ever have both quests on offer: not when they are for different factions, races
+-- or classes (Shadowshard Fragments has an Alliance and a Horde version; every class has its own Atiesh). For a quest
+-- the played character can take, the other one must be theirs to take too.
+local function sharesTakers(q, other)
+    if other.hidden then return false end
+    local a, b = ns.QuestFaction(q), ns.QuestFaction(other)
+    if a and b and a ~= b then return false end
+    if not ns.MasksMeet(q.races, other.races) then return false end
+    if other.skyborne and not q.skyborne and (q.races or ns.PlayerIsOldRace()) then return false end
+    if q.skyborne and not other.skyborne and other.races then return false end
+    if not ns.MasksMeet(ns.QuestClassMask(q), ns.QuestClassMask(other)) then return false end
+    return ns.QuestForPlayer(other) or not ns.QuestForPlayer(q)
+end
+
+local function lists(q, id)
+    for _, other in ipairs(q.exclusiveTo or {}) do
+        if other == id then return true end
+    end
+    return false
+end
+
+local function requirementsDone(q)
+    for _, id in ipairs(q.requires or {}) do
+        if not ns.IsQuestDone(id) then return false end
+    end
+    return true
+end
+
 -- What to know before taking it, so no quest is lost by doing another first: lines of text, empty when there is
 -- nothing. Only for a quest that is still to take.
 function ns.QuestWarnings(q)
@@ -168,20 +196,113 @@ function ns.QuestWarnings(q)
     end
     for _, id in ipairs(ns.BreadcrumbsTo(q.id)) do
         local def = ns.FindQuestDef(id)
-        if not takenOrDone(id) and not (def and not ns.QuestVisible(def)) then
+        if not takenOrDone(id) and not (def and not sharesTakers(q, def)) then
             out[#out + 1] = ns.L["Do %s first: taking this quest makes it unavailable."]:format(titleOf(id))
         end
     end
-    if q.exclusiveTo and #q.exclusiveTo > 0 then
-        local names = {}
-        for _, id in ipairs(q.exclusiveTo) do names[#names + 1] = titleOf(id) end
-        out[#out + 1] = ns.L["Only one can be done: taking it makes %s unavailable."]:format(table.concat(names, " / "))
+    -- `exclusiveTo` says which quests take this one away. Only when the other one names this quest too does taking this
+    -- one cost the other (1.5.58); else this one is merely the one that can be lost. One already lost isn't news.
+    local either, before = {}, {}
+    for _, id in ipairs(q.exclusiveTo or {}) do
+        local def = ns.FindQuestDef(id)
+        if def and sharesTakers(q, def) and not ns.QuestLostTo(def) then
+            if not lists(def, q.id) then
+                -- further on in a chain the choice was made at its start: only said once this quest can be taken
+                if requirementsDone(q) then before[#before + 1] = titleOf(id) end
+            elseif not q.repeatable then -- a repeatable quest is never done for good, so it takes nothing away
+                either[#either + 1] = titleOf(id)
+            end
+        end
+    end
+    if #either > 0 then
+        out[#out + 1] = ns.L["Only one can be done: taking it makes %s unavailable."]:format(table.concat(either, " / "))
+    end
+    if #before > 0 then
+        out[#out + 1] = ns.L["Take it before %s, or it can't be taken any more."]:format(table.concat(before, " / "))
     end
     return out
 end
 
--- Returns "done" | "active" | "available" | "locked" | "missed", and a list of reasons when locked or missed
--- (missed: it can't be taken any more, see QuestLostTo).
+-- (1.5.59) Event quests (Lunar Festival, Hallow's End, ...) can only be taken while their event runs. ns.EVENTS has the
+-- dates and ns.EVENT_OF the event of each quest (both in Data/Forever/Overrides.lua). All times are realm time, as one
+-- number that can be compared: YYYYMMDDHH.
+local function realmNow()
+    local ok, stamp = pcall(function()
+        local t = C_DateAndTime.GetCurrentCalendarTime()
+        if issecretvalue and issecretvalue(t.year) then return nil end
+        return ((t.year * 100 + t.month) * 100 + t.monthDay) * 100 + t.hour
+    end)
+    return ok and type(stamp) == "number" and stamp or nil
+end
+
+-- the Monday after the month's first Saturday, when the Darkmoon Faire opens
+local MONTH_SHIFT = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 }
+local function faireMonday(year, month)
+    local y = month < 3 and year - 1 or year
+    local weekday = (y + math.floor(y / 4) - math.floor(y / 100) + math.floor(y / 400) + MONTH_SHIFT[month] + 1) % 7 -- of the 1st; 0 = Sunday
+    return 1 + (6 - weekday) % 7 + 2
+end
+
+-- When the event runs now, or else next: from, to; nil when no date is known.
+local function eventRun(event, now)
+    local from, to
+    local function try(a, b)
+        if now < b and (not from or a < from) then from, to = a, b end
+    end
+    local year, month = math.floor(now / 1000000), math.floor(now / 10000) % 100
+    for _, run in ipairs(event.dates or {}) do try(run[1], run[2]) end
+    if event.yearly then -- { MMDDHH, MMDDHH }; over New Year when it ends earlier in the year than it starts
+        local a, b = event.yearly[1], event.yearly[2]
+        for y = year - 1, year + 1 do try(y * 1000000 + a, (b < a and y + 1 or y) * 1000000 + b) end
+    end
+    if event.faire then
+        for k = 0, 1 do
+            local m, y = month + k, year
+            if m > 12 then m, y = 1, year + 1 end
+            local first = (y * 100 + m) * 10000 + faireMonday(y, m) * 100 + 4
+            try(first, first + 700)
+        end
+    end
+    return from, to
+end
+
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
+local function dayText(stamp)
+    local month = math.floor(stamp / 10000) % 100
+    local names = CALENDAR_FULLDATE_MONTH_NAMES -- the game's own, in its language
+    return ("%d %s %d"):format(math.floor(stamp / 100) % 100, type(names) == "table" and names[month] or MONTHS[month], math.floor(stamp / 1000000))
+end
+
+-- The event an event quest waits for, and why in lines of text; nil while it runs, for any other quest, and when the
+-- game doesn't say what day it is. Asked for thousands of quests in a row, so each event is worked out once a minute.
+local closed, closedAt = {}, nil
+function ns.ForgetEvents() closedAt = nil end
+function ns.QuestEventClosed(q)
+    local key = ns.EVENT_OF and ns.EVENT_OF[q.id]
+    local event = key and ns.EVENTS[key]
+    if not event then return nil end
+    local time = GetTime()
+    if not closedAt or time - closedAt > 60 then closed, closedAt = {}, time end
+    local why = closed[key]
+    if why == nil then
+        why = false
+        local now = realmNow()
+        if now then
+            local from, to = eventRun(event, now)
+            if not from or now < from then
+                why = { ns.L["Event quest: only during %s, which isn't running now."]:format(ns.L[event.name]) }
+                why[2] = from and ns.L["Next time: %s to %s."]:format(dayText(from), dayText(to))
+                    or ns.L["No next date for it is known yet."]
+            end
+        end
+        closed[key] = why
+    end
+    if why then return event, why end
+    return nil
+end
+
+-- Returns "done" | "active" | "available" | "locked" | "missed" | "event", and a list of reasons for the last three
+-- (missed: it can't be taken any more, see QuestLostTo; event: its event isn't running, see QuestEventClosed).
 function ns.QuestStatus(q)
     if C_QuestLog.IsQuestFlaggedCompleted(q.id) then
         return "done"
@@ -218,6 +339,12 @@ function ns.QuestStatus(q)
             reasons[#reasons + 1] = ns.L["Requires one of: "] .. table.concat(names, " / ")
         end
     end
+    local event, why = ns.QuestEventClosed(q)
+    if event then
+        local all = { unpack(why) }
+        for _, r in ipairs(reasons) do all[#all + 1] = r end
+        return "event", all
+    end
     if #reasons > 0 then
         return "locked", reasons
     end
@@ -231,7 +358,7 @@ function ns.IsQuestAvailable(q)
     if C_QuestLog.IsOnQuest(q.id) then return true end
     if ns.IsQuestDone(q.id) then return false end
     if q.minLevel and UnitLevel("player") < q.minLevel then return false end
-    if ns.QuestLostTo(q) then return false end
+    if ns.QuestLostTo(q) or ns.QuestEventClosed(q) then return false end
     for _, reqId in ipairs(q.requires or {}) do
         if not ns.IsQuestDone(reqId) then return false end
     end
@@ -294,6 +421,23 @@ local function hasBit(mask, id)
     return math.floor(mask / 2 ^ (id - 1)) % 2 == 1
 end
 
+-- Whether two masks have a race or class in common; no mask is everyone.
+function ns.MasksMeet(a, b)
+    if not a or not b then return true end
+    for id = 1, 32 do
+        if hasBit(a, id) and hasBit(b, id) then return true end
+    end
+    return false
+end
+
+-- The classes a quest is for, as a mask, or nil for all: its own, or those of the class entry it sits in.
+local CLASS_MASK = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128,
+    WARLOCK = 256, DRUID = 1024 }
+function ns.QuestClassMask(q)
+    local home = q.entryId and ns.entries and ns.entries[q.entryId]
+    return q.classes or (home and home.classFile and CLASS_MASK[home.classFile]) or nil
+end
+
 -- race ids: human, dwarf, night elf, gnome, draenei
 local ALLIANCE_RACE_BITS = { [1] = true, [3] = true, [4] = true, [7] = true, [11] = true }
 
@@ -322,7 +466,7 @@ ns.FACTION_ONLY = { Horde = "Horde only", Alliance = "Alliance only" }
 
 -- (1.5.42) Whether a quest done in an instance is also picked up inside it: its giver stands in the instance (the
 -- start's area is the instance's own), or the start has no place outside (an item or object found inside). The
--- tooltip and the details then say "Starts inside the instance" instead of where to pick it up.
+-- tooltip then names the instance as the place where it starts, and the details say so too.
 local NEW_INSTANCE_AREA = { hot = 16919, rol = 153, exw = 16732, dal = 16544, dc = 16550, kds = 16842, alc = 16620,
     bmh = 16554, sht = 16667 }
 function ns.QuestStartsInside(q)
@@ -338,7 +482,9 @@ local entryByArea
 function ns.InstanceOfArea(area)
     if not area then return nil end
     if not entryByArea then
-        entryByArea = { [1585] = "brd" } -- Blackrock Depths has two ids
+        -- Blackrock Depths has two ids, Dire Maul one per part; the last three entries have no nameArea
+        entryByArea = { [1585] = "brd", [10022] = "dm", [10023] = "dm", [10024] = "dm", [10025] = "dm", [10026] = "dm",
+            [10027] = "dm", [1477] = "st", [1583] = "lbrs", [3428] = "aq40" }
         for id, a in pairs(NEW_INSTANCE_AREA) do entryByArea[a] = id end
         for id, e in pairs(ns.entries or {}) do if e.nameArea then entryByArea[e.nameArea] = id end end
     end
@@ -355,6 +501,92 @@ function ns.QuestInstances(q)
     return out
 end
 
+-- (1.5.66) One color per kind of information, the same in the tooltip and the details: people and quests white, places
+-- blue. The words around them keep the color of their line (green: where it starts, yellow: its dungeon, red: missing).
+ns.INFO_COLOR = { name = "|cffffffff", place = "|cff66ccff" }
+function ns.Paint(kind, text) return ns.INFO_COLOR[kind] .. text .. "|r" end
+-- The lines that name other quests (reasons and warnings), with those names in white. `base` is the color code of a line
+-- that has no color of its own (the details); without it the words keep the color the line is drawn in (a tooltip line).
+local NAMES_QUESTS = { "Requires: ", "Requires one of: ", "No longer available: you took %s",
+    "Only one can be done: taking it makes %s unavailable.", "Take it before %s, or it can't be taken any more." }
+function ns.PaintQuests(text, base)
+    local open, close = base or "", base and "|r" or ""
+    for _, key in ipairs(NAMES_QUESTS) do
+        local line = ns.L[key]
+        local at = line:find("%s", 1, true)
+        local before, after = at and line:sub(1, at - 1) or line, at and line:sub(at + 2) or ""
+        if #text > #before + #after and text:sub(1, #before) == before and text:sub(#text - #after + 1) == after then
+            return open .. before .. close .. ns.Paint("name", text:sub(#before + 1, #text - #after))
+                .. (after ~= "" and (open .. after .. close) or "")
+        end
+    end
+    return open .. text .. close
+end
+
+-- (1.5.65) Where a quest is done, seen from its dungeon or raid. Returns a kind and the dungeon's entries, or nil:
+--   inside: in the instance            part: some of it is        both: inside, or in front of the entrance
+--   near: in front of the entrance     from: only starts inside   ending: only handed in inside
+--   outside: a quest of the dungeon's list with nothing to do inside
+--   world: the game calls it a dungeon or raid quest, but it is done in the open world (no entries)
+-- ns.QUEST_PLACE (Data/Forever/Overrides.lua) has the ones that were looked up; the rest follows from the quest's data.
+local INSTANCES = { dungeons = true, raids = true }
+local function listedInstance(q)
+    local e = ns.entries and ns.entries[q.entryId]
+    if e and INSTANCES[e.category] then return e end
+    for _, d in ipairs(ns.entryList or {}) do
+        if INSTANCES[d.category] then
+            for _, other in ipairs(d.quests or {}) do if other.id == q.id then return d end end
+        end
+    end
+end
+
+function ns.QuestPlace(q)
+    if not q then return nil end
+    local known = ns.QUEST_PLACE and ns.QUEST_PLACE[q.id]
+    if known then
+        if known[1] == "none" then return nil end
+        if known[1] == "world" then return "world", {} end
+        local e = ns.entries[known[2]]
+        if e then return known[1], { e } end
+    end
+    if q.dungeon then return "inside", { ns.entries[q.dungeon] } end
+    local inside = ns.QuestInstances(q)
+    if #inside > 0 then
+        for _, s in ipairs(q.steps) do
+            if s.area and not ns.InstanceOfArea(s.area) then return "part", inside end
+        end
+        return "inside", inside
+    end
+    local e = listedInstance(q)
+    if e then return "outside", { e } end
+end
+
+local PLACE_TEXT = {
+    inside = "Done inside the instance: %s",
+    part = "Partly done inside the instance: %s",
+    both = "Done inside or just outside the instance: %s",
+    near = "Done just outside the instance, before the entrance: %s",
+    from = "Starts inside the instance, the rest is outside: %s",
+    ending = "Handed in inside the instance: %s",
+    outside = "Done outside the instance: %s",
+    world = "Done in the open world, not in a dungeon or raid",
+}
+-- That as one line, and the kind; nil when nothing is known. With `base` ("" or a color code for the words) the
+-- dungeon's name gets the color of a place.
+function ns.QuestPlaceText(q, base)
+    local kind, list = ns.QuestPlace(q)
+    if not kind then return nil end
+    local names = {}
+    for _, e in ipairs(list) do names[#names + 1] = ns.EntryName(e) end
+    local text = ns.L[PLACE_TEXT[kind]]
+    local open, close = base or "", base and base ~= "" and "|r" or ""
+    if kind ~= "world" then
+        local where = #names > 0 and table.concat(names, ", ") or "?"
+        text = text:format(base and (close .. ns.Paint("place", where) .. open) or where)
+    end
+    return open .. text .. close, kind
+end
+
 -- The game's own label in the quest log: "dungeon", "raid" or nil. Newer clients answer with a table.
 local INSTANCE_TAG = { [81] = "dungeon", [62] = "raid", [88] = "raid", [89] = "raid" }
 function ns.QuestInstanceTag(id)
@@ -366,18 +598,63 @@ function ns.QuestInstanceTag(id)
     return INSTANCE_TAG[tag]
 end
 
--- Where to pick a quest up, as one line: "giver, zone" (either part may be missing); nil when the data has no start.
-function ns.QuestPickupText(q)
-    local st = q and q.start
-    if not st then return nil end
-    local zone
-    if st.area and C_Map and C_Map.GetAreaInfo then
-        local ok, name = pcall(C_Map.GetAreaInfo, st.area)
-        if ok and type(name) == "string" and name ~= "" then zone = name end
+local function areaName(area)
+    if not (area and C_Map and C_Map.GetAreaInfo) then return nil end
+    local ok, name = pcall(C_Map.GetAreaInfo, area)
+    if ok and type(name) == "string" and name ~= "" then return name end
+end
+
+-- (1.5.60) The place inside its zone where a quest starts (Nijel's Point), as an area id; nil when it has none.
+-- ns.START_PLACES (Data/Forever/Generated/Spots.lua) has the spots per place, opened up per zone at its first use.
+local placeAt = {}
+local function startPlace(st)
+    if not (st.area and st.x and st.y and ns.START_PLACES) then return nil end
+    local spots = placeAt[st.area]
+    if not spots then
+        spots = {}
+        for place, list in pairs(ns.START_PLACES[st.area] or {}) do
+            for spot in list:gmatch("%S+") do spots[spot] = place end
+        end
+        placeAt[st.area] = spots
     end
+    return spots[("%.1f:%.1f"):format(st.x, st.y)]
+end
+
+-- For the quests whose own data has no start: what the quest markers know from Questie, "giver, zone". An item that
+-- drops in several zones is named without one.
+local function startFromMarkers(id, paint)
+    if type(EW.QuestLocation) ~= "function" then return nil end
+    local ok, s, map = pcall(EW.QuestLocation, id)
+    if ok and type(s) == "table" and s.name then
+        if s.kind == "drop" and next(s.spawns, (next(s.spawns))) ~= nil then map = nil end
+        local found, info = pcall(C_Map.GetMapInfo, map or 0)
+        local zone = map and found and type(info) == "table" and info.name or nil
+        return zone and (paint("name", s.name) .. ", " .. paint("place", zone)) or paint("name", s.name)
+    end
+    local item = EW.itemStart and EW.itemStart[id] -- an item without a known source (a gift voucher)
+    if item and C_Item and C_Item.GetItemNameByID then
+        local found, name = pcall(C_Item.GetItemNameByID, item)
+        if found and type(name) == "string" and name ~= "" then return paint("name", name) end
+    end
+end
+
+-- Where a quest starts, as one line: "giver, place, zone", as far as they are known; a quest that starts inside a
+-- dungeon has the dungeon as its place. nil when the data knows nothing. colored: the giver and the places in their colors.
+local function plain(_, text) return text end
+function ns.QuestStartText(q, colored)
+    local paint = colored and ns.Paint or plain
+    local st = q and q.start
+    if not st then return q and (q.giver and paint("name", q.giver) or startFromMarkers(q.id, paint)) or nil end
     local who = st.npc or st.object or q.giver
-    if who and zone then return who .. ", " .. zone end
-    return who or zone
+    local parts = { who and paint("name", who) }
+    if ns.QuestStartsInside(q) then
+        parts[#parts + 1] = paint("place", ns.EntryName(ns.entries[q.dungeon]))
+    else
+        local place, zone = areaName(startPlace(st)), areaName(st.area)
+        if place and place ~= zone then parts[#parts + 1] = paint("place", place) end
+        if zone then parts[#parts + 1] = paint("place", zone) end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or nil
 end
 
 -- The character being played, as the visibility rules see it: class, race and faction. The class and race are read
@@ -416,6 +693,17 @@ local function visibleFor(q, category, who, otherFaction)
         end
     end
     return true
+end
+
+-- Whether the played character is one of the eight classic races (ids 1 to 8), so not a Skyborne.
+function ns.PlayerIsOldRace()
+    local id = ns.PlayerProfile().raceId
+    return type(id) == "number" and id >= 1 and id <= 8
+end
+
+-- Whether the played character itself can take the quest, by faction, race and class: no filters, no alts.
+function ns.QuestForPlayer(q)
+    return visibleFor(q, nil, ns.PlayerProfile(), false)
 end
 
 -- What the character sees. Quests of another class, race or faction are hidden, unless that class or

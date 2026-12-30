@@ -883,6 +883,97 @@ do
     NPC_GUID = nil
 end
 
+section("(1.5.61) item quests: one icon in the middle, dots on the other drop spots")
+do
+    local dns = boot({ level = 25, map = 10 })
+    local icons, dots = dns.ClustersFor(10, 1.3, 1.9), dns.DotsFor(10)
+    local function count(list, s)
+        local n, first = 0, nil
+        for _, cl in ipairs(list) do for _, st in ipairs(cl.starters) do if st == s then n = n + 1; first = first or cl end end end
+        return n, first
+    end
+    local seen = 0
+    for _, s in ipairs(dns.mapIndex[10]) do
+        if s.kind == "drop" and s.state then
+            seen = seen + 1
+            local n, icon = count(icons, s)
+            check(n == 1, s.name .. " has one icon: " .. n)
+            local real, uncovered = false, 0
+            for _, p in ipairs(s.spawns[10]) do
+                if icon and math.abs(p[1] - icon.x) < 1.3 and math.abs(p[2] - icon.y) < 1.9 then real = true end
+                local function apart(q) return math.sqrt((p[1] - q.x) ^ 2 + ((p[2] - q.y) / 1.5) ^ 2) end
+                local ok = icon and apart(icon) < 6
+                for _, i in ipairs(icons) do if i.state == "drop" and apart(i) < 3 then ok = true end end
+                for _, d in ipairs(dots) do
+                    if apart(d) < 6 then
+                        for _, st in ipairs(d.starters) do if st == s then ok = true end end
+                    end
+                end
+                if not ok then uncovered = uncovered + 1 end
+            end
+            check(real, s.name .. ": the icon is on a real drop spot")
+            check(uncovered == 0, s.name .. ": every drop spot has a dot or the icon near, missing " .. uncovered)
+            check(icon and icon.state ~= "available", s.name .. ": the icon isn't lost under a quest giver's")
+        end
+    end
+    check(seen >= 4, "Duskwood has item quests: " .. seen)
+    -- (1.5.64) few dots, spread evenly: none close to another
+    local spots, closest = 0, 999
+    for _, s in ipairs(dns.mapIndex[10]) do if s.kind == "drop" and s.state then spots = spots + #s.spawns[10] end end
+    for i, a in ipairs(dots) do for j = 1, i - 1 do
+        local b = dots[j]
+        closest = math.min(closest, math.sqrt((a.x - b.x) ^ 2 + ((a.y - b.y) / 1.5) ^ 2))
+    end end
+    check(closest >= 6, "no two dots close together: " .. closest)
+    check(#dots > 10 and #dots < 60 and spots > 500, ("a few dots for many spots: %d for %d"):format(#dots, spots))
+    for _, d in ipairs(dots) do for _, st in ipairs(d.starters) do check(st.kind == "drop", "only item quests have dots") end end
+    -- the middle, and beside a quest giver standing on it
+    local line = { { 10, 50 }, { 50, 50 }, { 60, 50 }, { 90, 50 } }
+    check(dns.CentralSpot(line)[1] == 50, "the spot closest to the middle")
+    check(dns.CentralSpot(line, { { x = 50, y = 50 } })[1] == 60, "the next one when a quest giver stands there")
+    check(dns.CentralSpot({ { 5, 5 } }, { { x = 5, y = 5 } })[1] == 5, "the only spot stays")
+    -- drawn: small frames with a tooltip and clicks; a frame used again as an icon is whole again
+    WorldMapFrame._mapID = 10; WorldMapFrame:Hide(); WorldMapFrame:Show(); ADVANCE(0.5)
+    local dot, bag
+    for _, f in ipairs(dns.WorldMarkers()) do
+        if f.qrDot then dot = dot or f elseif f.cluster.state == "drop" then bag = bag or f end
+    end
+    if check(dot and bag, "dots and an icon are on the map") then
+        check(dot:GetWidth() == 8 and dot.tex:GetTexture():find("dot.tga", 1, true) and bag:GetWidth() == 20 and not dot.badge:IsShown() and bag.badge:IsShown(), "small dots, the icon with its bag")
+        GameTooltip._lines = {}
+        dns.ShowTooltip(dot)
+        local t = table.concat(GameTooltip._lines, "\n")
+        check(t:find("Starts from an item", 1, true) and t:find("drops here", 1, true), "a dot's tooltip names the quest and its item: " .. t)
+        LAST_WP = nil
+        dns.PinClicked(dot)
+        check(LAST_WP and math.abs(LAST_WP.x * 100 - dot.x) < 0.01, "a click on a dot sets the waypoint there")
+    end
+    -- (1.5.62) a dot never ends up on an icon: maps drawn again and again, frames used again
+    local function whole(where)
+        local n = 0
+        for _, f in ipairs(dns.WorldMarkers()) do
+            local l, t, _, b, r = f.tex:GetTexCoord()
+            if not f.qrDot and not (l == 0 and t == 0 and b == 1 and r == 1) then n = n + 1 end
+            if (f.qrDot or false) ~= (f.cluster.dot or false) then n = n + 1 end
+        end
+        check(n == 0, where .. ": every icon is whole, every dot a dot; wrong: " .. n)
+    end
+    for _, m in ipairs({ 10, 12, 10, 40, 10, 12 }) do
+        WorldMapFrame._mapID = m; WorldMapFrame:Hide(); WorldMapFrame:Show(); ADVANCE(0.5)
+        dns.RedrawAll()
+        whole("map " .. m)
+    end
+    -- the selected dot's glow, then the glow on an icon
+    local first, icon2
+    WorldMapFrame._mapID = 10; WorldMapFrame:Hide(); WorldMapFrame:Show(); ADVANCE(0.5)
+    for _, f in ipairs(dns.WorldMarkers()) do if f.qrDot then first = first or f else icon2 = icon2 or f end end
+    icon2.badge:SetTexCoord(0.3, 0.7, 0.3, 0.7)      -- (another addon's cropped icon was highlighted before)
+    dns.CopyArt(icon2.badge, icon2.tex)
+    check((icon2.badge:GetTexCoord()) == 0, "a highlight used for a cropped icon shows a whole icon next")
+    dns.RedrawAll()
+    noErrors("dots")
+end
+
 section("(1.5.51) OpenMap's dungeon maps get the boss places OpenMap has none for")
 do
     -- OpenMap's settings: Hamhock placed by the player, and an own place in a dungeon Emberwake doesn't know

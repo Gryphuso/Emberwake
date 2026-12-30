@@ -52,6 +52,22 @@ check(Emberwake_VERSION and Emberwake_VERSION == EW.VERSION, "one version for th
 local toc = io.open(ROOT .. "/Emberwake.toc"):read("*a")
 check(toc:find("## Version: " .. Emberwake_VERSION:gsub("%.", "%%."), 1) ~= nil, "Emberwake.toc and Main.lua have the same version")
 
+section("(1.5.60) a chain quest without a start of its own gets it from the quest markers")
+do
+    local without, filled, shown = 0, 0, {}
+    for _, e in ipairs(EW.Chains.entryList) do
+        for _, q in ipairs(e.quests) do
+            if not q.start and not q.giver then
+                without = without + 1
+                local text = EW.Chains.QuestStartText(q)
+                if text then filled = filled + 1 if #shown < 6 then shown[#shown + 1] = q.name .. ": " .. text end end
+            end
+        end
+    end
+    print(("  %d without, %d of them filled in (%s)"):format(without, filled, table.concat(shown, " | ")))
+    check(filled > 0, "some are filled in")
+end
+
 section("(1.5.38) the quest chains no longer open with the quest log; a key and a tracker button open them")
 check(EmberwakeChainsCharDB.openWithQuestLog == nil and EmberwakeChainsDB.shared.openWithQuestLog == nil, "opening together with the quest log (L) is switched off once")
 EmberwakeChainsCharDB.openWithQuestLog = true

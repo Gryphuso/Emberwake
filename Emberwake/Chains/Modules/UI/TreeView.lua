@@ -51,6 +51,7 @@ local LOOKS = {
     done = { edge = { 0.42, 0.58, 0.40 }, strip = { 0.30, 0.80, 0.30 }, bottom = { 0.04, 0.07, 0.04 }, top = { 0.13, 0.20, 0.12 }, title = { 0.78, 0.92, 0.76 }, icon = "done" },
     locked = { edge = { 0.40, 0.40, 0.40 }, strip = { 0.40, 0.40, 0.40 }, bottom = { 0.05, 0.05, 0.05 }, top = { 0.15, 0.15, 0.15 }, title = { 0.70, 0.70, 0.70 }, icon = "locked" },
     missed = { edge = { 0.60, 0.20, 0.18 }, strip = { 0.85, 0.18, 0.15 }, bottom = { 0.07, 0.02, 0.02 }, top = { 0.22, 0.07, 0.06 }, title = { 0.75, 0.60, 0.60 }, icon = "missed" },
+    event = { edge = { 0.34, 0.34, 0.34 }, strip = { 0.30, 0.30, 0.30 }, bottom = { 0.06, 0.06, 0.06 }, top = { 0.20, 0.20, 0.20 }, title = { 0.58, 0.58, 0.58 }, icon = "event" }, -- (1.5.59) its event isn't running
 }
 local PICKED_EDGE = { 1.00, 0.82, 0.00 }
 ns.TREE_LOOKS = LOOKS -- the legend under the tree (MainWindow.lua) uses the same colours and icons
@@ -63,6 +64,7 @@ local ICONS = {
     done = { file = "Interface\\RaidFrame\\ReadyCheck-Ready" },
     locked = { file = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK" },
     missed = { file = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
+    event = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon", grey = true },
 }
 function ns.SetTreeIcon(tex, kind)
     local i = ICONS[kind] or ICONS.available
@@ -110,31 +112,36 @@ local function showNodeTooltip(btn)
     if btn.readyToTurnIn then GameTooltip:AddLine(ns.L["Ready to turn in"], 0.35, 1, 0.35) end
     if ns.QuestSetAside(q.id) then GameTooltip:AddLine(ns.L["Ignored: left out of the progress"], 0.62, 0.62, 0.62) end
     if q.repeatable then GameTooltip:AddLine(ns.L["Repeatable"], REPEATABLE_COLOR[1], REPEATABLE_COLOR[2], REPEATABLE_COLOR[3]) end
-    for _, w in ipairs(ns.QuestWarnings(q)) do GameTooltip:AddLine(w, 1, 0.55, 0.1, true) end
+    for _, w in ipairs(ns.QuestWarnings(q)) do GameTooltip:AddLine(ns.PaintQuests(w), 1, 0.55, 0.1, true) end
     if q.level then
-        GameTooltip:AddLine(ns.L["Level %d%s"]:format(q.level, q.minLevel and ns.L[" (min %d)"]:format(q.minLevel) or ""), 0.8, 0.8, 0.8)
+        -- (1.5.66) the level in its difficulty's color; the lowest level white, or red when the character is below it
+        local least = ""
+        if q.minLevel then
+            local code = UnitLevel("player") >= q.minLevel and ns.INFO_COLOR.name or "|cffff4d4d"
+            least = ns.L[" (min %d)"]:gsub("%%d", "%%s"):format(code .. q.minLevel .. "|r")
+        end
+        GameTooltip:AddLine(ns.L["Level %d%s"]:gsub("%%d", "%%s"):format(ns.QuestLevelColor(q.level) .. q.level .. "|r", least), 0.8, 0.8, 0.8)
     end
-    if q.giver and not q.dungeon then -- (1.5.42) a dungeon quest says it in orange below
-        GameTooltip:AddLine(ns.L["Starts at: "] .. q.giver, 0.8, 0.8, 0.8)
+    -- (1.5.60) every quest says who starts it and where: green, and gray once it is done
+    -- (1.5.66) with the giver and the places in their own colors, until it is done
+    local starts = ns.QuestStartText(q, status ~= "done")
+    if starts then
+        local r, g, b = 0.35, 1, 0.35
+        if status == "done" then r, g, b = 0.8, 0.8, 0.8 end
+        GameTooltip:AddLine(ns.L["Starts at: "] .. starts, r, g, b, true)
     end
     if btn.elite then
         GameTooltip:AddLine(ns.L["Elite: recommended with a group"], 1, 0.4, 0.4)
     end
-    if q.dungeon then
-        local e = ns.entries[q.dungeon]
-        local name = e and ns.EntryName(e) or "?"
-        -- (1.5.42) the orange lines say where the quest is picked up: inside the instance, or the giver and zone outside
-        if ns.QuestStartsInside(q) then
-            local who = q.start and (q.start.npc or q.start.object) or q.giver
-            GameTooltip:AddLine(ns.L["Starts inside the instance: %s"]:format(name) .. (who and (" (" .. who .. ")") or ""), 1, 0.82, 0.2, true)
-        else
-            local pick = ns.QuestPickupText(q)
-            if pick then GameTooltip:AddLine(ns.L["Pick up: %s"]:format(pick), 1, 0.82, 0.2, true) end
-            GameTooltip:AddLine(ns.L["Done inside the instance: %s"]:format(name), 1, 0.82, 0.2)
-        end
+    -- (1.5.65) inside, partly inside or outside its dungeon; gray when there is nothing to do inside
+    local place, kind = ns.QuestPlaceText(q, "")
+    if place then
+        local r, g, b = 1, 0.82, 0.2
+        if kind == "outside" or kind == "world" then r, g, b = 0.8, 0.8, 0.8 end
+        GameTooltip:AddLine(place, r, g, b, true)
     end
     for _, r in ipairs(reasons or {}) do
-        GameTooltip:AddLine(r, 1, 0.3, 0.3)
+        GameTooltip:AddLine(ns.PaintQuests(r), 1, 0.3, 0.3)
     end
     if q.note then
         GameTooltip:AddLine(q.note, 1, 0.82, 0, true)
@@ -179,6 +186,9 @@ local function nodeSubtitle(q, status, ready)
             return ns.L["Level %d required"]:format(q.minLevel), { T.rgba("danger") }
         end
         return ns.STATUS_LABELS.locked, { T.rgba("danger") }
+    elseif status == "event" then
+        local event = ns.QuestEventClosed(q)
+        return event and ns.L["%s: not now"]:format(ns.L[event.name]) or ns.STATUS_LABELS.event, { T.rgba("muted") }
     elseif status == "missed" then
         return ns.STATUS_LABELS[status], { T.rgba("danger") }
     elseif ready then
@@ -629,7 +639,7 @@ function Instance:Render(quests, filterFn, selected)
         self:fitNodeText(b)
         if ns.QuestSetAside(n.quest.id) then
             b.text:SetTextColor(T.rgba("muted"))
-        elseif n.quest.repeatable and status ~= "done" and status ~= "locked" and status ~= "missed" then
+        elseif n.quest.repeatable and status ~= "done" and status ~= "locked" and status ~= "missed" and status ~= "event" then
             b.text:SetTextColor(REPEATABLE_COLOR[1], REPEATABLE_COLOR[2], REPEATABLE_COLOR[3])
         else
             local c = b.look.title

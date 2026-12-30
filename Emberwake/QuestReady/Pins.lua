@@ -62,6 +62,7 @@ end
 
 local function setArt(tex, name, size)
     if useNative(name) then
+        tex:SetTexCoord(0, 1, 0, 1)      -- (the game keeps an earlier crop through SetAtlas)
         tex:SetAtlas(ATLAS[name], false)
     else
         tex:SetTexture(file(name, size))
@@ -157,6 +158,22 @@ function ns.ApplyLook(f, state, size, qtype)
     end
 end
 
+-- Dresses a marker frame as a small dot: one of the other places where an item that starts a quest
+-- drops. A little gold stud with a soft shadow (drawn by tools/art/dot.py); the shadow takes a third of it.
+function ns.ApplyDotLook(f, state, size, qtype)
+    local look = LOOK[state] or LOOK.drop
+    f:SetSize(size, size)
+    f.tex:SetTexture(MEDIA .. "dot.tga")
+    local r, g, b
+    if not look.grey and qtype and ns.db.typeColors then r, g, b = ns.TypeColor(qtype) end
+    f.tex:SetDesaturated((look.grey or r) and true or false)
+    if look.grey then f.tex:SetVertexColor(0.82, 0.82, 0.88)
+    elseif r then f.tex:SetVertexColor(r, g, b)
+    else f.tex:SetVertexColor(1, 1, 1) end
+    setRim(f, look.base, size, false)
+    f.badge:Hide()
+end
+
 -- The same marker as text, for tooltips and menus
 function ns.IconTag(state, size)
     size = size or 14
@@ -182,12 +199,15 @@ end
 ---------------------------------------------------------------------------
 -- Frame pool
 ---------------------------------------------------------------------------
-local pool, usedWorld, usedMini = {}, {}, {}
+-- (dots have frames of their own: with a wider reach for the mouse, and nothing of theirs can end up on an icon)
+local pool, dotPool, usedWorld, usedMini = {}, {}, {}, {}
 
-local function acquire()
-    local f = table.remove(pool)
+local function acquire(dot)
+    local f = table.remove(dot and dotPool or pool)
     if not f then
         f = ns.NewMarkerFrame(UIParent, "Button")
+        f.qrDot = dot
+        if dot and f.SetHitRectInsets then f:SetHitRectInsets(-2, -2, -2, -2) end   -- (small to see, easier to point at)
         f.questReady = true
         f:RegisterForClicks("LeftButtonUp")
         f:SetScript("OnEnter", ns.Protect("tooltip", function(self) ns.ShowTooltip(self) end))
@@ -207,23 +227,69 @@ local function release(list)
             if f.SetFixedFrameLevel then pcall(f.SetFixedFrameLevel, f, false) end
         end
         f.cluster, f.starter = nil, nil
-        pool[#pool + 1] = f
+        local to = f.qrDot and dotPool or pool
+        to[#to + 1] = f
         list[i] = nil
     end
 end
 
--- Markers of one map, merged where they would sit on top of each other.
--- Returns clusters, least important first (so the important ones are drawn on top).
-function ns.ClustersFor(mapId, tolX, tolY)
-    local points = {}
-    for _, s in ipairs(ns.mapIndex[mapId] or {}) do
-        if s.state and s.spawns[mapId] then
-            for _, p in ipairs(s.spawns[mapId]) do
-                points[#points + 1] = { s = s, x = p[1], y = p[2] }
+-- An item that starts a quest drops all over the place: it gets one icon per map, on the drop spot
+-- closest to the middle of them all, and small dots on the others (ns.DotsFor).
+-- `taken`: spots of quest givers. The icon goes to the next most central spot rather than on top of
+-- one of those, where it would no longer look like an item drop.
+local ICON_X, ICON_Y = 1.3, 1.9        -- (map %) closer than this, two icons cover each other
+function ns.CentralSpot(spots, taken)
+    local n, mx, my = #spots, 0, 0
+    if n == 0 then return nil end
+    for _, p in ipairs(spots) do mx, my = mx + p[1] / n, my + p[2] / n end
+    local best, bestD, free, freeD
+    for _, p in ipairs(spots) do
+        local dx, dy = (p[1] - mx) * 1.5, p[2] - my     -- (a zone's map is half as wide again as it is high)
+        local d = dx * dx + dy * dy
+        if not bestD or d < bestD then best, bestD = p, d end
+        if not freeD or d < freeD then
+            local ok = true
+            for _, t in ipairs(taken or {}) do
+                if math.abs(t.x - p[1]) < ICON_X and math.abs(t.y - p[2]) < ICON_Y then ok = false break end
             end
+            if ok then free, freeD = p, d end
         end
     end
-    local function weight(s) return (s.faded and 0 or 10) + (ns.RANK[s.state] or 0) end
+    return free or best
+end
+
+-- The spot of each drop starter's icon on a map: { [starter] = spot }, and the quest givers' points
+local function iconSpots(mapId)
+    local givers, center = {}, {}
+    for _, s in ipairs(ns.mapIndex[mapId] or {}) do
+        if s.state and s.kind ~= "drop" then
+            for _, p in ipairs(s.spawns[mapId] or {}) do givers[#givers + 1] = { s = s, x = p[1], y = p[2] } end
+        end
+    end
+    -- (items that start the same quest share one icon)
+    local groups, groupOf = {}, {}
+    for _, s in ipairs(ns.mapIndex[mapId] or {}) do
+        if s.state and s.kind == "drop" and s.spawns[mapId] then
+            local g
+            for _, q in ipairs(s.quests) do g = g or groupOf[q] end
+            if not g then g = { starters = {}, spots = {} }; groups[#groups + 1] = g end
+            for _, q in ipairs(s.quests) do groupOf[q] = groupOf[q] or g end
+            g.starters[#g.starters + 1] = s
+            for _, p in ipairs(s.spawns[mapId]) do g.spots[#g.spots + 1] = p end
+        end
+    end
+    for _, g in ipairs(groups) do
+        local at = ns.CentralSpot(g.spots, givers)
+        for _, s in ipairs(g.starters) do center[s] = at end
+    end
+    return center, givers
+end
+
+local function weight(s) return (s.faded and 0 or 10) + (ns.RANK[s.state] or 0) end
+
+-- Markers of one map, merged where they would sit on top of each other.
+-- Returns clusters, least important first (so the important ones are drawn on top).
+local function merge(points, tolX, tolY)
     table.sort(points, function(a, b)
         local wa, wb = weight(a.s), weight(b.s)
         if wa ~= wb then return wa > wb end
@@ -254,6 +320,65 @@ function ns.ClustersFor(mapId, tolX, tolY)
     return out
 end
 
+function ns.ClustersFor(mapId, tolX, tolY)
+    local center, points = iconSpots(mapId)
+    for s, p in pairs(center) do points[#points + 1] = { s = s, x = p[1], y = p[2] } end
+    return merge(points, tolX, tolY)
+end
+
+-- The dots of one map: where else the items that start quests drop. Not every spot, which made a
+-- cloud: a few, spread evenly. Each next dot is the drop spot farthest from its quest's icon and
+-- from the dots there are, until every spot has one of those within `gap` (% of the map's width).
+-- So no two dots are closer than `gap`, and no place is left out. Quests that share a place share the dot.
+local DOT_GAP = 6
+local function apart(x1, y1, x2, y2)
+    local dx, dy = x1 - x2, (y1 - y2) / 1.5          -- (a map is half as wide again as it is high)
+    return math.sqrt(dx * dx + dy * dy)
+end
+function ns.DotsFor(mapId, gap)
+    gap = gap or DOT_GAP
+    local center = iconSpots(mapId)
+    local points = {}
+    for s, at in pairs(center) do
+        for _, p in ipairs(s.spawns[mapId]) do
+            local d = apart(p[1], p[2], at[1], at[2])
+            for _, other in pairs(center) do         -- (nor a dot under another item quest's icon)
+                if apart(p[1], p[2], other[1], other[2]) < 3 then d = 0 break end
+            end
+            points[#points + 1] = { s = s, x = p[1], y = p[2], d = d }
+        end
+    end
+    table.sort(points, function(a, b)
+        if a.x ~= b.x then return a.x < b.x end
+        if a.y ~= b.y then return a.y < b.y end
+        return a.s.key < b.s.key
+    end)
+    local dots = {}
+    while true do
+        local far
+        for _, p in ipairs(points) do if p.d >= gap and (not far or p.d > far.d) then far = p end end
+        if not far then break end
+        local dot, has = { x = far.x, y = far.y, starters = {}, dot = true }, {}
+        for _, p in ipairs(points) do
+            local d = apart(p.x, p.y, far.x, far.y)
+            if d < gap and not has[p.s] then has[p.s] = true; dot.starters[#dot.starters + 1] = p.s end
+            if d < p.d then p.d = d end
+        end
+        table.sort(dot.starters, function(a, b)
+            local wa, wb = weight(a), weight(b)
+            if wa ~= wb then return wa > wb end
+            return a.key < b.key
+        end)
+        local first = dot.starters[1]
+        dot.state, dot.faded, dot.qtype = first.state, first.faded, first.qtype
+        for _, s in ipairs(dot.starters) do
+            if s.state == first.state and s.qtype ~= first.qtype then dot.qtype = nil end
+        end
+        dots[#dots + 1] = dot
+    end
+    return dots
+end
+
 -- (2.80) The game's own quest icons on a map (quests in your log: where to go, where to hand in),
 -- in percent. Ours goes next to one at the same spot instead of half under it.
 function ns.GameQuestSpots(mapId)
@@ -282,7 +407,11 @@ end
 
 local function dress(f, cluster, mapId, size)
     f.cluster, f.starter, f.uiMap, f.x, f.y = cluster, cluster.starters[1], mapId, cluster.x, cluster.y
-    ns.ApplyLook(f, cluster.state, size, cluster.qtype)
+    if cluster.dot then
+        ns.ApplyDotLook(f, cluster.state, math.max(6, math.floor(size * 0.4 + 0.5)), cluster.qtype)
+    else
+        ns.ApplyLook(f, cluster.state, size, cluster.qtype)
+    end
     f.qrAlpha = cluster.faded and 0.45 or 1      -- its own alpha (the OpenMap part below fades it on top of this)
     f:SetAlpha(f.qrAlpha)
     if f.EnableMouse then f:EnableMouse(true) end
@@ -321,14 +450,26 @@ function ns.DrawWorldZone(mapId, flag, ref)
     if worldZones[mapId] then ns.ClearWorldZone(mapId) end
     local z = { ref = ref or REF_WORLD, frames = {} }
     worldZones[mapId] = z
+    -- (the dots first: the icons lie over them)
+    for _, dot in ipairs(ns.DotsFor(mapId)) do
+        local f = acquire(true)
+        dress(f, dot, mapId, ns.db.iconSize)
+        if ns.OnWorldMarkerDressed then ns.OnWorldMarkerDressed(f) end
+        z.frames[#z.frames + 1] = f
+        Pins:AddWorldMapIconMap(z.ref, f, mapId, dot.x / 100, dot.y / 100, flag or HBD_PINS_WORLDMAP_SHOW_CURRENT or 0)
+    end
     local poi = ns.GameQuestSpots(mapId)
-    for _, cluster in ipairs(ns.ClustersFor(mapId, 1.3, 1.9)) do
+    for _, cluster in ipairs(ns.ClustersFor(mapId, ICON_X, ICON_Y)) do
         local f = acquire()
         dress(f, cluster, mapId, ns.db.iconSize)
         if ns.OnWorldMarkerDressed then ns.OnWorldMarkerDressed(f) end
         z.frames[#z.frames + 1] = f
         local x, y = ns.BesideGameQuest(poi, cluster.x, cluster.y, 1.3, 1.9)
         Pins:AddWorldMapIconMap(z.ref, f, mapId, x / 100, y / 100, flag or HBD_PINS_WORLDMAP_SHOW_CURRENT or 0)
+        if f.GetFrameLevel and f.SetFrameLevel then     -- over the dots
+            local ok, lvl = pcall(f.GetFrameLevel, f)
+            if ok and type(lvl) == "number" then pcall(f.SetFrameLevel, f, lvl + 1) end
+        end
     end
     -- (on OpenMap's map: Leatrix Maps' points of the zone too, OpenMap part below)
     if ns.DrawLeatrixPoints and flag and flag ~= (HBD_PINS_WORLDMAP_SHOW_CURRENT or 0) then ns.DrawLeatrixPoints(z, mapId, flag) end
@@ -370,6 +511,12 @@ function ns.RedrawMinimap()
     if info and info.parentMapID and info.mapType and info.mapType > 3 then maps[2] = info.parentMapID end
     local size = math.max(12, math.floor(ns.db.iconSize * 0.8))
     for _, m in ipairs(maps) do
+        for _, dot in ipairs(ns.DotsFor(m)) do
+            local f = acquire(true)
+            dress(f, dot, m, size)
+            Pins:AddMinimapIconMap(REF_MINI, f, m, dot.x / 100, dot.y / 100, false, false)
+            usedMini[#usedMini + 1] = f
+        end
         for _, cluster in ipairs(ns.ClustersFor(m, 0.15, 0.2)) do
             local f = acquire()
             dress(f, cluster, m, size)
@@ -607,13 +754,19 @@ function ns.ShowTooltip(frame)
     local cluster, c = frame.cluster, ns.ctx
     if not (cluster and c) then return end
     GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
-    local budget, first = 8, true
+    local budget, first, drops = 8, true, false
     for _, s in ipairs(cluster.starters) do
         local list = ns.ShownQuests(s, c)
         if #list > 0 then
             if not first then GameTooltip:AddLine(" ") end
             first = false
-            GameTooltip:AddLine(s.name, 1, 1, 1)
+            if s.kind == "drop" then
+                local src = ns.dropSources[s.id]
+                drops = drops or #(s.spawns[frame.uiMap] or {}) > 1
+                GameTooltip:AddLine(s.name .. (src and src.sold and " |cffaaaaaa(item, sold here)|r" or " |cffaaaaaa(item, drops here)|r"), 1, 1, 1)
+            else
+                GameTooltip:AddLine(s.name, 1, 1, 1)
+            end
             for i, e in ipairs(list) do
                 if budget <= 0 then
                     GameTooltip:AddLine(("+%d more quests"):format(#list - i + 1), 0.6, 0.6, 0.6)
@@ -625,6 +778,9 @@ function ns.ShowTooltip(frame)
         end
     end
     GameTooltip:AddLine(" ")
+    if drops then
+        GameTooltip:AddLine(cluster.dot and "The quest's icon is in the middle of these dots" or "Small dots: the other places to get the item", 0.6, 0.6, 0.6)
+    end
     GameTooltip:AddLine((cluster.state == "locked" and "Click: waypoint to the next step" or "Click: waypoint here")
         .. (cluster.faded and "  |  Shift-click: show again" or "  |  Shift-click: hide"), 0.5, 0.5, 0.5)
     GameTooltip:Show()
@@ -875,6 +1031,7 @@ do
         if not (f.GetFrameLevel and f.SetFrameLevel) then return end
         local top = IconsTop()
         if not top then return end
+        if not f.qrDot then top = top + 1 end      -- (an icon lies over the dots)
         local ok, lvl = pcall(f.GetFrameLevel, f)
         if ok and type(lvl) == "number" and lvl < top then
             -- (not fixed: 2.65 fixed it, and the report showed markers kept below their own map pin)

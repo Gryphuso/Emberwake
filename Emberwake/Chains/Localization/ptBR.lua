@@ -39,6 +39,13 @@ ns.AddLocale({ "ptBR" }, {
     ["Lead-in to %s: take it before that one, or it can't be taken any more."] = "Introdução a %s: pegue-a antes daquela, ou não poderá mais pegá-la.",
     ["Do %s first: taking this quest makes it unavailable."] = "Faça %s primeiro: pegar esta quest a torna indisponível.",
     ["Only one can be done: taking it makes %s unavailable."] = "Só uma pode ser feita: pegá-la torna %s indisponível.",
+    ["Take it before %s, or it can't be taken any more."] = "Pegue-a antes de %s, ou não poderá mais pegá-la.",
+    ["Event quest: only during %s, which isn't running now."] = "Quest de evento: só durante %s, que não está acontecendo agora.",
+    ["Next time: %s to %s."] = "Próxima vez: de %s a %s.",
+    ["No next date for it is known yet."] = "A próxima data ainda não é conhecida.",
+    ["%s: not now"] = "%s: agora não",
+    ["Not available now"] = "Indisponível no momento",
+    ["Event"] = "Evento",
     ["Hides quests that are grey for your level (trivial)."] = "Oculta as missões cinzas para o seu nível (triviais).",
     ["Hides quests you cannot take yet, because of your level."] =
         "Oculta as missões que você ainda não pode aceitar ou que aparecem em vermelho (muito difíceis) para o seu nível.",

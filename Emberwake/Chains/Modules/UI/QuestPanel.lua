@@ -30,7 +30,8 @@ end
 local function describeLocation(loc, label)
     local zone = loc.area and C_Map.GetAreaInfo(loc.area)
     local where = zone or (loc.x and loc.x > 0 and "?") or L["Inside the instance"]
-    local text = loc.npc and (loc.npc .. " - " .. where) or where
+    where = ns.Paint("place", where)
+    local text = loc.npc and (ns.Paint("name", loc.npc) .. " - " .. where) or where
     return text .. pinLink(loc, loc.npc or label)
 end
 
@@ -81,7 +82,7 @@ local function layoutSteps(y, width)
         end
         local color = step.done and "|cff88bb88" or step.current and "|cffffd100" or "|cffffffff"
         local zone = stepZone(step)
-        local where = zone and ("  |cff999999" .. zone .. "|r") or (step.kind == "obj" and (step.guess or not step.loc)
+        local where = zone and ("  " .. (step.done and "|cff999999" or ns.INFO_COLOR.place) .. zone .. "|r") or (step.kind == "obj" and (step.guess or not step.loc)
             and (" |cff777777(" .. L["no location"] .. ")|r") or "")
         row.text:SetText(color .. step.label .. (step.progress and ("  " .. step.progress) or "") .. "|r" .. where)
         row.text:SetWidth(math.max(1, width - STEP_X))
@@ -118,7 +119,7 @@ local function buildText(q)
     for _, id in ipairs(q.requires or {}) do
         local met = ns.IsQuestDone(id)
         -- not done: "Requires: <quest>" in red, so it is clear why the quest giver doesn't give it yet
-        req[#req + 1] = met and ("|cff33cc33" .. questLink(id) .. "|r") or ("|cffff5555" .. L["Requires: "] .. questLink(id) .. "|r")
+        req[#req + 1] = met and ("|cff33cc33" .. questLink(id) .. "|r") or ("|cffff5555" .. L["Requires: "] .. "|r" .. ns.Paint("name", questLink(id)))
     end
     if q.requiresAny and #q.requiresAny > 0 then
         local names, met = {}, false
@@ -140,28 +141,32 @@ local function buildText(q)
     section(L["Requirements"], requirements)
 
     -- quests lost by doing another first: why this one was, or what to do first so none is
-    local _, lost = ns.QuestStatus(q)
+    local status, lost = ns.QuestStatus(q)
     local careful = ns.QuestLostTo(q) and lost or ns.QuestWarnings(q)
-    if #careful > 0 then section(L["Careful"], "|cffff8c1a" .. table.concat(careful, "\n") .. "|r") end
+    if #careful > 0 then
+        local lines = {}
+        for i, line in ipairs(careful) do lines[i] = ns.PaintQuests(line, "|cffff8c1a") end
+        section(L["Careful"], table.concat(lines, "\n"))
+    end
+
+    -- (1.5.59) an event quest while its event isn't running
+    if status == "event" then
+        local _, why = ns.QuestEventClosed(q)
+        if why then section(L["Event"], "|cffb0b0b0" .. table.concat(why, "\n") .. "|r") end
+    end
 
     local objective = ns.QuestObjective(q)
     if objective then section(L["Objective"], objective) end
     if detail.steps and #detail.steps > 0 then parts[#parts + 1] = T.code("gold") .. L["Steps"] .. "|r" end
     upToSteps = #parts
-    if q.dungeon then
-        local inside = ns.entries[q.dungeon]
-        -- (1.5.42) says whether it is picked up inside too
-        section(L["Instance"], (inside and ns.EntryName(inside) or "?") .. " -- "
-            .. (ns.QuestStartsInside(q) and ("|cffffd133" .. L["starts and is done inside the instance"] .. "|r") or L["done inside the instance"]))
-    else
-        -- (1.5.56) a quest of the open world or a class with objectives in one or more dungeons
-        local names = {}
-        for _, e in ipairs(ns.QuestInstances(q)) do names[#names + 1] = ns.EntryName(e) end
-        if #names > 0 then
-            section(L["Instance"], table.concat(names, ", ") .. " -- " .. L["part of the quest is done inside"])
-        elseif ns.QuestInstanceTag(q.id) then
-            section(L["Instance"], L["The game marks this as a dungeon or raid quest, but which one is not known here."])
-        end
+    -- (1.5.65) the same words as the tooltip (ns.QuestPlace, QuestState.lua)
+    local place, kind = ns.QuestPlaceText(q, "|cffffd133")
+    if kind == "inside" and ns.QuestStartsInside(q) then
+        section(L["Instance"], ns.Paint("place", ns.EntryName(ns.entries[q.dungeon])) .. " -- |cffffd133" .. L["starts and is done inside the instance"] .. "|r")
+    elseif place then
+        section(L["Instance"], place)
+    elseif ns.QuestInstanceTag(q.id) then
+        section(L["Instance"], L["The game marks this as a dungeon or raid quest, but which one is not known here."])
     end
     if q.start then
         section(L["Starts"], describeLocation(q.start, L["Starts"]))

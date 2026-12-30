@@ -293,7 +293,7 @@ step("close", function() frame:Hide() end)
 print("== (1.4.9) the new look: status icons, legend, zoom under the tree, slim scroll bars")
 local T = ns.Theme
 -- every state of a quest has its look and its icon in the tree, and the legend shows them all
-for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed" }) do
+for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed", "event" }) do
     check(ns.TREE_LOOKS[k] and ns.TREE_LOOKS[k].title and ns.TREE_LOOKS[k].strip, "look for " .. k)
     check((ns.TreeIconText(k, 14) or ""):find("|[TA]"), "icon for " .. k)
 end
@@ -533,9 +533,229 @@ end
 print("== (1.5.42) dungeon quests say where they are picked up")
 do
     local outside = ns.FindQuestDef(1486) -- "Deviate Hides": from Nalpak, outside Wailing Caverns
-    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestPickupText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
+    check(outside and not ns.QuestStartsInside(outside) and (ns.QuestStartText(outside) or ""):find("Nalpak", 1, true), "picked up outside: the giver is named")
     local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
     check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
+end
+print("== (1.5.60) every quest's tooltip says who starts it and where")
+do
+    local NAMES = { [405] = "Desolace", [608] = "Nijel's Point" }
+    local areaInfo = C_Map.GetAreaInfo
+    C_Map.GetAreaInfo = function(a) return NAMES[a] or areaInfo(a) end
+    local function start(npc, area, x, y) return { id = 1, giver = npc, start = { npc = npc, area = area, x = x, y = y } } end
+    check(ns.QuestStartText(start("A", 405, 66.2, 9.6)) == "A, Nijel's Point, Desolace", "the place inside the zone: " .. tostring(ns.QuestStartText(start("A", 405, 66.2, 9.6))))
+    check(ns.QuestStartText(start("A", 405, 1.1, 1.1)) == "A, Desolace", "no known place: the zone")
+    check(ns.QuestStartText(start("A")) == "A" and ns.QuestStartText({ id = 1, giver = "A" }) == "A" and ns.QuestStartText({ id = 1 }) == nil, "without a place: the giver alone, or nothing")
+    C_Map.GetAreaInfo = function(a) if a == 405 then return "Desolace" end end
+    check(ns.QuestStartText(start("A", 405, 66.2, 9.6)) == "A, Desolace", "a place this client has no name for is left out")
+    C_Map.GetAreaInfo = function(a) return NAMES[a] or areaInfo(a) end
+
+    -- a quest without a start of its own: from the quest markers
+    local loc, items, item = EW.QuestLocation, EW.itemStart, C_Item
+    EW.QuestLocation = function(id)
+        if id == 2 then return { name = "B", kind = "npc", spawns = { [7] = {} } }, 7, 1, 1 end
+        if id == 3 then return { name = "Torn Note", kind = "drop", spawns = { [7] = {}, [8] = {} } }, 7, 1, 1 end
+    end
+    EW.itemStart = { [4] = 14646 }
+    C_Item = { GetItemNameByID = function(i) return "Item " .. i end }
+    check(ns.QuestStartText({ id = 2 }) == "B, Map 7", "the markers' giver and zone")
+    check(ns.QuestStartText({ id = 3 }) == "Torn Note", "an item that drops in several zones: its name")
+    check(ns.QuestStartText({ id = 4 }) == "Item 14646", "an item without a source: its name")
+    EW.QuestLocation, EW.itemStart, C_Item = loc, items, item
+
+    -- the tooltip itself, on the real cards
+    local add, lines = GameTooltip.AddLine, nil
+    GameTooltip.AddLine = function(self, text, r, g, b, wrap) lines[#lines + 1] = { text, r, g, b } return add(self, text, r, g, b, wrap) end
+    local function card(id)
+        for _, f in ipairs(FRAMES) do if f.quest and f.quest.id == id and f:GetScript("OnEnter") then return f end end
+    end
+    local tipLines
+    local function tip(id, status)
+        ns.UI_OpenQuest(ns.FindQuestDef(id).entryId, id) ADVANCE(1)
+        local b = card(id)
+        if not check(b, id .. " has a card") then return {} end
+        local was = b.status
+        lines, b.status = {}, status
+        b:GetScript("OnEnter")(b)
+        b.status = was
+        local starts, done
+        tipLines = lines
+        for _, l in ipairs(lines) do l.raw = l[1] l[1] = l[1]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+        for _, l in ipairs(lines) do
+            if l[1]:find("^Starts at: ") then starts = l end
+            if l[1]:find("^Done inside ") then done = l end
+            check(not l[1]:find("^Pick up") and not l[1]:find("^Starts inside"), "no old wording: " .. l[1])
+        end
+        return starts, done
+    end
+    local s, d = tip(1486, "available") -- "Deviate Hides", from outside Wailing Caverns
+    check(s and s[1]:find("Nalpak, ", 1, true) and s[2] < s[3] and s[4] < s[3], "a dungeon quest: green, with its giver and place: " .. tostring(s and s[1]))
+    check(d and d[2] == 1 and d[3] == 0.82, "and where it is done in yellow")
+    -- (1.5.66) each kind of information in its own color
+    check(s and s.raw:find("^Starts at: |cffffffffNalpak|r, |cff66ccff"), "the giver white, the places blue: " .. tostring(s and s.raw))
+    check(d and d.raw:find("^Done inside .*instance: |cff66ccff[^|]+|r$"), "the dungeon blue: " .. tostring(d and d.raw))
+    local level
+    for _, l in ipairs(tipLines) do if l[1]:find("^Level ") then level = l end end
+    check(level and level[1]:find("^Level %d+ %(min %d+%)$") and select(2, level.raw:gsub("|c%x%x%x%x%x%x%x%x%d+|r", "")) == 2, "the level and the lowest level colored: " .. tostring(level and level.raw))
+    check(ns.PaintQuests("Requires: A") == "Requires: |cffffffffA|r" and ns.PaintQuests("Requires level 5") == "Requires level 5", "a requirement: its quest white")
+    check(ns.PaintQuests("Requires: A", "|cffff0000") == "|cffff0000Requires: |r|cffffffffA|r", "the same in the details")
+    check(ns.PaintQuests("Take it before A: B, or it can't be taken any more.") == "Take it before |cffffffffA: B|r, or it can't be taken any more.", "a warning: its quest white")
+    s = tip(1486, "done")
+    check(s and s[2] == s[3] and s[3] == s[4] and not s.raw:find("|c", 1, true), "gray once it is done, all of it")
+    s, d = tip(8713, "available") -- "Starsong the Elder", inside the Sunken Temple
+    check(s and s[1] == "Starts at: Elder Starsong, " .. ns.EntryName(ns.entries.st) and d, "a quest that starts inside names the dungeon: " .. tostring(s and s[1]))
+    GameTooltip.AddLine = add
+    C_Map.GetAreaInfo = areaInfo
+
+    -- the generated places fit the quests
+    local all, placed, silent = 0, 0, {}
+    for _, e in ipairs(ns.entryList) do
+        for _, q in ipairs(e.quests) do
+            all = all + 1
+            local text = ns.QuestStartText(q)
+            if not text then silent[#silent + 1] = q.id elseif select(2, text:gsub("Area %d+", "")) == 2 then placed = placed + 1 end
+        end
+    end
+    print(("  %d quests: %d with a place inside the zone, %d without any start in the data"):format(all, placed, #silent))
+    check(placed > 2500, "most quests outside the cities name a place")
+end
+print("== (1.5.58) \"only one can be done\" shows only for quests this character could really lose")
+do
+    local me, faction = ns.PlayerProfile(), PLAYER.faction
+    local wasClass, wasFile, wasRace = me.classId, me.classFile, me.raceId
+    local function as(side, race, class, file) PLAYER.faction, me.raceId, me.classId, me.classFile = side, race, class, file end
+    local function said(id) return table.concat(ns.QuestWarnings(ns.FindQuestDef(id)), "\n") end
+    local ONLY, BEFORE = "Only one can be done", "Take it before"
+    as("Alliance", 1, 2, "PALADIN")
+    for _, id in ipairs({ 7070, 7041, 7065, 7068, 7029, 7064 }) do check(said(id) == "", id .. " (Maraudon): the other one is the other faction's: " .. said(id)) end
+    local filters = ns.char.filters
+    ns.char.filters = setmetatable({ otherFaction = true }, { __index = filters })
+    check(said(7070) == "", "nor with the other faction's quests shown")
+    ns.char.filters = filters
+    check(said(97170) == "", "another race's Learning to Ride: " .. said(97170))
+    check(said(9257) == "", "another class's Atiesh: " .. said(9257))
+    check(said(1120):find(ONLY, 1, true) and said(1120):find("Goblins", 1, true), "a real choice still warns")
+    check(said(93226):find(ONLY, 1, true) and said(93226):find("Gelkis", 1, true) and not said(93226):find("Magram", 1, true), "a real choice names only the own faction's: " .. said(93226))
+    as("Alliance", 4, 11, "DRUID")
+    check(said(98394) == "", "the Skyborne's own quest is no choice for a night elf: " .. said(98394))
+    check(said(95511) == "", "nor are other races' mounts: " .. said(95511))
+    as("Alliance", 1, 2, "PALADIN")
+    COMPLETED_Q[218] = true
+    check(not said(282):find(ONLY, 1, true) and said(282):find(BEFORE .. " Frostmane Hold", 1, true), "one that costs nothing but can be lost says so: " .. said(282))
+    COMPLETED_Q[218] = nil
+    check(said(8748) == "", "further on in a chain the choice was made: " .. said(8748))
+    check(not said(2953):find(ONLY, 1, true), "a repeatable quest takes nothing away")
+    COMPLETED_Q[8752] = true
+    check(said(8757) == "" and ns.QuestLostTo(ns.FindQuestDef(8757)) == 8752, "a lost quest has no warnings")
+    COMPLETED_Q[8752] = nil
+    -- every quest, for a character of each side: whatever the line names is this character's, and taking the quest does cost it
+    local shown, wrong = 0, {}
+    local title, names = ns.QuestTitle, nil
+    ns.QuestTitle = function(id, ...) if names then names[#names + 1] = id end return title(id, ...) end
+    for _, who in ipairs({ { "Alliance", 1, 2, "PALADIN" }, { "Alliance", 4, 11, "DRUID" }, { "Horde", 2, 7, "SHAMAN" }, { "Horde", 5, 9, "WARLOCK" } }) do
+        as(unpack(who))
+        for _, d in ipairs(ns.entryList) do for _, q in ipairs(d.quests) do
+            if q.exclusiveTo and ns.QuestForPlayer(q) and not q.breadcrumbFor and #ns.BreadcrumbsTo(q.id) == 0 then
+                names = {}
+                local text = table.concat(ns.QuestWarnings(q), "\n")
+                local listed = names
+                names = nil
+                if text:find(ONLY, 1, true) then shown = shown + 1 end
+                for _, id in ipairs(listed) do
+                    local other, back = ns.FindQuestDef(id), false
+                    for _, x in ipairs(other.exclusiveTo or {}) do back = back or x == q.id end
+                    if not ns.QuestForPlayer(other) or not (back or text:find(BEFORE, 1, true)) then wrong[#wrong + 1] = q.id .. ">" .. id end
+                end
+            end
+        end end
+    end
+    ns.QuestTitle = title
+    check(shown > 50 and #wrong == 0, shown .. " shown, wrong: " .. table.concat(wrong, " "))
+    PLAYER.faction, me.classId, me.classFile, me.raceId = faction, wasClass, wasFile, wasRace
+end
+print("== (1.5.59) event quests are grey while their event isn't running")
+do
+    local wasTime, level = C_DateAndTime, PLAYER.level
+    local at
+    local function day(y, m, d, h) at = { year = y, month = m, monthDay = d, hour = h or 12, minute = 0 } ns.ForgetEvents() end
+    C_DateAndTime = { GetCurrentCalendarTime = function() return at end }
+    PLAYER.level = 60
+    local function st(id) local s, why = ns.QuestStatus(ns.FindQuestDef(id)) return s, table.concat(why or {}, "\n") end
+    day(2026, 12, 30)
+    for _, id in ipairs({ 8713, 8635, 8619, 8676, 98977 }) do
+        local s, why = st(id)
+        check(s == "event" and why:find("Lunar Festival", 1, true) and why:find("2 February 2027 to 16 February 2027", 1, true), id .. ": " .. s .. " " .. why)
+        check(not ns.IsQuestAvailable(ns.FindQuestDef(id)), id .. " doesn't count as work")
+    end
+    check(st(6964) ~= "event" and st(8827) ~= "event", "Winter Veil runs on 30 December, its presents too")
+    check(st(8860) == "event", "New Year hasn't started")
+    check(st(1657) == "event" and st(8903) == "event" and st(9322) == "event" and st(8149) == "event" and st(7881) == "event", "the other events are off")
+    check(select(2, st(171)):find("No next date", 1, true), "Children's Week has no date: " .. select(2, st(171)))
+    check(select(2, st(7881)):find("4 January 2027 to 11 January 2027", 1, true), "the next Darkmoon Faire, over New Year: " .. select(2, st(7881)))
+    check(st(7907) ~= "event" and st(7937) ~= "event", "decks and fortunes start from an item at any time")
+    check(st(8492) ~= "event", "the war effort is left alone")
+    day(2026, 12, 31) check(st(8860) ~= "event", "New Year on the 31st")
+    day(2027, 1, 1) check(st(8860) ~= "event" and st(6964) ~= "event", "both still on 1 January")
+    day(2027, 1, 2, 6) check(st(6964) == "event" and select(2, st(6964)):find("15 December 2027", 1, true), "Winter Veil over: " .. select(2, st(6964)))
+    -- every Darkmoon Faire in the client's calendar data
+    for m, d in pairs({ 4, 8, 8, 5, 3, 7 }) do
+        day(2027, m, d, 3) check(st(7881) == "event", "faire not yet open, month " .. m)
+        day(2027, m, d, 4) check(st(7881) ~= "event", "faire opens, month " .. m)
+        day(2027, m, d + 7, 3) check(st(7881) ~= "event", "faire's last hour, month " .. m)
+        day(2027, m, d + 7, 4) check(st(7881) == "event", "faire closes, month " .. m)
+    end
+    day(2027, 2, 2, 9) check(st(8713) == "event", "an hour before the Lunar Festival")
+    day(2027, 2, 2, 10) check(st(8713) == "available", "the Lunar Festival starts: " .. st(8713))
+    day(2027, 2, 16, 10) check(st(8713) == "event" and select(2, st(8713)):find("No next date", 1, true), "and ends")
+    day(2026, 12, 30)
+    COMPLETED_Q[8713] = true check(st(8713) == "done", "a done one stays done") COMPLETED_Q[8713] = nil
+    local n = 0
+    for id, key in pairs(ns.EVENT_OF) do n = n + 1 if not ns.EVENTS[key] or not ns.FindQuestDef(id) then check(false, "unknown quest or event: " .. id) end end
+    check(n > 150, n .. " event quests")
+    step("the grey card and its details", function() ns.UI_OpenQuest("st", 8713) ADVANCE(1) end)
+    local card
+    for _, b in ipairs(FRAMES) do if b.quest and b.quest.id == 8713 and b.status == "event" and b.sub then card = b end end
+    check(card and (card.sub:GetText() or ""):find("Lunar Festival: not now", 1, true), "the card says so")
+    at = nil ns.ForgetEvents() check(st(8713) == "available", "no date from the game: no claim")
+    C_DateAndTime, PLAYER.level = wasTime, level
+    ns.ForgetEvents()
+end
+print("== (1.5.65) inside, partly inside or outside its dungeon: the tooltip and the details say so")
+do
+    local function place(id) return (ns.QuestPlace(ns.FindQuestDef(id))) end
+    local function text(id) return (ns.QuestPlaceText(ns.FindQuestDef(id))) end
+    local mara = ns.EntryName(ns.entries.mara)
+    for _, id in ipairs({ 7068, 7070 }) do
+        check(text(id) == "Done just outside the instance, before the entrance: " .. mara, "Shadowshard Fragments: " .. tostring(text(id)))
+    end
+    for id, want in pairs({ [7028] = "inside", [214] = "both", [5063] = "part", [1951] = "inside", [8948] = "ending", [4004] = "from",
+        [92914] = "outside", [94973] = "outside", [94968] = "inside", [8232] = "inside", [8257] = "inside", [84197] = "inside",
+        [84204] = "inside", [8907] = "part", [1653] = "world", [4121] = "outside" }) do
+        check(place(id) == want, id .. " is " .. tostring(place(id)) .. ", not " .. want)
+    end
+    check(place(1192) == nil, "a common ore: nothing is said")
+    check(ns.QuestPlace({ id = 1, steps = { { name = "x", area = 405 } } }) == nil, "a quest without a dungeon: nothing")
+    -- every looked-up quest exists, with a dungeon that exists, and every quest in a dungeon's list says something
+    for id, p in pairs(ns.QUEST_PLACE) do
+        check(ns.FindQuestDef(id), "unknown quest " .. id)
+        check(p[2] == "" or ns.entries[p[2]], "unknown dungeon " .. tostring(p[2]))
+    end
+    for _, d in ipairs(ns.entryList) do
+        if d.category == "dungeons" or d.category == "raids" then
+            for _, q in ipairs(d.quests or {}) do if not ns.QuestPlaceText(q) then check(false, d.id .. " " .. q.id .. " says nothing") end end
+        end
+    end
+    step("the card's tooltip and the details", function() TEXTS_SET = {} ns.UI_OpenQuest("mara", 7070) ADVANCE(1) end)
+    check(table.concat(TEXTS_SET, "\n"):find("|cffffd133Done just outside the instance, before the entrance: |r|cff66ccff" .. mara .. "|r", 1, true), "the details' Instance section")
+    local card
+    for _, b in ipairs(FRAMES) do if b.quest and b.quest.id == 7070 and b.sub and b._scripts and b._scripts.OnEnter then card = b end end
+    if check(card, "its card") then
+        local lines, add = {}, GameTooltip.AddLine
+        GameTooltip.AddLine = function(self, t, ...) lines[#lines + 1] = tostring(t) return add(self, t, ...) end
+        card._scripts.OnEnter(card)
+        GameTooltip.AddLine = add
+        check(table.concat(lines, "\n"):find("Done just outside the instance", 1, true), "the tooltip: " .. table.concat(lines, " / "))
+    end
 end
 print("== (1.5.56) objectives inside a dungeon say so, also in a class quest that goes to several")
 do
@@ -564,7 +784,7 @@ do
     step("open its details", function() TEXTS_SET = {} ns.UI_OpenQuest("c_PALADIN", 81790) ADVANCE(1) end)
     local shown = table.concat(TEXTS_SET, "\n")
     check(shown:find("Area 2100", 1, true) and shown:find("Area 1584", 1, true), "the details name both dungeons at the objectives")
-    check(shown:find("part of the quest is done inside", 1, true), "and in the Instance section")
+    check(shown:find("Partly done inside the instance: ", 1, true), "and in the Instance section")
     -- a dungeon quest with several unknown places: the game's one point is not shown as everyone's zone
     local unknown = { id = 95454, name = "x", start = q.start, finish = q.finish }
     local list = ns.QuestSteps(unknown)

@@ -112,7 +112,7 @@ end
 local MENU_ROWS = {
     { "available", "Available", "showAvailable", false, "Quests you can accept now.", "You can accept it now" },
     { "handin", "Hand-ins ready", "showHandin", false, "Hand-in quests (cloth, books, ...) whose items you carry.", "You carry what it asks for" },
-    { "drop", "From items", "showDrop", false, "Quests that start from an item that drops here.", "Starts from an item that drops here" },
+    { "drop", "From items", "showDrop", false, "Quests that start from an item that drops here. One icon per quest, in the middle of the places where the item drops; small dots mark the other places.", "Starts from an item that drops here" },
     { "locked", "Locked", "showLocked", false, "Quests that need a level, reputation or profession skill. Hover the marker to see which.", "Needs a level, reputation or skill first" },
     { "locked", "Behind a quest", "showQuestLocked", false, "Quests that need another quest done first.", "Needs another quest first" },
     { "handinMissing", "Hand-ins to collect", "showHandinMissing", false, "Hand-ins you don't carry the items for.", "You don't carry the items yet" },

@@ -2,7 +2,7 @@
 
 One addon for **World of Warcraft: Forever** (game version 1.60.1):
 
-- **Quest markers** on the world map and minimap: yellow ! = can accept now, grey ! with a lock = not yet (the tooltip says what is missing), ? = hand-in ready, ! with a bag = starts from an item.
+- **Quest markers** on the world map and minimap: yellow ! = can accept now, grey ! with a lock = not yet (the tooltip says what is missing), ? = hand-in ready, ! with a bag = starts from an item (small dots: the other places where it drops).
 - **Quest list** by region, lowest level first, in the place of the game's quest tracker.
 - **Quest chains**: every chain, its steps and where to go next (`/chains`).
 - **Graphics and sound**: on/off switches for graphics settings the game's own options don't offer, settings against flicker, a world map tint like the minimap, and a clear bite splash while fishing.
@@ -28,4 +28,4 @@ See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Licence
 
-GPL-3.0-or-later. The quest chains are based on Completao!! (GPL-3.0); the quest reward table comes from Completao's data.
+GPL-3.0-or-later. The quest chains are based on Completao!! (GPL-3.0); the quest reward table comes from Completao's data. The places where quests start are worked out with [OpenMap](https://www.curseforge.com/wow/addons/openmap)'s outlines of the game's areas (MIT, (c) 2026 OpenMap contributors).
