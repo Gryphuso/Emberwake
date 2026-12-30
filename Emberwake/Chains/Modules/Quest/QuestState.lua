@@ -223,8 +223,86 @@ function ns.QuestWarnings(q)
     return out
 end
 
--- Returns "done" | "active" | "available" | "locked" | "missed", and a list of reasons when locked or missed
--- (missed: it can't be taken any more, see QuestLostTo).
+-- (1.5.59) Event quests (Lunar Festival, Hallow's End, ...) can only be taken while their event runs. ns.EVENTS has the
+-- dates and ns.EVENT_OF the event of each quest (both in Data/Forever/Overrides.lua). All times are realm time, as one
+-- number that can be compared: YYYYMMDDHH.
+local function realmNow()
+    local ok, stamp = pcall(function()
+        local t = C_DateAndTime.GetCurrentCalendarTime()
+        if issecretvalue and issecretvalue(t.year) then return nil end
+        return ((t.year * 100 + t.month) * 100 + t.monthDay) * 100 + t.hour
+    end)
+    return ok and type(stamp) == "number" and stamp or nil
+end
+
+-- the Monday after the month's first Saturday, when the Darkmoon Faire opens
+local MONTH_SHIFT = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 }
+local function faireMonday(year, month)
+    local y = month < 3 and year - 1 or year
+    local weekday = (y + math.floor(y / 4) - math.floor(y / 100) + math.floor(y / 400) + MONTH_SHIFT[month] + 1) % 7 -- of the 1st; 0 = Sunday
+    return 1 + (6 - weekday) % 7 + 2
+end
+
+-- When the event runs now, or else next: from, to; nil when no date is known.
+local function eventRun(event, now)
+    local from, to
+    local function try(a, b)
+        if now < b and (not from or a < from) then from, to = a, b end
+    end
+    local year, month = math.floor(now / 1000000), math.floor(now / 10000) % 100
+    for _, run in ipairs(event.dates or {}) do try(run[1], run[2]) end
+    if event.yearly then -- { MMDDHH, MMDDHH }; over New Year when it ends earlier in the year than it starts
+        local a, b = event.yearly[1], event.yearly[2]
+        for y = year - 1, year + 1 do try(y * 1000000 + a, (b < a and y + 1 or y) * 1000000 + b) end
+    end
+    if event.faire then
+        for k = 0, 1 do
+            local m, y = month + k, year
+            if m > 12 then m, y = 1, year + 1 end
+            local first = (y * 100 + m) * 10000 + faireMonday(y, m) * 100 + 4
+            try(first, first + 700)
+        end
+    end
+    return from, to
+end
+
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
+local function dayText(stamp)
+    local month = math.floor(stamp / 10000) % 100
+    local names = CALENDAR_FULLDATE_MONTH_NAMES -- the game's own, in its language
+    return ("%d %s %d"):format(math.floor(stamp / 100) % 100, type(names) == "table" and names[month] or MONTHS[month], math.floor(stamp / 1000000))
+end
+
+-- The event an event quest waits for, and why in lines of text; nil while it runs, for any other quest, and when the
+-- game doesn't say what day it is. Asked for thousands of quests in a row, so each event is worked out once a minute.
+local closed, closedAt = {}, nil
+function ns.ForgetEvents() closedAt = nil end
+function ns.QuestEventClosed(q)
+    local key = ns.EVENT_OF and ns.EVENT_OF[q.id]
+    local event = key and ns.EVENTS[key]
+    if not event then return nil end
+    local time = GetTime()
+    if not closedAt or time - closedAt > 60 then closed, closedAt = {}, time end
+    local why = closed[key]
+    if why == nil then
+        why = false
+        local now = realmNow()
+        if now then
+            local from, to = eventRun(event, now)
+            if not from or now < from then
+                why = { ns.L["Event quest: only during %s, which isn't running now."]:format(ns.L[event.name]) }
+                why[2] = from and ns.L["Next time: %s to %s."]:format(dayText(from), dayText(to))
+                    or ns.L["No next date for it is known yet."]
+            end
+        end
+        closed[key] = why
+    end
+    if why then return event, why end
+    return nil
+end
+
+-- Returns "done" | "active" | "available" | "locked" | "missed" | "event", and a list of reasons for the last three
+-- (missed: it can't be taken any more, see QuestLostTo; event: its event isn't running, see QuestEventClosed).
 function ns.QuestStatus(q)
     if C_QuestLog.IsQuestFlaggedCompleted(q.id) then
         return "done"
@@ -261,6 +339,12 @@ function ns.QuestStatus(q)
             reasons[#reasons + 1] = ns.L["Requires one of: "] .. table.concat(names, " / ")
         end
     end
+    local event, why = ns.QuestEventClosed(q)
+    if event then
+        local all = { unpack(why) }
+        for _, r in ipairs(reasons) do all[#all + 1] = r end
+        return "event", all
+    end
     if #reasons > 0 then
         return "locked", reasons
     end
@@ -274,7 +358,7 @@ function ns.IsQuestAvailable(q)
     if C_QuestLog.IsOnQuest(q.id) then return true end
     if ns.IsQuestDone(q.id) then return false end
     if q.minLevel and UnitLevel("player") < q.minLevel then return false end
-    if ns.QuestLostTo(q) then return false end
+    if ns.QuestLostTo(q) or ns.QuestEventClosed(q) then return false end
     for _, reqId in ipairs(q.requires or {}) do
         if not ns.IsQuestDone(reqId) then return false end
     end
