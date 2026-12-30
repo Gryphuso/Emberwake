@@ -158,6 +158,34 @@ function ns.QuestLostTo(q)
     return nil
 end
 
+-- (1.5.58) Whether one character could ever have both quests on offer: not when they are for different factions, races
+-- or classes (Shadowshard Fragments has an Alliance and a Horde version; every class has its own Atiesh). For a quest
+-- the played character can take, the other one must be theirs to take too.
+local function sharesTakers(q, other)
+    if other.hidden then return false end
+    local a, b = ns.QuestFaction(q), ns.QuestFaction(other)
+    if a and b and a ~= b then return false end
+    if not ns.MasksMeet(q.races, other.races) then return false end
+    if other.skyborne and not q.skyborne and (q.races or ns.PlayerIsOldRace()) then return false end
+    if q.skyborne and not other.skyborne and other.races then return false end
+    if not ns.MasksMeet(ns.QuestClassMask(q), ns.QuestClassMask(other)) then return false end
+    return ns.QuestForPlayer(other) or not ns.QuestForPlayer(q)
+end
+
+local function lists(q, id)
+    for _, other in ipairs(q.exclusiveTo or {}) do
+        if other == id then return true end
+    end
+    return false
+end
+
+local function requirementsDone(q)
+    for _, id in ipairs(q.requires or {}) do
+        if not ns.IsQuestDone(id) then return false end
+    end
+    return true
+end
+
 -- What to know before taking it, so no quest is lost by doing another first: lines of text, empty when there is
 -- nothing. Only for a quest that is still to take.
 function ns.QuestWarnings(q)
@@ -168,14 +196,29 @@ function ns.QuestWarnings(q)
     end
     for _, id in ipairs(ns.BreadcrumbsTo(q.id)) do
         local def = ns.FindQuestDef(id)
-        if not takenOrDone(id) and not (def and not ns.QuestVisible(def)) then
+        if not takenOrDone(id) and not (def and not sharesTakers(q, def)) then
             out[#out + 1] = ns.L["Do %s first: taking this quest makes it unavailable."]:format(titleOf(id))
         end
     end
-    if q.exclusiveTo and #q.exclusiveTo > 0 then
-        local names = {}
-        for _, id in ipairs(q.exclusiveTo) do names[#names + 1] = titleOf(id) end
-        out[#out + 1] = ns.L["Only one can be done: taking it makes %s unavailable."]:format(table.concat(names, " / "))
+    -- `exclusiveTo` says which quests take this one away. Only when the other one names this quest too does taking this
+    -- one cost the other (1.5.58); else this one is merely the one that can be lost. One already lost isn't news.
+    local either, before = {}, {}
+    for _, id in ipairs(q.exclusiveTo or {}) do
+        local def = ns.FindQuestDef(id)
+        if def and sharesTakers(q, def) and not ns.QuestLostTo(def) then
+            if not lists(def, q.id) then
+                -- further on in a chain the choice was made at its start: only said once this quest can be taken
+                if requirementsDone(q) then before[#before + 1] = titleOf(id) end
+            elseif not q.repeatable then -- a repeatable quest is never done for good, so it takes nothing away
+                either[#either + 1] = titleOf(id)
+            end
+        end
+    end
+    if #either > 0 then
+        out[#out + 1] = ns.L["Only one can be done: taking it makes %s unavailable."]:format(table.concat(either, " / "))
+    end
+    if #before > 0 then
+        out[#out + 1] = ns.L["Take it before %s, or it can't be taken any more."]:format(table.concat(before, " / "))
     end
     return out
 end
@@ -292,6 +335,23 @@ end
 -- 128 mage, 256 warlock, 1024 druid). The client's race or class id is the bit number + 1.
 local function hasBit(mask, id)
     return math.floor(mask / 2 ^ (id - 1)) % 2 == 1
+end
+
+-- Whether two masks have a race or class in common; no mask is everyone.
+function ns.MasksMeet(a, b)
+    if not a or not b then return true end
+    for id = 1, 32 do
+        if hasBit(a, id) and hasBit(b, id) then return true end
+    end
+    return false
+end
+
+-- The classes a quest is for, as a mask, or nil for all: its own, or those of the class entry it sits in.
+local CLASS_MASK = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128,
+    WARLOCK = 256, DRUID = 1024 }
+function ns.QuestClassMask(q)
+    local home = q.entryId and ns.entries and ns.entries[q.entryId]
+    return q.classes or (home and home.classFile and CLASS_MASK[home.classFile]) or nil
 end
 
 -- race ids: human, dwarf, night elf, gnome, draenei
@@ -416,6 +476,17 @@ local function visibleFor(q, category, who, otherFaction)
         end
     end
     return true
+end
+
+-- Whether the played character is one of the eight classic races (ids 1 to 8), so not a Skyborne.
+function ns.PlayerIsOldRace()
+    local id = ns.PlayerProfile().raceId
+    return type(id) == "number" and id >= 1 and id <= 8
+end
+
+-- Whether the played character itself can take the quest, by faction, race and class: no filters, no alts.
+function ns.QuestForPlayer(q)
+    return visibleFor(q, nil, ns.PlayerProfile(), false)
 end
 
 -- What the character sees. Quests of another class, race or faction are hidden, unless that class or

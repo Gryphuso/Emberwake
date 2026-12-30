@@ -248,3 +248,10 @@ do
     ns.PatchQuest(96393, { steps = { { name = "Durgen Dirgehammer's Head", area = 16919, mobs = { "Durgen Dirgehammer" } } } })
     ns.PatchQuest(96403, { steps = { { name = "Dwarven Heirloom", area = 16919 } } })
 end
+
+-- (1.5.58) 98338 "REUSE ME" is a leftover of the game's makers, not a quest that "Eyes on the Sky" could cost you.
+ns.PatchQuest(79364, { exclusiveTo = false })
+-- Quests for the Skyborne only (Questie's race flags 2^32 and 2^33 alone): the other races can't take them, so they
+-- are no choice for those (QuestState.lua, sharesTakers).
+for _, id in ipairs({ 94013, 96136, 96996, 97205, 97243, 98341, 98404, 98738 }) do ns.PatchQuest(id, { skyborne = true }) end
+ns.PatchQuest(99326, { races = 1 }) -- "Your First Horse" in Hillsbrad: humans, as its versions elsewhere

@@ -39,6 +39,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     ["Lead-in to %s: take it before that one, or it can't be taken any more."] = "Introducción a %s: cógela antes que esa o ya no podrás cogerla.",
     ["Do %s first: taking this quest makes it unavailable."] = "Haz antes %s: coger esta quest hace que deje de estar disponible.",
     ["Only one can be done: taking it makes %s unavailable."] = "Solo se puede hacer una: cogerla hace que %s deje de estar disponible.",
+    ["Take it before %s, or it can't be taken any more."] = "Cógela antes que %s o ya no podrás cogerla.",
     ["Hides quests that are grey for your level (trivial)."] = "Oculta las quests en gris para tu nivel (triviales).",
     ["Hides quests you cannot take yet, because of your level."] =
         "Oculta las quests que aún no puedes coger o que salen en rojo (demasiado difíciles) para tu nivel.",

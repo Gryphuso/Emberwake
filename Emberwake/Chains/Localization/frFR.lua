@@ -40,6 +40,7 @@ ns.AddLocale({ "frFR" }, {
         "Introduction à %s : prenez-la avant celle-ci, sinon elle ne sera plus disponible.",
     ["Do %s first: taking this quest makes it unavailable."] = "Faites d'abord %s : prendre cette quête la rend indisponible.",
     ["Only one can be done: taking it makes %s unavailable."] = "Une seule est possible : la prendre rend %s indisponible.",
+    ["Take it before %s, or it can't be taken any more."] = "À prendre avant %s, sinon elle ne sera plus disponible.",
     ["Hides quests that are grey for your level (trivial)."] = "Masque les quêtes grises pour votre niveau (triviales).",
     ["Hides quests you cannot take yet, because of your level."] =
         "Masque les quêtes que vous ne pouvez pas encore accepter, ou qui sont rouges (trop difficiles) pour votre niveau.",

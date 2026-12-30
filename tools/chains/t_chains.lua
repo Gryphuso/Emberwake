@@ -537,6 +537,60 @@ do
     local inside = ns.FindQuestDef(6981) -- "The Glowing Shard": an item found inside Wailing Caverns
     check(inside and ns.QuestStartsInside(inside), "a quest found inside the instance starts inside")
 end
+print("== (1.5.58) \"only one can be done\" shows only for quests this character could really lose")
+do
+    local me, faction = ns.PlayerProfile(), PLAYER.faction
+    local wasClass, wasFile, wasRace = me.classId, me.classFile, me.raceId
+    local function as(side, race, class, file) PLAYER.faction, me.raceId, me.classId, me.classFile = side, race, class, file end
+    local function said(id) return table.concat(ns.QuestWarnings(ns.FindQuestDef(id)), "\n") end
+    local ONLY, BEFORE = "Only one can be done", "Take it before"
+    as("Alliance", 1, 2, "PALADIN")
+    for _, id in ipairs({ 7070, 7041, 7065, 7068, 7029, 7064 }) do check(said(id) == "", id .. " (Maraudon): the other one is the other faction's: " .. said(id)) end
+    local filters = ns.char.filters
+    ns.char.filters = setmetatable({ otherFaction = true }, { __index = filters })
+    check(said(7070) == "", "nor with the other faction's quests shown")
+    ns.char.filters = filters
+    check(said(97170) == "", "another race's Learning to Ride: " .. said(97170))
+    check(said(9257) == "", "another class's Atiesh: " .. said(9257))
+    check(said(1120):find(ONLY, 1, true) and said(1120):find("Goblins", 1, true), "a real choice still warns")
+    check(said(93226):find(ONLY, 1, true) and said(93226):find("Gelkis", 1, true) and not said(93226):find("Magram", 1, true), "a real choice names only the own faction's: " .. said(93226))
+    as("Alliance", 4, 11, "DRUID")
+    check(said(98394) == "", "the Skyborne's own quest is no choice for a night elf: " .. said(98394))
+    check(said(95511) == "", "nor are other races' mounts: " .. said(95511))
+    as("Alliance", 1, 2, "PALADIN")
+    COMPLETED_Q[218] = true
+    check(not said(282):find(ONLY, 1, true) and said(282):find(BEFORE .. " Frostmane Hold", 1, true), "one that costs nothing but can be lost says so: " .. said(282))
+    COMPLETED_Q[218] = nil
+    check(said(8748) == "", "further on in a chain the choice was made: " .. said(8748))
+    check(not said(2953):find(ONLY, 1, true), "a repeatable quest takes nothing away")
+    COMPLETED_Q[8752] = true
+    check(said(8757) == "" and ns.QuestLostTo(ns.FindQuestDef(8757)) == 8752, "a lost quest has no warnings")
+    COMPLETED_Q[8752] = nil
+    -- every quest, for a character of each side: whatever the line names is this character's, and taking the quest does cost it
+    local shown, wrong = 0, {}
+    local title, names = ns.QuestTitle, nil
+    ns.QuestTitle = function(id, ...) if names then names[#names + 1] = id end return title(id, ...) end
+    for _, who in ipairs({ { "Alliance", 1, 2, "PALADIN" }, { "Alliance", 4, 11, "DRUID" }, { "Horde", 2, 7, "SHAMAN" }, { "Horde", 5, 9, "WARLOCK" } }) do
+        as(unpack(who))
+        for _, d in ipairs(ns.entryList) do for _, q in ipairs(d.quests) do
+            if q.exclusiveTo and ns.QuestForPlayer(q) and not q.breadcrumbFor and #ns.BreadcrumbsTo(q.id) == 0 then
+                names = {}
+                local text = table.concat(ns.QuestWarnings(q), "\n")
+                local listed = names
+                names = nil
+                if text:find(ONLY, 1, true) then shown = shown + 1 end
+                for _, id in ipairs(listed) do
+                    local other, back = ns.FindQuestDef(id), false
+                    for _, x in ipairs(other.exclusiveTo or {}) do back = back or x == q.id end
+                    if not ns.QuestForPlayer(other) or not (back or text:find(BEFORE, 1, true)) then wrong[#wrong + 1] = q.id .. ">" .. id end
+                end
+            end
+        end end
+    end
+    ns.QuestTitle = title
+    check(shown > 50 and #wrong == 0, shown .. " shown, wrong: " .. table.concat(wrong, " "))
+    PLAYER.faction, me.classId, me.classFile, me.raceId = faction, wasClass, wasFile, wasRace
+end
 print("== (1.5.56) objectives inside a dungeon say so, also in a class quest that goes to several")
 do
     local q = ns.FindQuestDef(81790) -- "Materials of Significance" (paladin)
