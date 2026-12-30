@@ -140,9 +140,15 @@ local function buildText(q)
     section(L["Requirements"], requirements)
 
     -- quests lost by doing another first: why this one was, or what to do first so none is
-    local _, lost = ns.QuestStatus(q)
+    local status, lost = ns.QuestStatus(q)
     local careful = ns.QuestLostTo(q) and lost or ns.QuestWarnings(q)
     if #careful > 0 then section(L["Careful"], "|cffff8c1a" .. table.concat(careful, "\n") .. "|r") end
+
+    -- (1.5.59) an event quest while its event isn't running
+    if status == "event" then
+        local _, why = ns.QuestEventClosed(q)
+        if why then section(L["Event"], "|cffb0b0b0" .. table.concat(why, "\n") .. "|r") end
+    end
 
     local objective = ns.QuestObjective(q)
     if objective then section(L["Objective"], objective) end

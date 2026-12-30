@@ -293,7 +293,7 @@ step("close", function() frame:Hide() end)
 print("== (1.4.9) the new look: status icons, legend, zoom under the tree, slim scroll bars")
 local T = ns.Theme
 -- every state of a quest has its look and its icon in the tree, and the legend shows them all
-for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed" }) do
+for _, k in ipairs({ "available", "active", "ready", "done", "locked", "missed", "event" }) do
     check(ns.TREE_LOOKS[k] and ns.TREE_LOOKS[k].title and ns.TREE_LOOKS[k].strip, "look for " .. k)
     check((ns.TreeIconText(k, 14) or ""):find("|[TA]"), "icon for " .. k)
 end
@@ -660,6 +660,53 @@ do
     ns.QuestTitle = title
     check(shown > 50 and #wrong == 0, shown .. " shown, wrong: " .. table.concat(wrong, " "))
     PLAYER.faction, me.classId, me.classFile, me.raceId = faction, wasClass, wasFile, wasRace
+end
+print("== (1.5.59) event quests are grey while their event isn't running")
+do
+    local wasTime, level = C_DateAndTime, PLAYER.level
+    local at
+    local function day(y, m, d, h) at = { year = y, month = m, monthDay = d, hour = h or 12, minute = 0 } ns.ForgetEvents() end
+    C_DateAndTime = { GetCurrentCalendarTime = function() return at end }
+    PLAYER.level = 60
+    local function st(id) local s, why = ns.QuestStatus(ns.FindQuestDef(id)) return s, table.concat(why or {}, "\n") end
+    day(2026, 12, 30)
+    for _, id in ipairs({ 8713, 8635, 8619, 8676, 98977 }) do
+        local s, why = st(id)
+        check(s == "event" and why:find("Lunar Festival", 1, true) and why:find("2 February 2027 to 16 February 2027", 1, true), id .. ": " .. s .. " " .. why)
+        check(not ns.IsQuestAvailable(ns.FindQuestDef(id)), id .. " doesn't count as work")
+    end
+    check(st(6964) ~= "event" and st(8827) ~= "event", "Winter Veil runs on 30 December, its presents too")
+    check(st(8860) == "event", "New Year hasn't started")
+    check(st(1657) == "event" and st(8903) == "event" and st(9322) == "event" and st(8149) == "event" and st(7881) == "event", "the other events are off")
+    check(select(2, st(171)):find("No next date", 1, true), "Children's Week has no date: " .. select(2, st(171)))
+    check(select(2, st(7881)):find("4 January 2027 to 11 January 2027", 1, true), "the next Darkmoon Faire, over New Year: " .. select(2, st(7881)))
+    check(st(7907) ~= "event" and st(7937) ~= "event", "decks and fortunes start from an item at any time")
+    check(st(8492) ~= "event", "the war effort is left alone")
+    day(2026, 12, 31) check(st(8860) ~= "event", "New Year on the 31st")
+    day(2027, 1, 1) check(st(8860) ~= "event" and st(6964) ~= "event", "both still on 1 January")
+    day(2027, 1, 2, 6) check(st(6964) == "event" and select(2, st(6964)):find("15 December 2027", 1, true), "Winter Veil over: " .. select(2, st(6964)))
+    -- every Darkmoon Faire in the client's calendar data
+    for m, d in pairs({ 4, 8, 8, 5, 3, 7 }) do
+        day(2027, m, d, 3) check(st(7881) == "event", "faire not yet open, month " .. m)
+        day(2027, m, d, 4) check(st(7881) ~= "event", "faire opens, month " .. m)
+        day(2027, m, d + 7, 3) check(st(7881) ~= "event", "faire's last hour, month " .. m)
+        day(2027, m, d + 7, 4) check(st(7881) == "event", "faire closes, month " .. m)
+    end
+    day(2027, 2, 2, 9) check(st(8713) == "event", "an hour before the Lunar Festival")
+    day(2027, 2, 2, 10) check(st(8713) == "available", "the Lunar Festival starts: " .. st(8713))
+    day(2027, 2, 16, 10) check(st(8713) == "event" and select(2, st(8713)):find("No next date", 1, true), "and ends")
+    day(2026, 12, 30)
+    COMPLETED_Q[8713] = true check(st(8713) == "done", "a done one stays done") COMPLETED_Q[8713] = nil
+    local n = 0
+    for id, key in pairs(ns.EVENT_OF) do n = n + 1 if not ns.EVENTS[key] or not ns.FindQuestDef(id) then check(false, "unknown quest or event: " .. id) end end
+    check(n > 150, n .. " event quests")
+    step("the grey card and its details", function() ns.UI_OpenQuest("st", 8713) ADVANCE(1) end)
+    local card
+    for _, b in ipairs(FRAMES) do if b.quest and b.quest.id == 8713 and b.status == "event" and b.sub then card = b end end
+    check(card and (card.sub:GetText() or ""):find("Lunar Festival: not now", 1, true), "the card says so")
+    at = nil ns.ForgetEvents() check(st(8713) == "available", "no date from the game: no claim")
+    C_DateAndTime, PLAYER.level = wasTime, level
+    ns.ForgetEvents()
 end
 print("== (1.5.56) objectives inside a dungeon say so, also in a class quest that goes to several")
 do

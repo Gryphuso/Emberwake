@@ -16,10 +16,11 @@ local STATUS_COLORS = {
     available = { T.rgba("active") },
     locked    = { T.rgba("locked") },
     missed    = { T.rgba("danger") },
+    event     = { T.rgba("locked") },
 }
 local STATUS_LABELS = {
     done = ns.L["Completed"], active = ns.L["In progress"], available = ns.L["Available"], locked = ns.L["Locked"],
-    missed = ns.L["No longer available"],
+    missed = ns.L["No longer available"], event = ns.L["Not available now"],
 }
 ns.STATUS_COLORS, ns.STATUS_LABELS = STATUS_COLORS, STATUS_LABELS
 
@@ -1641,6 +1642,7 @@ local function buildLegend(W)
     for _, it in ipairs({
         { "available", ns.L["Available"] }, { "active", ns.L["In progress"] }, { "ready", ns.L["Ready to turn in"] },
         { "done", ns.L["Completed"] }, { "locked", ns.L["Locked"] },
+        { "event", ns.L["Not available now"] },
     }) do
         legendParts[#legendParts + 1] = (ns.TreeIconText and ns.TreeIconText(it[1], 14) or "") .. " " .. it[2]
     end

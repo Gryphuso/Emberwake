@@ -51,6 +51,7 @@ local LOOKS = {
     done = { edge = { 0.42, 0.58, 0.40 }, strip = { 0.30, 0.80, 0.30 }, bottom = { 0.04, 0.07, 0.04 }, top = { 0.13, 0.20, 0.12 }, title = { 0.78, 0.92, 0.76 }, icon = "done" },
     locked = { edge = { 0.40, 0.40, 0.40 }, strip = { 0.40, 0.40, 0.40 }, bottom = { 0.05, 0.05, 0.05 }, top = { 0.15, 0.15, 0.15 }, title = { 0.70, 0.70, 0.70 }, icon = "locked" },
     missed = { edge = { 0.60, 0.20, 0.18 }, strip = { 0.85, 0.18, 0.15 }, bottom = { 0.07, 0.02, 0.02 }, top = { 0.22, 0.07, 0.06 }, title = { 0.75, 0.60, 0.60 }, icon = "missed" },
+    event = { edge = { 0.34, 0.34, 0.34 }, strip = { 0.30, 0.30, 0.30 }, bottom = { 0.06, 0.06, 0.06 }, top = { 0.20, 0.20, 0.20 }, title = { 0.58, 0.58, 0.58 }, icon = "event" }, -- (1.5.59) its event isn't running
 }
 local PICKED_EDGE = { 1.00, 0.82, 0.00 }
 ns.TREE_LOOKS = LOOKS -- the legend under the tree (MainWindow.lua) uses the same colours and icons
@@ -63,6 +64,7 @@ local ICONS = {
     done = { file = "Interface\\RaidFrame\\ReadyCheck-Ready" },
     locked = { file = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK" },
     missed = { file = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
+    event = { atlas = { "QuestNormal" }, file = "Interface\\GossipFrame\\AvailableQuestIcon", grey = true },
 }
 function ns.SetTreeIcon(tex, kind)
     local i = ICONS[kind] or ICONS.available
@@ -174,6 +176,9 @@ local function nodeSubtitle(q, status, ready)
             return ns.L["Level %d required"]:format(q.minLevel), { T.rgba("danger") }
         end
         return ns.STATUS_LABELS.locked, { T.rgba("danger") }
+    elseif status == "event" then
+        local event = ns.QuestEventClosed(q)
+        return event and ns.L["%s: not now"]:format(ns.L[event.name]) or ns.STATUS_LABELS.event, { T.rgba("muted") }
     elseif status == "missed" then
         return ns.STATUS_LABELS[status], { T.rgba("danger") }
     elseif ready then
@@ -624,7 +629,7 @@ function Instance:Render(quests, filterFn, selected)
         self:fitNodeText(b)
         if ns.QuestSetAside(n.quest.id) then
             b.text:SetTextColor(T.rgba("muted"))
-        elseif n.quest.repeatable and status ~= "done" and status ~= "locked" and status ~= "missed" then
+        elseif n.quest.repeatable and status ~= "done" and status ~= "locked" and status ~= "missed" and status ~= "event" then
             b.text:SetTextColor(REPEATABLE_COLOR[1], REPEATABLE_COLOR[2], REPEATABLE_COLOR[3])
         else
             local c = b.look.title

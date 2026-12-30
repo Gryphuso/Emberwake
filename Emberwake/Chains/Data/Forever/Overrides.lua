@@ -255,3 +255,42 @@ ns.PatchQuest(79364, { exclusiveTo = false })
 -- are no choice for those (QuestState.lua, sharesTakers).
 for _, id in ipairs({ 94013, 96136, 96996, 97205, 97243, 98341, 98404, 98738 }) do ns.PatchQuest(id, { skyborne = true }) end
 ns.PatchQuest(99326, { races = 1 }) -- "Your First Horse" in Hillsbrad: humans, as its versions elsewhere
+
+-- (1.5.59) Event quests: when each event runs and which quests belong to it (ns.QuestEventClosed, QuestState.lua). The
+-- dates are those in the calendar data of WoW Forever's own client (build 1.60.1.71619, as listed on foreverdb.net),
+-- realm time; Winter Veil's start and the days of its presents are Questie's. `dates` has the runs the client knows for
+-- an event whose days differ every year: add the next ones here. Children's Week has no date in the client yet.
+-- Not here, as the client has no dates for them and nothing says whether they are on: the Ahn'Qiraj war effort, the
+-- Scourge Invasion and the arenas. Nor the Darkmoon decks and fortunes, which start from an item at any time.
+ns.EVENTS = {
+    lunar = { name = "Lunar Festival", dates = { { 2027020210, 2027021610 } } },
+    love = { name = "Love is in the Air", yearly = { 21106, 21606 } },
+    childrens = { name = "Children's Week" },
+    midsummer = { name = "Midsummer Fire Festival", yearly = { 62104, 70504 } },
+    harvest = { name = "Harvest Festival", dates = { { 2027091110, 2027091810 } } },
+    hallow = { name = "Hallow's End", yearly = { 101804, 110204 } },
+    winter = { name = "Feast of Winter Veil", yearly = { 121510, 10206 } },
+    presents = { name = "Feast of Winter Veil", yearly = { 122500, 10206 } }, -- under the tree from the 25th
+    newyear = { name = "New Year", yearly = { 123100, 10200 } },
+    darkmoon = { name = "Darkmoon Faire", faire = true },
+}
+ns.EVENT_OF = {}
+do
+    local function add(event, ids)
+        for _, id in ipairs(ids) do ns.EVENT_OF[id] = event end
+    end
+    for _, id in ipairs({ "lunar", "midsummer", "darkmoon" }) do
+        for _, q in ipairs(ns.entries[id] and ns.entries[id].quests or {}) do
+            if id ~= "darkmoon" or q.start then ns.EVENT_OF[q.id] = id end
+        end
+    end
+    add("darkmoon", { 7905, 7926 })
+    add("love", { 8897, 8898, 8899, 8900, 8901, 8902, 8903, 8904, 8979, 8980, 8981, 8982, 8983, 8984, 8993, 9024, 9025, 9026, 9027, 9028, 9029 })
+    add("childrens", { 171, 172, 558, 910, 911, 915, 925, 1468, 1479, 1558, 1687, 1800, 4822, 5502 })
+    add("harvest", { 8149, 8150 })
+    add("hallow", { 1657, 1658, 8311, 8312, 8322, 8353, 8354, 8355, 8356, 8357, 8358, 8359, 8360, 8373, 8409 })
+    add("winter", { 6961, 6962, 6963, 6964, 6983, 6984, 7021, 7022, 7023, 7024, 7025, 7042, 7043, 7045, 7061, 7062, 7063, 8746, 8762, 8763, 8799,
+        79482, 79483, 79492, 79495, 99145 })
+    add("presents", { 8744, 8767, 8768, 8769, 8788, 8803, 8827, 8828, 79637 })
+    add("newyear", { 8860, 8861 })
+end
