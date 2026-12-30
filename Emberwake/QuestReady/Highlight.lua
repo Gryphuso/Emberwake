@@ -190,7 +190,8 @@ local function findIcon(registry, lowPriority, t)
             and icon.IsVisible and icon:IsVisible() then
             local dx, dy = data.x - t.wx, data.y - t.wy
             local d = math.sqrt(dx * dx + dy * dy)
-            if d <= REACH then
+            -- (a dot, one of many drop spots, only counts when the waypoint is that very dot)
+            if d <= (icon.qrDot and 3 or REACH) then
                 local score = d
                 if lowPriority and lowPriority[icon] then score = score + 1000 end   -- TomTom's own dot: last choice
                 if icon.questReady and d < 3 then score = score - 100 end           -- our marker on the spot: first

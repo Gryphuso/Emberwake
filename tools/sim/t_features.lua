@@ -883,6 +883,63 @@ do
     NPC_GUID = nil
 end
 
+section("(1.5.61) item quests: one icon in the middle, dots on the other drop spots")
+do
+    local dns = boot({ level = 25, map = 10 })
+    local icons, dots = dns.ClustersFor(10, 1.3, 1.9), dns.DotsFor(10, 2, 3)
+    local function count(list, s)
+        local n, first = 0, nil
+        for _, cl in ipairs(list) do for _, st in ipairs(cl.starters) do if st == s then n = n + 1; first = first or cl end end end
+        return n, first
+    end
+    local seen = 0
+    for _, s in ipairs(dns.mapIndex[10]) do
+        if s.kind == "drop" and s.state then
+            seen = seen + 1
+            local n, icon = count(icons, s)
+            check(n == 1, s.name .. " has one icon: " .. n)
+            local real, uncovered = false, 0
+            for _, p in ipairs(s.spawns[10]) do
+                if icon and math.abs(p[1] - icon.x) < 1.3 and math.abs(p[2] - icon.y) < 1.9 then real = true end
+                local ok = icon and math.abs(p[1] - icon.x) < 2 and math.abs(p[2] - icon.y) < 3
+                for _, d in ipairs(dots) do
+                    if math.abs(p[1] - d.x) < 2 and math.abs(p[2] - d.y) < 3 then
+                        for _, st in ipairs(d.starters) do if st == s then ok = true end end
+                    end
+                end
+                if not ok then uncovered = uncovered + 1 end
+            end
+            check(real, s.name .. ": the icon is on a real drop spot")
+            check(uncovered == 0, s.name .. ": every drop spot has a dot or the icon, missing " .. uncovered)
+            check(icon and icon.state ~= "available", s.name .. ": the icon isn't lost under a quest giver's")
+        end
+    end
+    check(seen >= 4, "Duskwood has item quests: " .. seen)
+    for _, d in ipairs(dots) do for _, st in ipairs(d.starters) do check(st.kind == "drop", "only item quests have dots") end end
+    -- the middle, and beside a quest giver standing on it
+    local line = { { 10, 50 }, { 50, 50 }, { 60, 50 }, { 90, 50 } }
+    check(dns.CentralSpot(line)[1] == 50, "the spot closest to the middle")
+    check(dns.CentralSpot(line, { { x = 50, y = 50 } })[1] == 60, "the next one when a quest giver stands there")
+    check(dns.CentralSpot({ { 5, 5 } }, { { x = 5, y = 5 } })[1] == 5, "the only spot stays")
+    -- drawn: small frames with a tooltip and clicks; a frame used again as an icon is whole again
+    WorldMapFrame._mapID = 10; WorldMapFrame:Hide(); WorldMapFrame:Show(); ADVANCE(0.5)
+    local dot, bag
+    for _, f in ipairs(dns.WorldMarkers()) do
+        if f.qrDot then dot = dot or f elseif f.cluster.state == "drop" then bag = bag or f end
+    end
+    if check(dot and bag, "dots and an icon are on the map") then
+        check(dot:GetWidth() < bag:GetWidth() / 2 and not dot.badge:IsShown() and bag.badge:IsShown(), "small dots, the icon with its bag")
+        GameTooltip._lines = {}
+        dns.ShowTooltip(dot)
+        local t = table.concat(GameTooltip._lines, "\n")
+        check(t:find("Starts from an item", 1, true) and t:find("drops here", 1, true), "a dot's tooltip names the quest and its item: " .. t)
+        LAST_WP = nil
+        dns.PinClicked(dot)
+        check(LAST_WP and math.abs(LAST_WP.x * 100 - dot.x) < 0.01, "a click on a dot sets the waypoint there")
+    end
+    noErrors("dots")
+end
+
 section("(1.5.51) OpenMap's dungeon maps get the boss places OpenMap has none for")
 do
     -- OpenMap's settings: Hamhock placed by the player, and an own place in a dungeon Emberwake doesn't know

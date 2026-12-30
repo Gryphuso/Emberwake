@@ -339,11 +339,12 @@ local function uiMapFor(areaId)
 end
 
 -- Adds a spot unless one is already within `gap` (map %): keeps a camp from turning into a cloud.
-local function addSpot(byMap, uiMap, x, y, gap)
+-- `most`: how many spots a map gets at most (6 unless told otherwise).
+local function addSpot(byMap, uiMap, x, y, gap, most)
     if not (uiMap and x and y) or x < 0 or y < 0 then return false end
     local t = byMap[uiMap]
     if not t then t = {}; byMap[uiMap] = t end
-    if #t >= 6 then return true end
+    if #t >= (most or 6) then return true end
     for i = 1, #t do
         if math.abs(t[i][1] - x) < gap and math.abs(t[i][2] - y) < gap then return true end
     end
@@ -352,7 +353,7 @@ local function addSpot(byMap, uiMap, x, y, gap)
 end
 
 -- spawns: { [areaId] = { {x, y}, ... } }; -1 means "inside a dungeon": use its entrance
-local function addSpawns(byMap, spawns, gap)
+local function addSpawns(byMap, spawns, gap, most)
     local any = false
     for areaId, list in pairs(spawns or {}) do
         if type(list) == "table" then
@@ -360,9 +361,9 @@ local function addSpawns(byMap, spawns, gap)
                 if type(c) == "table" then
                     if c[1] == -1 or c[2] == -1 then
                         for _, v in ipairs(safe(QZone.GetDungeonLocation, QZone, areaId) or {}) do
-                            if addSpot(byMap, uiMapFor(v[1]), v[2], v[3], gap) then any = true end
+                            if addSpot(byMap, uiMapFor(v[1]), v[2], v[3], gap, most) then any = true end
                         end
-                    elseif addSpot(byMap, uiMapFor(areaId), c[1], c[2], gap) then
+                    elseif addSpot(byMap, uiMapFor(areaId), c[1], c[2], gap, most) then
                         any = true
                     end
                 end
@@ -373,13 +374,13 @@ local function addSpawns(byMap, spawns, gap)
 end
 
 -- A patrolling NPC without a fixed spot: the first point of each of its routes
-local function addWaypoints(byMap, waypoints, gap)
+local function addWaypoints(byMap, waypoints, gap, most)
     local any = false
     for areaId, paths in pairs(waypoints or {}) do
         local first = type(paths) == "table" and paths[1]
         local p = type(first) == "table" and first[1]
         if type(p) == "table" and p[1] and p[2] then
-            if addSpot(byMap, uiMapFor(areaId), p[1], p[2], gap) then any = true end
+            if addSpot(byMap, uiMapFor(areaId), p[1], p[2], gap, most) then any = true end
         end
     end
     return any
@@ -453,15 +454,17 @@ local function getStarter(kind, id)
 end
 
 -- Quests that start from a dropped (or sold) item: one "drop starter" per item, on the spawns of
--- whatever drops or sells it, thinned out so a coast full of murlocs gives a few markers.
+-- whatever drops or sells it. Every spot is kept (only ones that would sit on top of each other are
+-- not): the map shows one icon on the most central spot and small dots on the others (Pins.lua).
+local DROP_GAP = 1.2
 local function getDropStarter(itemId)
     local key = "d" .. itemId
     local s = ns.starters[key]
     if s ~= nil then return s end
     local byMap, names, seen = {}, {}, {}
     local function addFrom(spawns, waypoints, name)
-        local any = addSpawns(byMap, spawns, 7)
-        if not any and waypoints then any = addWaypoints(byMap, waypoints, 7) end
+        local any = addSpawns(byMap, spawns, DROP_GAP, math.huge)
+        if not any and waypoints then any = addWaypoints(byMap, waypoints, DROP_GAP, math.huge) end
         if any and name and not seen[name] then seen[name] = true; names[#names + 1] = name end
     end
     local drops = I(itemId, "npcDrops") or {}
