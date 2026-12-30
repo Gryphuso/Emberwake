@@ -112,12 +112,19 @@ local function showNodeTooltip(btn)
     if btn.readyToTurnIn then GameTooltip:AddLine(ns.L["Ready to turn in"], 0.35, 1, 0.35) end
     if ns.QuestSetAside(q.id) then GameTooltip:AddLine(ns.L["Ignored: left out of the progress"], 0.62, 0.62, 0.62) end
     if q.repeatable then GameTooltip:AddLine(ns.L["Repeatable"], REPEATABLE_COLOR[1], REPEATABLE_COLOR[2], REPEATABLE_COLOR[3]) end
-    for _, w in ipairs(ns.QuestWarnings(q)) do GameTooltip:AddLine(w, 1, 0.55, 0.1, true) end
+    for _, w in ipairs(ns.QuestWarnings(q)) do GameTooltip:AddLine(ns.PaintQuests(w), 1, 0.55, 0.1, true) end
     if q.level then
-        GameTooltip:AddLine(ns.L["Level %d%s"]:format(q.level, q.minLevel and ns.L[" (min %d)"]:format(q.minLevel) or ""), 0.8, 0.8, 0.8)
+        -- (1.5.66) the level in its difficulty's color; the lowest level white, or red when the character is below it
+        local least = ""
+        if q.minLevel then
+            local code = UnitLevel("player") >= q.minLevel and ns.INFO_COLOR.name or "|cffff4d4d"
+            least = ns.L[" (min %d)"]:gsub("%%d", "%%s"):format(code .. q.minLevel .. "|r")
+        end
+        GameTooltip:AddLine(ns.L["Level %d%s"]:gsub("%%d", "%%s"):format(ns.QuestLevelColor(q.level) .. q.level .. "|r", least), 0.8, 0.8, 0.8)
     end
     -- (1.5.60) every quest says who starts it and where: green, and gray once it is done
-    local starts = ns.QuestStartText(q)
+    -- (1.5.66) with the giver and the places in their own colors, until it is done
+    local starts = ns.QuestStartText(q, status ~= "done")
     if starts then
         local r, g, b = 0.35, 1, 0.35
         if status == "done" then r, g, b = 0.8, 0.8, 0.8 end
@@ -127,14 +134,14 @@ local function showNodeTooltip(btn)
         GameTooltip:AddLine(ns.L["Elite: recommended with a group"], 1, 0.4, 0.4)
     end
     -- (1.5.65) inside, partly inside or outside its dungeon; gray when there is nothing to do inside
-    local place, kind = ns.QuestPlaceText(q)
+    local place, kind = ns.QuestPlaceText(q, "")
     if place then
         local r, g, b = 1, 0.82, 0.2
         if kind == "outside" or kind == "world" then r, g, b = 0.8, 0.8, 0.8 end
         GameTooltip:AddLine(place, r, g, b, true)
     end
     for _, r in ipairs(reasons or {}) do
-        GameTooltip:AddLine(r, 1, 0.3, 0.3)
+        GameTooltip:AddLine(ns.PaintQuests(r), 1, 0.3, 0.3)
     end
     if q.note then
         GameTooltip:AddLine(q.note, 1, 0.82, 0, true)

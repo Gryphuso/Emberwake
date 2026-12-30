@@ -501,6 +501,28 @@ function ns.QuestInstances(q)
     return out
 end
 
+-- (1.5.66) One color per kind of information, the same in the tooltip and the details: people and quests white, places
+-- blue. The words around them keep the color of their line (green: where it starts, yellow: its dungeon, red: missing).
+ns.INFO_COLOR = { name = "|cffffffff", place = "|cff66ccff" }
+function ns.Paint(kind, text) return ns.INFO_COLOR[kind] .. text .. "|r" end
+-- The lines that name other quests (reasons and warnings), with those names in white. `base` is the color code of a line
+-- that has no color of its own (the details); without it the words keep the color the line is drawn in (a tooltip line).
+local NAMES_QUESTS = { "Requires: ", "Requires one of: ", "No longer available: you took %s",
+    "Only one can be done: taking it makes %s unavailable.", "Take it before %s, or it can't be taken any more." }
+function ns.PaintQuests(text, base)
+    local open, close = base or "", base and "|r" or ""
+    for _, key in ipairs(NAMES_QUESTS) do
+        local line = ns.L[key]
+        local at = line:find("%s", 1, true)
+        local before, after = at and line:sub(1, at - 1) or line, at and line:sub(at + 2) or ""
+        if #text > #before + #after and text:sub(1, #before) == before and text:sub(#text - #after + 1) == after then
+            return open .. before .. close .. ns.Paint("name", text:sub(#before + 1, #text - #after))
+                .. (after ~= "" and (open .. after .. close) or "")
+        end
+    end
+    return open .. text .. close
+end
+
 -- (1.5.65) Where a quest is done, seen from its dungeon or raid. Returns a kind and the dungeon's entries, or nil:
 --   inside: in the instance            part: some of it is        both: inside, or in front of the entrance
 --   near: in front of the entrance     from: only starts inside   ending: only handed in inside
@@ -549,15 +571,20 @@ local PLACE_TEXT = {
     outside = "Done outside the instance: %s",
     world = "Done in the open world, not in a dungeon or raid",
 }
--- That as one line, and the kind; nil when nothing is known.
-function ns.QuestPlaceText(q)
+-- That as one line, and the kind; nil when nothing is known. With `base` ("" or a color code for the words) the
+-- dungeon's name gets the color of a place.
+function ns.QuestPlaceText(q, base)
     local kind, list = ns.QuestPlace(q)
     if not kind then return nil end
     local names = {}
     for _, e in ipairs(list) do names[#names + 1] = ns.EntryName(e) end
     local text = ns.L[PLACE_TEXT[kind]]
-    if kind ~= "world" then text = text:format(#names > 0 and table.concat(names, ", ") or "?") end
-    return text, kind
+    local open, close = base or "", base and base ~= "" and "|r" or ""
+    if kind ~= "world" then
+        local where = #names > 0 and table.concat(names, ", ") or "?"
+        text = text:format(base and (close .. ns.Paint("place", where) .. open) or where)
+    end
+    return open .. text .. close, kind
 end
 
 -- The game's own label in the quest log: "dungeon", "raid" or nil. Newer clients answer with a table.
@@ -595,34 +622,37 @@ end
 
 -- For the quests whose own data has no start: what the quest markers know from Questie, "giver, zone". An item that
 -- drops in several zones is named without one.
-local function startFromMarkers(id)
+local function startFromMarkers(id, paint)
     if type(EW.QuestLocation) ~= "function" then return nil end
     local ok, s, map = pcall(EW.QuestLocation, id)
     if ok and type(s) == "table" and s.name then
         if s.kind == "drop" and next(s.spawns, (next(s.spawns))) ~= nil then map = nil end
         local found, info = pcall(C_Map.GetMapInfo, map or 0)
         local zone = map and found and type(info) == "table" and info.name or nil
-        return zone and (s.name .. ", " .. zone) or s.name
+        return zone and (paint("name", s.name) .. ", " .. paint("place", zone)) or paint("name", s.name)
     end
     local item = EW.itemStart and EW.itemStart[id] -- an item without a known source (a gift voucher)
     if item and C_Item and C_Item.GetItemNameByID then
         local found, name = pcall(C_Item.GetItemNameByID, item)
-        if found and type(name) == "string" and name ~= "" then return name end
+        if found and type(name) == "string" and name ~= "" then return paint("name", name) end
     end
 end
 
 -- Where a quest starts, as one line: "giver, place, zone", as far as they are known; a quest that starts inside a
--- dungeon has the dungeon as its place. nil when the data knows nothing.
-function ns.QuestStartText(q)
+-- dungeon has the dungeon as its place. nil when the data knows nothing. colored: the giver and the places in their colors.
+local function plain(_, text) return text end
+function ns.QuestStartText(q, colored)
+    local paint = colored and ns.Paint or plain
     local st = q and q.start
-    if not st then return q and (q.giver or startFromMarkers(q.id)) or nil end
-    local parts = { st.npc or st.object or q.giver }
+    if not st then return q and (q.giver and paint("name", q.giver) or startFromMarkers(q.id, paint)) or nil end
+    local who = st.npc or st.object or q.giver
+    local parts = { who and paint("name", who) }
     if ns.QuestStartsInside(q) then
-        parts[#parts + 1] = ns.EntryName(ns.entries[q.dungeon])
+        parts[#parts + 1] = paint("place", ns.EntryName(ns.entries[q.dungeon]))
     else
         local place, zone = areaName(startPlace(st)), areaName(st.area)
-        if place and place ~= zone then parts[#parts + 1] = place end
-        parts[#parts + 1] = zone
+        if place and place ~= zone then parts[#parts + 1] = paint("place", place) end
+        if zone then parts[#parts + 1] = paint("place", zone) end
     end
     return #parts > 0 and table.concat(parts, ", ") or nil
 end

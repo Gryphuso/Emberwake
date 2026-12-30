@@ -569,6 +569,7 @@ do
     local function card(id)
         for _, f in ipairs(FRAMES) do if f.quest and f.quest.id == id and f:GetScript("OnEnter") then return f end end
     end
+    local tipLines
     local function tip(id, status)
         ns.UI_OpenQuest(ns.FindQuestDef(id).entryId, id) ADVANCE(1)
         local b = card(id)
@@ -578,6 +579,8 @@ do
         b:GetScript("OnEnter")(b)
         b.status = was
         local starts, done
+        tipLines = lines
+        for _, l in ipairs(lines) do l.raw = l[1] l[1] = l[1]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
         for _, l in ipairs(lines) do
             if l[1]:find("^Starts at: ") then starts = l end
             if l[1]:find("^Done inside ") then done = l end
@@ -588,8 +591,17 @@ do
     local s, d = tip(1486, "available") -- "Deviate Hides", from outside Wailing Caverns
     check(s and s[1]:find("Nalpak, ", 1, true) and s[2] < s[3] and s[4] < s[3], "a dungeon quest: green, with its giver and place: " .. tostring(s and s[1]))
     check(d and d[2] == 1 and d[3] == 0.82, "and where it is done in yellow")
+    -- (1.5.66) each kind of information in its own color
+    check(s and s.raw:find("^Starts at: |cffffffffNalpak|r, |cff66ccff"), "the giver white, the places blue: " .. tostring(s and s.raw))
+    check(d and d.raw:find("^Done inside .*instance: |cff66ccff[^|]+|r$"), "the dungeon blue: " .. tostring(d and d.raw))
+    local level
+    for _, l in ipairs(tipLines) do if l[1]:find("^Level ") then level = l end end
+    check(level and level[1]:find("^Level %d+ %(min %d+%)$") and select(2, level.raw:gsub("|c%x%x%x%x%x%x%x%x%d+|r", "")) == 2, "the level and the lowest level colored: " .. tostring(level and level.raw))
+    check(ns.PaintQuests("Requires: A") == "Requires: |cffffffffA|r" and ns.PaintQuests("Requires level 5") == "Requires level 5", "a requirement: its quest white")
+    check(ns.PaintQuests("Requires: A", "|cffff0000") == "|cffff0000Requires: |r|cffffffffA|r", "the same in the details")
+    check(ns.PaintQuests("Take it before A: B, or it can't be taken any more.") == "Take it before |cffffffffA: B|r, or it can't be taken any more.", "a warning: its quest white")
     s = tip(1486, "done")
-    check(s and s[2] == s[3] and s[3] == s[4], "gray once it is done")
+    check(s and s[2] == s[3] and s[3] == s[4] and not s.raw:find("|c", 1, true), "gray once it is done, all of it")
     s, d = tip(8713, "available") -- "Starsong the Elder", inside the Sunken Temple
     check(s and s[1] == "Starts at: Elder Starsong, " .. ns.EntryName(ns.entries.st) and d, "a quest that starts inside names the dungeon: " .. tostring(s and s[1]))
     GameTooltip.AddLine = add
@@ -734,7 +746,7 @@ do
         end
     end
     step("the card's tooltip and the details", function() TEXTS_SET = {} ns.UI_OpenQuest("mara", 7070) ADVANCE(1) end)
-    check(table.concat(TEXTS_SET, "\n"):find("Done just outside the instance, before the entrance: " .. mara, 1, true), "the details' Instance section")
+    check(table.concat(TEXTS_SET, "\n"):find("|cffffd133Done just outside the instance, before the entrance: |r|cff66ccff" .. mara .. "|r", 1, true), "the details' Instance section")
     local card
     for _, b in ipairs(FRAMES) do if b.quest and b.quest.id == 7070 and b.sub and b._scripts and b._scripts.OnEnter then card = b end end
     if check(card, "its card") then

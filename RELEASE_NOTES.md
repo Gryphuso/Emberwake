@@ -1,7 +1,8 @@
-# Emberwake 1.5.65
+# Emberwake 1.5.66
 
-Includes 1.5.44 to 1.5.64.
+Includes 1.5.44 to 1.5.65.
 
+- 1.5.66: Quest chains: every kind of information has its own color, in the tooltip and the quest details. "Starts at" is green, the dungeon line yellow, a missing requirement red; people and quest names are white, places blue, and the level has its difficulty's color. A completed quest's "Starts at" line stays gray.
 - 1.5.65: Quest chains: every quest of a dungeon or raid says in its tooltip and details whether it is done inside the instance, partly inside, just outside the entrance or outside it. Maraudon's Shadowshard Fragments, for example: "Done just outside the instance, before the entrance: Maraudon". Quests that wrongly said "Done inside the instance" are corrected.
 - 1.5.64: Far fewer dots for item quests: they keep a distance from each other and from the quest's icon, spread evenly over the places where the item drops.
 - 1.5.63: The dots of item quests are little gold studs with a soft shadow. Restart the game after this update.
